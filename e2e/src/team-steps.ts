@@ -2,7 +2,7 @@
 // their own browser context, authenticator and client address, as they would their own laptop.
 import { randomInt } from 'node:crypto';
 
-import type { Browser, Frame, Page, Route } from '@playwright/test';
+import type { Browser, BrowserContext, Frame, Page } from '@playwright/test';
 import { devices } from '@playwright/test';
 
 import type { OneOffContainer } from './compose.ts';
@@ -50,6 +50,33 @@ export async function meStatus(page: Page, engineOrigin?: string): Promise<numbe
     }
 }
 
+const optionsHolds = new WeakMap<BrowserContext, { gate: Promise<void> }>();
+
+/**
+ * Holds the step-up popup's options request until the returned release. The popup starts the prompt as soon as it has
+ * the options, and one that starts before the popup has its authenticator waits for a passkey that never comes
+ * (minutes, not an error). The route stays for the context's lifetime: removing it turns Playwright's request
+ * interception off, and a request sent meanwhile (the app's retry, sent as the popup closes) still reaches the engine
+ * but never Playwright, so `response` listeners and the trace miss it.
+ */
+async function holdStepUpOptions(context: BrowserContext): Promise<() => void> {
+    let hold = optionsHolds.get(context);
+    if (hold === undefined) {
+        const created = { gate: Promise.resolve() };
+        optionsHolds.set(context, created);
+        await context.route('**/auth/step-up/options', async (route) => {
+            await created.gate;
+            await route.continue();
+        });
+        hold = created;
+    }
+    const { promise, resolve } = Promise.withResolvers<undefined>();
+    hold.gate = promise;
+    return () => {
+        resolve(undefined);
+    };
+}
+
 /**
  * Runs `act`, then answers the engine's step-up if it asks: the passkey in the gateway's popup, after which the app
  * runs the same action again by itself. Ends when `done` shows, and says whether the engine asked.
@@ -73,22 +100,14 @@ export async function withStepUp(
         if (frame === page.mainFrame() && new URL(frame.url()).pathname.startsWith('/auth/')) left.push(frame.url());
     };
     page.on('framenavigated', onNavigation);
-    // The popup starts the prompt as soon as it has the options. One that starts before the popup has its authenticator
-    // waits for a passkey that never comes (minutes, not an error), so the options wait for the shared passkeys.
-    const shared = Promise.withResolvers<undefined>();
-    const holdOptions = async (route: Route): Promise<void> => {
-        await shared.promise;
-        await route.continue();
-    };
-    await page.context().route('**/auth/step-up/options', holdOptions);
+    const releaseOptions = await holdStepUpOptions(page.context());
     const opened = page.waitForEvent('popup');
     await stepUp.click();
     const popup = await opened;
     const closed = popup.waitForEvent('close');
     await sharePasskeys(page, popup);
-    shared.resolve(undefined);
+    releaseOptions();
     await closed;
-    await page.context().unroute('**/auth/step-up/options', holdOptions);
     await done();
     page.off('framenavigated', onNavigation);
     expect(left).toEqual([]);
