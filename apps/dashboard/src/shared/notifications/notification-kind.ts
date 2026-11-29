@@ -67,7 +67,7 @@ export interface NotificationTiming<V extends string> {
      * wait. A held row is emailed when the wait is over if it is still open, so a flapping project mails once, not on
      * every drop.
      */
-    readonly repeatGapMs?: (variant: V | null) => number | null;
+    repeatGapMs?(variant: V | null): number | null;
     /** Informational rows close a day after they were seen; a condition (an outage, a request) closes when it ends. */
     closesWhenSeen(variant: V | null): boolean;
     /** A row nothing touched for this long closes, so a lost close never keeps one forever. */
