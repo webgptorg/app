@@ -2,21 +2,22 @@ import {
     ed25519PublicKeyToBytes,
     Timestamp,
     verifyHeartbeat,
-    type EngineId,
+    type AnyHeartbeat,
+    type HeartbeatAttention,
     type HeartbeatVerification,
 } from '@ptbk/protocol';
 
-import { engineLabel } from '../../shared/engine-label';
+import type { ProjectStatusEvent } from '../../shared/notifications/kinds/project-status';
+import { toBase64Url } from '../auth/secrets';
+import type { Notifications } from '../notifications/notifications';
 import type { Clock } from '../ports/clock';
-import type { EmailMessage, EmailSender } from '../ports/email-sender';
 import type { Logger } from '../ports/logger';
 import type { EngineActivity } from '../usage/engine-activity';
 import { heartbeatMilestones } from '../usage/engine-milestones';
 import type { UsageRecorder } from '../usage/usage-recorder';
-import type { AlertRecipients } from './alert-recipients';
 import type { RecordHeartbeatInput } from './engine-status-directory';
 import type { EngineStatusStorage } from './engine-status-storage';
-import type { HeartbeatEngine, HeartbeatEngineReader } from './heartbeat-engine-reader';
+import type { HeartbeatEngineReader } from './heartbeat-engine-reader';
 import {
     acceptHeartbeat,
     afterAlertAttempt,
@@ -26,15 +27,25 @@ import {
     onAlarm,
     snapshotOf,
     type AlertAttempt,
-    type AlertRecipient,
     type EngineStatusSnapshot,
     type HeartbeatTiming,
     type OwedNotice,
+    type StoredEngineStatus,
     type TrackedEngineStatus,
     withHeartbeatsSince,
 } from './engine-status';
 
 const SEND_TIMEOUT_MS = 10_000;
+
+/** One spelling per set of counts: entries sorted, so the same counts in another order are no change. */
+async function attentionDigest(entries: readonly HeartbeatAttention[]): Promise<string | undefined> {
+    if (entries.length === 0) {
+        return undefined;
+    }
+    const canonical = entries.map((entry) => JSON.stringify([entry.to ?? '', entry.kind, entry.count])).sort();
+    const bytes = new TextEncoder().encode(canonical.join('\n'));
+    return toBase64Url(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
+}
 
 export interface EngineStatusServiceDeps {
     readonly storage: EngineStatusStorage;
@@ -44,11 +55,8 @@ export interface EngineStatusServiceDeps {
     readonly timing: HeartbeatTiming;
     /** Read before every send, so an engine revoked or suspended since its last heartbeat is told about to nobody. */
     readonly heartbeatEngines: HeartbeatEngineReader;
-    readonly recipients: AlertRecipients;
-    readonly email: EmailSender;
-    readonly engineHostname: (engineId: EngineId) => string;
-    /** The engine's page in the dashboard. */
-    readonly engineLink: (engineId: EngineId) => string;
+    /** Offline, online, back online, update waiting and the engine's counts reach people through the pipeline (D-41). */
+    readonly notifications: Pick<Notifications, 'notify' | 'syncAttention'>;
     /** The first heartbeat and setup completion; written only on those, never per heartbeat. */
     readonly usage: UsageRecorder;
 }
@@ -68,69 +76,61 @@ export interface EngineStatusService {
 
 export function createEngineStatusService(deps: EngineStatusServiceDeps): EngineStatusService {
     /**
-     * One email to each recipient, the ones owed from a failed attempt or else everyone the organization alerts; none
-     * once the engine is no longer active.
+     * Hands the status change to the notification pipeline, which merges, delays and emails it (ADR 0027); nothing once
+     * the engine is no longer active. A failure is retried on the outage's own schedule.
      */
-    async function deliver(
-        status: TrackedEngineStatus,
-        owed: readonly AlertRecipient[] | null,
-        compose: (recipient: AlertRecipient, engine: HeartbeatEngine) => EmailMessage,
-    ): Promise<AlertAttempt> {
-        let recipients: readonly AlertRecipient[];
-        let engine: HeartbeatEngine | null;
+    async function deliver(status: TrackedEngineStatus, event: ProjectStatusEvent): Promise<AlertAttempt> {
         try {
-            engine = await deps.heartbeatEngines.findEngine(status.engineId);
+            const engine = await deps.heartbeatEngines.findEngine(status.engineId);
             if (engine?.status !== 'active') {
                 return { kind: 'engine-inactive' };
             }
-            recipients =
-                owed ??
-                (await deps.recipients.forEngineStatus(
-                    status.orgId,
-                    status.engineId,
-                    AbortSignal.timeout(SEND_TIMEOUT_MS),
-                ));
+            await deps.notifications.notify(
+                'project-status',
+                { orgId: status.orgId, engineId: status.engineId },
+                event,
+                AbortSignal.timeout(SEND_TIMEOUT_MS),
+            );
+            return { kind: 'delivered' };
         } catch {
             return { kind: 'unresolved' };
         }
-        const failed: AlertRecipient[] = [];
-        for (const recipient of recipients) {
-            try {
-                await deps.email.send(compose(recipient, engine), AbortSignal.timeout(SEND_TIMEOUT_MS));
-            } catch {
-                failed.push(recipient);
-            }
-        }
-        return failed.length === 0 ? { kind: 'delivered' } : { kind: 'partly-failed', failed };
     }
 
-    function engineFields(status: TrackedEngineStatus, recipient: AlertRecipient, engine: HeartbeatEngine) {
-        return {
-            to: recipient.email,
-            locale: recipient.locale,
-            label: engineLabel({ engineId: status.engineId, label: engine.label }),
-            engineId: status.engineId,
-            hostname: deps.engineHostname(status.engineId),
-            link: deps.engineLink(status.engineId),
-        };
-    }
-
-    function noticeMessage(
-        status: TrackedEngineStatus & { readonly notice: OwedNotice },
-        recipient: AlertRecipient,
-        engine: HeartbeatEngine,
-    ): EmailMessage {
-        const { notice } = status;
+    function noticeEvent(notice: OwedNotice): ProjectStatusEvent {
         switch (notice.kind) {
             case 'online':
-                return { template: 'engine-online', ...engineFields(status, recipient, engine) };
+                return { kind: 'online', at: notice.dueAt };
             case 'back-online':
-                return {
-                    template: 'engine-back-online',
-                    ...engineFields(status, recipient, engine),
-                    lastSeenAt: notice.lastSeenAt,
-                    backOnlineAt: notice.backOnlineAt,
-                };
+                return { kind: 'back-online' };
+        }
+    }
+
+    /**
+     * Whether an update waits for someone now, told to the pipeline only when that changes. A failed call keeps the old
+     * value, so the next heartbeat tries again; nothing is written to D1 while it stays the same (ADR 0022).
+     */
+    async function updateNotice(
+        stored: StoredEngineStatus | null,
+        status: TrackedEngineStatus,
+    ): Promise<TrackedEngineStatus> {
+        const waiting = status.payload.update === 'available';
+        // Statuses stored before D-41 hold no `updateWaiting`, and were told nothing.
+        const told = stored?.kind === 'tracked' && stored.updateWaiting === true;
+        if (waiting === told) {
+            return { ...status, updateWaiting: told };
+        }
+        try {
+            await deps.notifications.notify(
+                'update-waiting',
+                { orgId: status.orgId, engineId: status.engineId },
+                { kind: waiting ? 'waiting' : 'done' },
+                AbortSignal.timeout(SEND_TIMEOUT_MS),
+            );
+            return { ...status, updateWaiting: waiting };
+        } catch {
+            deps.logger.warn('engine-status.update-notice-failed', { engineId: status.engineId });
+            return { ...status, updateWaiting: told };
         }
     }
 
@@ -139,6 +139,39 @@ export function createEngineStatusService(deps: EngineStatusServiceDeps): Engine
         const status = withHeartbeatsSince(next.status, await deps.storage.load());
         await deps.storage.save(status);
         await deps.storage.setAlarm(status === next.status ? next.alarmAt : nextAlarmAt(status, deps.timing));
+    }
+
+    /**
+     * The engine's unseen counts, handed to the pipeline only when they differ from the last ones it took (ADR 0027),
+     * so a steady inbox writes nothing to D1. Absent (the owner switched sharing off) reads like empty: the engine's
+     * rows close and its notifications stay inside the engine. A failed hand-over keeps the old digest, so the next
+     * heartbeat tries again.
+     */
+    async function attentionNotice(
+        stored: StoredEngineStatus | null,
+        status: TrackedEngineStatus,
+        heartbeat: AnyHeartbeat,
+    ): Promise<TrackedEngineStatus> {
+        const entries = heartbeat.v === 2 ? (heartbeat.attention ?? []) : [];
+        const digest = await attentionDigest(entries);
+        const last = stored?.kind === 'tracked' ? stored.attentionDigest : undefined;
+        // `status` is a fresh heartbeat's, which carries no digest of its own.
+        const keep = (value: string | undefined) =>
+            value === undefined ? status : { ...status, attentionDigest: value };
+        if (digest === last) {
+            return keep(last);
+        }
+        try {
+            await deps.notifications.syncAttention(
+                { orgId: status.orgId, engineId: status.engineId },
+                entries,
+                AbortSignal.timeout(SEND_TIMEOUT_MS),
+            );
+            return keep(digest);
+        } catch {
+            deps.logger.warn('engine-status.attention-failed', { engineId: status.engineId });
+            return keep(last);
+        }
     }
 
     return {
@@ -153,12 +186,17 @@ export function createEngineStatusService(deps: EngineStatusServiceDeps): Engine
                 now: Timestamp.parse(new Date(input.receivedAt).toISOString()),
             });
             if (verification.kind === 'accepted') {
-                const status = acceptHeartbeat({
+                const accepted = acceptHeartbeat({
                     stored,
                     orgId: input.orgId,
                     heartbeat: verification.heartbeat,
                     receivedAt: input.receivedAt,
                 });
+                const status = await attentionNotice(
+                    stored,
+                    await updateNotice(stored, accepted),
+                    verification.heartbeat,
+                );
                 await deps.storage.save(status);
                 // A notice now owed fires the alarm at once, so the heartbeat's answer never waits on email.
                 await deps.storage.setAlarm(nextAlarmAt(status, deps.timing));
@@ -202,14 +240,10 @@ export function createEngineStatusService(deps: EngineStatusServiceDeps): Engine
                     // Stored first: if sending crashes the object, the retried alarm finds the outage already marked.
                     await deps.storage.save(step.status);
                     const { status } = step;
-                    const attempt = await deliver(status, status.alert.recipients, (recipient, engine) => ({
-                        template: 'engine-offline',
-                        ...engineFields(status, recipient, engine),
-                        lastSeenAt: status.lastSeenAt,
-                    }));
+                    const attempt = await deliver(status, { kind: 'offline', lastSeenAt: status.lastSeenAt });
                     const next = afterAlertAttempt(step.status, attempt, now);
                     await settle(next);
-                    if (attempt.kind === 'partly-failed' || attempt.kind === 'unresolved') {
+                    if (attempt.kind === 'unresolved') {
                         deps.logger.warn('engine-status.alert-failed', {
                             engineId,
                             outcome: attempt.kind,
@@ -222,12 +256,10 @@ export function createEngineStatusService(deps: EngineStatusServiceDeps): Engine
                 case 'notice': {
                     const { notice } = step.status;
                     const { status } = step;
-                    const attempt = await deliver(status, notice.recipients, (recipient, engine) =>
-                        noticeMessage(status, recipient, engine),
-                    );
+                    const attempt = await deliver(status, noticeEvent(notice));
                     const next = afterNoticeAttempt(step.status, attempt, now, deps.timing);
                     await settle(next);
-                    if (attempt.kind === 'partly-failed' || attempt.kind === 'unresolved') {
+                    if (attempt.kind === 'unresolved') {
                         deps.logger.warn('engine-status.notice-failed', {
                             engineId: step.status.engineId,
                             notice: notice.kind,
