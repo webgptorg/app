@@ -58,10 +58,16 @@ export type NotificationChange<V extends string = string> =
       };
 
 export interface NotificationTiming<V extends string> {
-    /** How long after `openedAt` (or a re-arm) its email is due; the offline alert's threshold already waited. */
+    /** How long after the row opened (or was re-armed) its email is due. */
     readonly emailDelayMs: number;
     /** At most one email per person and project per hour. Off for status emails, which were never capped. */
     readonly hourlyCap: boolean;
+    /**
+     * How long after an email of this kind and variant the next one about the same project waits; null or absent: no
+     * wait. A held row is emailed when the wait is over if it is still open, so a flapping project mails once, not on
+     * every drop.
+     */
+    readonly repeatGapMs?: (variant: V | null) => number | null;
     /** Informational rows close a day after they were seen; a condition (an outage, a request) closes when it ends. */
     closesWhenSeen(variant: V | null): boolean;
     /** A row nothing touched for this long closes, so a lost close never keeps one forever. */

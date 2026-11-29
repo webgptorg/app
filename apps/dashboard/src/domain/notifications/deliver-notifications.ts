@@ -15,7 +15,7 @@ import {
     NOTIFICATION_KIND_IDS,
     type NotificationKind,
 } from '../../shared/notifications/registry';
-import type { OrgId, UserId } from '../ids';
+import type { NotificationId, OrgId, UserId } from '../ids';
 import type { EmailMessage, EmailSender, NotificationEmailItem } from '../ports/email-sender';
 import type { Logger } from '../ports/logger';
 import type { NotificationStore, OpenNotificationRecord, StaleRule } from './notification-store';
@@ -158,9 +158,14 @@ async function deliverGroup(
             last + HOURLY_CAP_MS,
         );
     }
+    const resting = await restingUntil(deps, owed, now);
+    for (const [dueAt, ids] of resting) {
+        await deps.store.reschedule(ids, dueAt);
+    }
+    const rested = new Set([...resting.values()].flat());
     // In the registry's order, so a merged email reads the same however its rows came due.
     const sending = owed
-        .filter((row) => !held.includes(row))
+        .filter((row) => !held.includes(row) && !rested.has(row.id))
         .sort((a, b) => NOTIFICATION_KIND_IDS.indexOf(a.kind) - NOTIFICATION_KIND_IDS.indexOf(b.kind));
     if (sending.length === 0) {
         return 'none';
@@ -180,6 +185,26 @@ async function deliverGroup(
         now,
     );
     return 'sent';
+}
+
+/** The rows whose kind still waits after its last email in the same variant, by when that wait is over. */
+async function restingUntil(
+    deps: NotificationDeliveryDeps,
+    rows: readonly OpenNotificationRecord[],
+    now: number,
+): Promise<ReadonlyMap<number, NotificationId[]>> {
+    const resting = new Map<number, NotificationId[]>();
+    for (const row of rows) {
+        const gap = anyKind(row.kind).timing.repeatGapMs?.(row.variant) ?? null;
+        if (gap === null) {
+            continue;
+        }
+        const last = await deps.store.lastEmailedOf(row.orgId, row.userId, row.engineId, row.kind, row.variant);
+        if (last !== null && now - last < gap) {
+            resting.set(last + gap, [...(resting.get(last + gap) ?? []), row.id]);
+        }
+    }
+    return resting;
 }
 
 async function composeEmail(

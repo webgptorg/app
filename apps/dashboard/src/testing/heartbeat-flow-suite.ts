@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { cookieName } from '../paraglide/runtime';
 import { PAYLOAD_RETENTION_MS, type HeartbeatTiming } from '../domain/status/engine-status';
+import { STATUS_EMAIL_DELAY_MS } from '../shared/notifications/kinds/project-status';
 import type { LinkCodeView } from '../shared/api/routes';
 import type { AuthHarness, TestBrowser, TestResponse } from './auth-harness';
 import { requestOptions, signUp, uniqueEmail } from './auth-flows';
@@ -250,7 +251,9 @@ export function describeHeartbeatFlows(name: string, makeFixture: () => Heartbea
 
             harness.clock.set(lastSeenAt + OFFLINE_AFTER_MS);
             expect(await harness.engineStatuses.runAlarm(engine.engineId)).toBe(true);
-            // The threshold already waited: the next delivery run sends it.
+            harness.clock.advance(STATUS_EMAIL_DELAY_MS - 1);
+            expect(await harness.deliverNotifications()).toEqual({ emails: 0, failed: 0 });
+            harness.clock.advance(1);
             expect(await harness.deliverNotifications()).toEqual({ emails: 1, failed: 0 });
             expect(offlineEmails(czech.email)).toEqual([
                 expect.objectContaining({

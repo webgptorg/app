@@ -77,6 +77,14 @@ export interface NotificationStore {
     due(now: number, since: number, limit: number): Promise<readonly OpenNotificationRecord[]>;
     /** The last email to the person about the project (or organization), from any of its rows, closed ones too. */
     lastEmailedAt(orgId: OrgId, userId: UserId, engineId: EngineId | null): Promise<number | null>;
+    /** The last email to the person about the project from rows of this kind and variant, closed ones too. */
+    lastEmailedOf(
+        orgId: OrgId,
+        userId: UserId,
+        engineId: EngineId | null,
+        kind: NotificationKind,
+        variant: string | null,
+    ): Promise<number | null>;
     markEmailed(ids: readonly NotificationId[], at: number): Promise<void>;
     reschedule(ids: readonly NotificationId[], dueAt: number | null): Promise<void>;
     closeStale(rules: readonly StaleRule[], at: number): Promise<void>;

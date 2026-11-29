@@ -95,7 +95,7 @@ The engine is the authority on who is on it; the dashboard knows only the people
 - `notifications (id, org_id, user_id, engine_id, kind, count, opened_at, updated_at, seen_at, emailed_at, closed_at)`, one open row per `(user_id, engine_id, kind)`. Repeats update `count` and `updated_at`. Engine rows close when the count drops to zero or the entry disappears. Closed rows are deleted after 30 days, like heartbeat values. No names or text beyond what the dashboard already holds.
 - `notification_preferences (user_id, org_id, kind, channel)`: overrides only.
 - The project's status Durable Object compares each heartbeat's `attention` with the last one and writes to D1 only on a change, so there is still no D1 write per heartbeat ([ADR 0022](0022-usage-data-in-d1.md)).
-- A Cron Trigger every 5 minutes sends what is due: rows unseen and not emailed 15 minutes after they opened, merged into one email per person and project. The offline alert keeps its own threshold, which already waits, and counts as the delay. The same trigger sends daily summaries at 08:00 in the person's time zone, a new account setting defaulting to the browser's at sign-up.
+- A Cron Trigger every 5 minutes sends what is due: rows unseen and not emailed 15 minutes after they opened, merged into one email per person and project. Status emails wait 10 minutes on top of the offline threshold, so a restart or a short drop mails nobody, and a project that keeps dropping mails one outage per person every 6 hours; the bell still shows each one. The same trigger sends daily summaries at 08:00 in the person's time zone, a new account setting defaulting to the browser's at sign-up.
 
 ### Email
 

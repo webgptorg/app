@@ -1,5 +1,12 @@
 import { m } from '../../../paraglide/messages';
-import { DAY_MS, definePlatformKind, projectLabel, type NotificationItem } from '../notification-kind';
+import {
+    DAY_MS,
+    definePlatformKind,
+    HOUR_MS,
+    MINUTE_MS,
+    projectLabel,
+    type NotificationItem,
+} from '../notification-kind';
 
 /** The status Durable Object's three moments (D-05, D-12). */
 export type ProjectStatusEvent =
@@ -10,8 +17,17 @@ export type ProjectStatusEvent =
 type Variant = 'online' | 'offline' | 'back-online';
 
 /**
- * Offline, online for the first time, back online. The offline alert's threshold already waited, so its email goes on
- * the next run; back online is good news only for whoever heard the bad news, so it re-arms only an emailed outage.
+ * Added to the offline threshold, so a restart or a short network drop mails nobody, and so is the good news, so a
+ * project that drops again at once is not reported back online in between.
+ */
+export const STATUS_EMAIL_DELAY_MS = 10 * MINUTE_MS;
+
+/** A project that keeps dropping mails one outage per person in this long; the bell still shows each one. */
+export const OUTAGE_EMAIL_GAP_MS = 6 * HOUR_MS;
+
+/**
+ * Offline, online for the first time, back online. Back online is good news only for whoever heard the bad news, so it
+ * re-arms only an emailed outage.
  */
 export const projectStatusKind = definePlatformKind<'project-status', ProjectStatusEvent, Variant>({
     id: 'project-status',
@@ -20,8 +36,9 @@ export const projectStatusKind = definePlatformKind<'project-status', ProjectSta
     variants: ['online', 'offline', 'back-online'],
     defaults: { 'org-owner': 'email', 'org-admin': 'email', 'team-admin': 'email', member: 'in-app' },
     timing: {
-        emailDelayMs: 0,
+        emailDelayMs: STATUS_EMAIL_DELAY_MS,
         hourlyCap: false,
+        repeatGapMs: (variant) => (variant === 'offline' ? OUTAGE_EMAIL_GAP_MS : null),
         closesWhenSeen: (variant) => variant !== 'offline',
         lifetimeMs: 30 * DAY_MS,
     },
