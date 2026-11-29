@@ -17,8 +17,8 @@ export type ProjectStatusEvent =
 type Variant = 'online' | 'offline' | 'back-online';
 
 /**
- * Added to the offline threshold, so a restart or a short network drop mails nobody, and so is the good news, so a
- * project that drops again at once is not reported back online in between.
+ * Added to the offline threshold, so a restart or a short network drop mails nobody, and to the good news, so a project
+ * that drops again at once is not reported back online in between. Online for the first time is mailed at once.
  */
 export const STATUS_EMAIL_DELAY_MS = 10 * MINUTE_MS;
 
@@ -36,7 +36,7 @@ export const projectStatusKind = definePlatformKind<'project-status', ProjectSta
     variants: ['online', 'offline', 'back-online'],
     defaults: { 'org-owner': 'email', 'org-admin': 'email', 'team-admin': 'email', member: 'in-app' },
     timing: {
-        emailDelayMs: STATUS_EMAIL_DELAY_MS,
+        emailDelayMs: (variant) => (variant === 'online' ? 0 : STATUS_EMAIL_DELAY_MS),
         hourlyCap: false,
         repeatGapMs: (variant) => (variant === 'offline' ? OUTAGE_EMAIL_GAP_MS : null),
         closesWhenSeen: (variant) => variant !== 'offline',

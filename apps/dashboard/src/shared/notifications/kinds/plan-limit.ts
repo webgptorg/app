@@ -16,7 +16,7 @@ export const planLimitKind = definePlatformKind<'plan-limit', PlanLimitEvent, Me
     // Team admins hear of it once ADR 0026 knows who started the blocked link; until then the managers do.
     defaults: { 'org-owner': 'email', 'org-admin': 'in-app', 'team-admin': 'in-app', member: 'off' },
     timing: {
-        emailDelayMs: UNSEEN_EMAIL_DELAY_MS,
+        emailDelayMs: () => UNSEEN_EMAIL_DELAY_MS,
         hourlyCap: true,
         closesWhenSeen: () => true,
         lifetimeMs: 7 * DAY_MS,

@@ -18,7 +18,7 @@ export const joinRequestKind = definePlatformKind<'join-request', JoinRequestEve
     variants: [],
     defaults: { 'org-owner': 'email', 'org-admin': 'email', 'team-admin': 'email', member: 'off' },
     timing: {
-        emailDelayMs: UNSEEN_EMAIL_DELAY_MS,
+        emailDelayMs: () => UNSEEN_EMAIL_DELAY_MS,
         hourlyCap: true,
         closesWhenSeen: () => false,
         lifetimeMs: REQUEST_LIFETIME_MS,

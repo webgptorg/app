@@ -11,7 +11,7 @@ export const updateWaitingKind = definePlatformKind<'update-waiting', UpdateWait
     variants: [],
     defaults: { 'org-owner': 'in-app', 'org-admin': 'in-app', 'team-admin': 'in-app', member: 'off' },
     timing: {
-        emailDelayMs: UNSEEN_EMAIL_DELAY_MS,
+        emailDelayMs: () => UNSEEN_EMAIL_DELAY_MS,
         hourlyCap: true,
         closesWhenSeen: () => false,
         lifetimeMs: 30 * DAY_MS,

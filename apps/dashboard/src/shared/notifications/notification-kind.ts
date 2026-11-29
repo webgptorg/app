@@ -58,8 +58,8 @@ export type NotificationChange<V extends string = string> =
       };
 
 export interface NotificationTiming<V extends string> {
-    /** How long after the row opened (or was re-armed) its email is due. */
-    readonly emailDelayMs: number;
+    /** How long after the row opened (or was re-armed) in this variant its email is due. */
+    emailDelayMs(variant: V | null): number;
     /** At most one email per person and project per hour. Off for status emails, which were never capped. */
     readonly hourlyCap: boolean;
     /**
