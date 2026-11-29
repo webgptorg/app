@@ -1,3 +1,6 @@
+import { orgIdSchema } from '../domain/ids';
+import { utcDay } from '../domain/usage/usage-day';
+import type { UsageView } from '../shared/api/usage';
 import {
     ed25519PublicKeyToBytes,
     heartbeatPath,
@@ -34,7 +37,7 @@ import {
     uniqueEmail,
 } from './auth-flows';
 import { createTestEngine, type TestEngine } from './test-engine';
-import { signedHeartbeat, signedHeartbeatV2 } from './test-heartbeat';
+import { heartbeatJson, signedHeartbeat, signedHeartbeatV2, signedJson } from './test-heartbeat';
 import { DEV_MEMBER_KEY } from '../app/config';
 import { fromBase64Url } from '../domain/auth/secrets';
 import { memberKeySource } from '../domain/teams/member-key';
@@ -155,6 +158,60 @@ export function describeTeamFlows(name: string, makeFixture: () => TeamFlowFixtu
             const response = await browser.authenticator.assert(options);
             expect((await browser.request('POST', '/api/auth/step-up/verify', { response })).status).toBe(200);
         }
+
+        it('shows owners and admins what the meters count, and members nothing (ADR 0025)', async () => {
+            const boss = await owner();
+            const team = await createTeam(boss.browser);
+            const empty = await createTeam(boss.browser, 'Client B');
+            const engineId = await linkEngine(boss.browser, team.teamId);
+            const colleague = await joined(boss, [team.teamId]);
+            const response = await boss.browser.request('GET', '/api/usage');
+            expect(response.status).toBe(200);
+            const view = response.body as UsageView;
+            const meter = (id: string) => view.meters.find((entry) => entry.meter === id);
+            expect(view.overLimit).toBe('block');
+            expect(meter('projects')).toEqual({
+                meter: 'projects',
+                limits: { org: 2, project: null },
+                org: { value: 1, unreported: 0 },
+                teams: [
+                    { teamId: team.teamId, value: 1, unreported: 0 },
+                    { teamId: empty.teamId, value: 0, unreported: 0 },
+                ],
+                projects: [{ engineId, value: 1, unreported: 0 }],
+            });
+            // No heartbeat has reached a rollup yet: unknown, not zero.
+            expect(meter('agents')?.org).toEqual({ value: 0, unreported: 1 });
+            expect(meter('people')?.org).toEqual({ value: 2, unreported: 0 });
+            expect(meter('people')?.projects).toEqual([{ engineId, value: 2, unreported: 0 }]);
+            expect(view.history).toEqual([]);
+            const day = utcDay(harness.clock.nowMs());
+            const orgId = orgIdSchema.parse(boss.orgId);
+            await harness.deps.metering.upsertMeterDays([
+                {
+                    day,
+                    orgId,
+                    scope: 'org',
+                    scopeId: orgId,
+                    meter: 'projects',
+                    value: 1,
+                    unreported: 0,
+                },
+                {
+                    day,
+                    orgId,
+                    scope: 'team',
+                    scopeId: team.teamId,
+                    meter: 'projects',
+                    value: 1,
+                    unreported: 0,
+                },
+            ]);
+            expect(((await boss.browser.request('GET', '/api/usage')).body as UsageView).history).toEqual([
+                { day, meter: 'projects', value: 1, unreported: 0, peak: 1 },
+            ]);
+            expectProblem(await colleague.browser.request('GET', '/api/usage'), 403, 'forbidden');
+        });
 
         it('creates, renames and lists teams with their people', async () => {
             const boss = await owner();
@@ -1019,7 +1076,77 @@ export function describeTeamFlows(name: string, makeFixture: () => TeamFlowFixtu
             expect(await members(boss.browser, team.teamId)).toMatchObject({ removing: [], invites: [] });
         });
 
-        it('hears the engine: emails a waiting request once, grants access on approval, and resends removals until acked', async () => {
+        it('hears what waits for people in the engine as counts only, for those it may name, and refuses anything more', async () => {
+            const boss = await owner();
+            const team = await createTeam(boss.browser);
+            const engine = await linkTestEngine(boss.browser, team.teamId);
+            const member = await joined(boss, [team.teamId]);
+            const stranger = await joined(boss, []);
+            const ticket = await openTicket(member.browser, team.teamId, engine.engineId);
+            await beatV2(engine, { acks: [{ id: ticket.ticketId, outcome: 'approved' }] });
+            interface Bell {
+                readonly notifications: readonly { readonly kind: string; readonly count: number }[];
+            }
+            const bell = async (who: Person) =>
+                ((await who.browser.request('GET', '/api/notifications')).body as Bell).notifications.filter(
+                    (n) => n.kind !== 'people-change',
+                );
+            await beatV2(engine, {
+                attention: [
+                    { to: member.userId, kind: 'agent-waiting', count: 2 },
+                    { to: stranger.userId, kind: 'agent-waiting', count: 5 },
+                    { kind: 'tool-sign-in', count: 1 },
+                ],
+            });
+            expect(await bell(member)).toEqual([expect.objectContaining({ kind: 'agent-waiting', count: 2 })]);
+            // Not sent there by the dashboard, or not approved: dropped without a trace.
+            expect(await bell(stranger)).toEqual([]);
+            // Project-wide counts go to whoever linked it, never to members.
+            expect(await bell(boss)).toEqual([expect.objectContaining({ kind: 'tool-sign-in', count: 1 })]);
+
+            // A field beyond ADR 0027's shape refuses the whole heartbeat, so no engine text can ride along.
+            seq++;
+            harness.clock.advance(60_000);
+            const smuggled = await signedJson(engine, {
+                ...heartbeatJson(engine, seq, harness.clock.nowMs()),
+                v: 2,
+                accessRequests: 0,
+                acks: [],
+                attention: [
+                    { to: member.userId, kind: 'agent-waiting', count: 1, title: 'Approve the invoice for ACME' },
+                ],
+            });
+            const refused = await harness.post(heartbeatPath(engine.engineId), smuggled.body, smuggled.headers);
+            expectProblem(refused, 400, 'invalid-body');
+            for (const unknown of [
+                { kind: 'chat-reply', count: 1 },
+                { kind: 'agent-waiting', count: 0 },
+            ]) {
+                seq++;
+                harness.clock.advance(60_000);
+                const bad = await signedJson(engine, {
+                    ...heartbeatJson(engine, seq, harness.clock.nowMs()),
+                    v: 2,
+                    accessRequests: 0,
+                    acks: [],
+                    attention: [unknown],
+                });
+                expectProblem(
+                    await harness.post(heartbeatPath(engine.engineId), bad.body, bad.headers),
+                    400,
+                    'invalid-body',
+                );
+            }
+            expect(await bell(member)).toEqual([expect.objectContaining({ count: 2 })]);
+            expect(JSON.stringify(await member.browser.request('GET', '/api/notifications'))).not.toContain('ACME');
+
+            // Switched off: the field is absent, and the engine's rows close.
+            await beatV2(engine);
+            expect(await bell(member)).toEqual([]);
+            expect(await bell(boss)).toEqual([]);
+        });
+
+        it('hears the engine: notifies of a waiting request once, grants access on approval, and resends removals until acked', async () => {
             const boss = await owner();
             const team = await createTeam(boss.browser);
             const engine = await linkTestEngine(boss.browser, team.teamId);
@@ -1036,18 +1163,32 @@ export function describeTeamFlows(name: string, makeFixture: () => TeamFlowFixtu
 
             const ticket = await openTicket(member.browser, team.teamId, engine.engineId);
             expect(await beatV2(engine)).toEqual({ v: 1, revocations: [] });
-            expect(harness.outbox.sentTo(boss.email).some((m) => m.template === 'access-waiting')).toBe(false);
+            const notificationEmails = () =>
+                harness.outbox.sentTo(boss.email).filter((m) => m.template === 'notifications');
             await beatV2(engine, { accessRequests: 1 });
-            const waiting = harness.outbox.sentTo(boss.email).filter((m) => m.template === 'access-waiting');
-            expect(waiting).toHaveLength(1);
+            // In-app at once, by email only if still unseen 15 minutes later.
+            await harness.deliverNotifications();
+            expect(notificationEmails()).toEqual([]);
+            harness.clock.advance(16 * 60_000);
+            await harness.deliverNotifications();
             const hostname = `${engine.engineId}.engines.ptbk.test`;
-            expect(waiting[0]).toMatchObject({
-                requesterEmail: member.email,
-                teamName: 'Client A',
-                link: `https://${hostname}/members`,
-            });
+            expect(notificationEmails()).toEqual([
+                expect.objectContaining({
+                    place: { orgName: null, project: { label: 'Client A', hostname } },
+                    requesters: [member.email],
+                    items: [
+                        expect.objectContaining({
+                            kind: 'join-request',
+                            count: 1,
+                            link: `https://${hostname}/members`,
+                        }),
+                    ],
+                }),
+            ]);
             await beatV2(engine, { accessRequests: 1 });
-            expect(harness.outbox.sentTo(boss.email).filter((m) => m.template === 'access-waiting')).toHaveLength(1);
+            harness.clock.advance(16 * 60_000);
+            await harness.deliverNotifications();
+            expect(notificationEmails()).toHaveLength(1);
 
             await beatV2(engine, { acks: [{ id: ticket.ticketId, outcome: 'approved' }] });
             expect(lastEmail(harness, member.email)).toMatchObject({
@@ -1261,6 +1402,108 @@ export function describeTeamFlows(name: string, makeFixture: () => TeamFlowFixtu
             for (const secret of secrets) {
                 expect(logged).not.toContain(secret);
             }
+        });
+
+        it('tells people about people in the bell and by email, and lets them choose or unsubscribe in one click', async () => {
+            const boss = await owner();
+            const team = await createTeam(boss.browser);
+            const engine = await linkTestEngine(boss.browser, team.teamId);
+            const member = await joined(boss, []);
+            interface Bell {
+                readonly notifications: readonly {
+                    readonly id: string;
+                    readonly kind: string;
+                    readonly variant: string | null;
+                    readonly seen: boolean;
+                    readonly project: { readonly label: string } | null;
+                }[];
+            }
+            const bell = async (who: Person) => (await who.browser.request('GET', '/api/notifications')).body as Bell;
+            // Someone joined: the organization's managers hear it in-app, never who it was.
+            expect((await bell(boss)).notifications).toEqual([
+                expect.objectContaining({ kind: 'people-change', variant: 'joined', seen: false, project: null }),
+            ]);
+
+            expect(
+                (await boss.browser.request('POST', `/api/teams/${team.teamId}/members`, { userId: member.userId }))
+                    .status,
+            ).toBe(204);
+            const [added] = (await bell(member)).notifications;
+            expect(added).toMatchObject({ kind: 'people-change', variant: 'added', project: { label: 'Client A' } });
+            expect(added?.id).toBeDefined();
+
+            // Preferences: role defaults, overrides only.
+            interface Prefs {
+                readonly preferences: readonly {
+                    readonly kind: string;
+                    readonly channel: string;
+                    readonly defaultChannel: string;
+                }[];
+            }
+            const prefs = async () =>
+                ((await member.browser.request('GET', '/api/notification-preferences')).body as Prefs).preferences;
+            expect((await prefs()).find((p) => p.kind === 'people-change')).toEqual({
+                kind: 'people-change',
+                channel: 'email',
+                defaultChannel: 'email',
+            });
+            const set = (channel: string) =>
+                member.browser.request('PUT', '/api/notification-preferences/people-change', { channel });
+            expect(
+                ((await set('in-app')).body as Prefs).preferences.find((p) => p.kind === 'people-change')?.channel,
+            ).toBe('in-app');
+            expect((await set('email')).status).toBe(200);
+            expectProblem(await set('sms'), 400, 'invalid-request');
+            expectProblem(
+                await member.browser.request('PUT', '/api/notification-preferences/no-such-kind', { channel: 'off' }),
+                400,
+                'invalid-request',
+            );
+
+            // Unseen after 15 minutes: one email, content-free, with a one-click unsubscribe.
+            harness.clock.advance(16 * 60_000);
+            await harness.deliverNotifications();
+            const email = lastEmail(harness, member.email);
+            if (email.template !== 'notifications') {
+                throw new Error(`expected a notification email, got ${email.template}`);
+            }
+            expect(email.items.map((item) => [item.kind, item.variant])).toEqual([['people-change', 'added']]);
+            expect(email.place.project).toEqual({
+                label: 'Client A',
+                hostname: `${engine.engineId}.engines.ptbk.test`,
+            });
+            const oneClick = new URL(email.unsubscribe.oneClick);
+            const form = new TextEncoder().encode('List-Unsubscribe=One-Click');
+            const formHeaders = { 'Content-Type': 'application/x-www-form-urlencoded' };
+            // A mail provider posts from its own servers: no Fetch Metadata, no Origin, and it must still work.
+            const bad = await harness.post(`/email/unsubscribe?token=${'x'.repeat(20)}`, form, formHeaders);
+            expect(bad.status).toBe(400);
+            const ok = await harness.post(`${oneClick.pathname}${oneClick.search}`, form, formHeaders);
+            expect(ok.status).toBe(204);
+            expect((await prefs()).find((p) => p.kind === 'people-change')?.channel).toBe('in-app');
+
+            // Seeing the bell marks only one's own rows; another person's IDs change nothing.
+            const bossRow = (await bell(boss)).notifications[0]?.id ?? '';
+            expect((await member.browser.request('POST', '/api/notifications/seen', { ids: [bossRow] })).status).toBe(
+                204,
+            );
+            expect((await bell(boss)).notifications[0]?.seen).toBe(false);
+            expect((await boss.browser.request('POST', '/api/notifications/seen', { ids: [bossRow] })).status).toBe(
+                204,
+            );
+            expect((await bell(boss)).notifications[0]?.seen).toBe(true);
+            expectProblem(
+                await boss.browser.request('POST', '/api/notifications/seen', { ids: [] }),
+                400,
+                'invalid-request',
+            );
+
+            // A role change tells the person themselves; one's own change tells nobody.
+            expect(
+                (await boss.browser.request('POST', `/api/org/members/${member.userId}/role`, { role: 'admin' }))
+                    .status,
+            ).toBe(204);
+            expect((await bell(member)).notifications.map((n) => n.variant)).toContain('role');
         });
     });
 }

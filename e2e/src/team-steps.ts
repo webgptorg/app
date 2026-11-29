@@ -2,11 +2,11 @@
 // their own browser context, authenticator and client address, as they would their own laptop.
 import { randomInt } from 'node:crypto';
 
-import type { Browser, Frame, Page } from '@playwright/test';
+import type { Browser, BrowserContext, Frame, Page } from '@playwright/test';
 import { devices } from '@playwright/test';
 
 import type { OneOffContainer } from './compose.ts';
-import type { DashboardSteps } from './dashboard.ts';
+import type { DashboardSteps, MockEngines } from './dashboard.ts';
 import { ENGINE_CLI, addPasskeyAuthenticator, expect, sharePasskeys, uniqueEmail } from './dashboard.ts';
 import type { OutboxEmail } from './dashboard-outputs.ts';
 import { devInstallLinkCode, parseSetupLink, terminalIdentity } from './dashboard-outputs.ts';
@@ -50,6 +50,33 @@ export async function meStatus(page: Page, engineOrigin?: string): Promise<numbe
     }
 }
 
+const optionsHolds = new WeakMap<BrowserContext, { gate: Promise<void> }>();
+
+/**
+ * Holds the step-up popup's options request until the returned release. The popup starts the prompt as soon as it has
+ * the options, and one that starts before the popup has its authenticator waits for a passkey that never comes
+ * (minutes, not an error). The route stays for the context's lifetime: removing it turns Playwright's request
+ * interception off, and a request sent meanwhile (the app's retry, sent as the popup closes) still reaches the engine
+ * but never Playwright, so `response` listeners and the trace miss it.
+ */
+async function holdStepUpOptions(context: BrowserContext): Promise<() => void> {
+    let hold = optionsHolds.get(context);
+    if (hold === undefined) {
+        const created = { gate: Promise.resolve() };
+        optionsHolds.set(context, created);
+        await context.route('**/auth/step-up/options', async (route) => {
+            await created.gate;
+            await route.continue();
+        });
+        hold = created;
+    }
+    const { promise, resolve } = Promise.withResolvers<undefined>();
+    hold.gate = promise;
+    return () => {
+        resolve(undefined);
+    };
+}
+
 /**
  * Runs `act`, then answers the engine's step-up if it asks: the passkey in the gateway's popup, after which the app
  * runs the same action again by itself. Ends when `done` shows, and says whether the engine asked.
@@ -73,16 +100,13 @@ export async function withStepUp(
         if (frame === page.mainFrame() && new URL(frame.url()).pathname.startsWith('/auth/')) left.push(frame.url());
     };
     page.on('framenavigated', onNavigation);
+    const releaseOptions = await holdStepUpOptions(page.context());
     const opened = page.waitForEvent('popup');
     await stepUp.click();
     const popup = await opened;
-    await sharePasskeys(page, popup);
-    // The page starts the prompt by itself; if that ran before the popup had the passkey, it offers the button.
     const closed = popup.waitForEvent('close');
-    const confirm = popup.locator('section[data-state="ready"] button[data-action="confirm"]');
-    const ready = confirm.waitFor().then(() => 'ready' as const);
-    ready.catch(() => undefined);
-    if ((await Promise.race([closed.then(() => 'closed' as const), ready])) === 'ready') await confirm.click();
+    await sharePasskeys(page, popup);
+    releaseOptions();
     await closed;
     await done();
     page.off('framenavigated', onNavigation);
@@ -127,7 +151,7 @@ export async function newPerson(browser: Browser): Promise<Person> {
 export async function linkTeamEngine(
     page: Page,
     dashboard: DashboardSteps,
-    startUnlinked: () => Promise<OneOffContainer>,
+    mockEngines: Pick<MockEngines, 'startUnlinked'>,
     team: string,
 ): Promise<TeamEngine> {
     const ownerEmail = uniqueEmail('teams-admin');
@@ -141,7 +165,9 @@ export async function linkTeamEngine(
     await expect(page).toHaveURL(/\/engines\/new\?.*link=[a-z2-7]{26}/);
     const linkCode = devInstallLinkCode((await page.getByRole('tabpanel').locator('code').textContent()) ?? '');
 
-    const container = await startUnlinked();
+    // Owner setup by the terminal's link: with the handoff (ADR 0023) on, this tab could leave for the setup page before
+    // it shows owner-pending. The handoff has its own journey in onboarding.spec.ts.
+    const container = await mockEngines.startUnlinked({ ownerHandoff: 'off' });
     await expect
         .poll(async () => (await container.exec([...ENGINE_CLI, 'status', '--json'])).exitCode, {
             timeout: 60_000,
