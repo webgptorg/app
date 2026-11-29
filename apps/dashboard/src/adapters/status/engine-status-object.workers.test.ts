@@ -4,6 +4,7 @@ import { env, exports } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { testAccount } from '../../testing/auth-store-contract';
+import { STATUS_EMAIL_DELAY_MS } from '../../shared/notifications/kinds/project-status';
 import { createTestEngine, type TestEngine } from '../../testing/test-engine';
 import { heartbeatJson, signedHeartbeat, signedJson, type SignedHeartbeat } from '../../testing/test-heartbeat';
 import { createDatabase } from '../db/client';
@@ -14,6 +15,7 @@ const ORIGIN = 'https://app.ptbk.test';
 const NOW = 1_900_000_000_000;
 // wrangler.jsonc's dev HEARTBEAT: 3 × 60 s + 15 s, 5 per engine and minute.
 const OFFLINE_AFTER_MS = 195_000;
+const OFFLINE_EMAIL_DUE = NOW + OFFLINE_AFTER_MS + STATUS_EMAIL_DELAY_MS;
 const PER_ENGINE_LIMIT = 5;
 
 let ips = 0;
@@ -210,7 +212,7 @@ describe('EngineStatus Durable Object behind POST /v1/engines/:engineId/heartbea
         expect(await stub(engine.engineId).getStatus()).toMatchObject({ lastSeq: PER_ENGINE_LIMIT });
     });
 
-    it('notifies the owners in D1 after 3 missed heartbeats, the verified one due by email at once', async () => {
+    it('notifies the owners in D1 after 3 missed heartbeats, the verified one due by email after the status delay', async () => {
         const seeded = await registeredEngine();
         const bystander = await registeredEngine();
         expect((await post(seeded.engine.engineId, await signedHeartbeat(seeded.engine, 1, NOW))).status).toBe(204);
@@ -221,8 +223,8 @@ describe('EngineStatus Durable Object behind POST /v1/engines/:engineId/heartbea
         vi.setSystemTime(NOW + OFFLINE_AFTER_MS);
         expect(await runDurableObjectAlarm(stub(seeded.engine.engineId))).toBe(true);
         expect(await rowsAbout(seeded.engine.engineId)).toEqual([
-            { kind: 'project-status', variant: 'offline', count: 1, opened_at: NOW, due_at: NOW + OFFLINE_AFTER_MS },
-            { kind: 'project-status', variant: 'offline', count: 1, opened_at: NOW, due_at: NOW + OFFLINE_AFTER_MS },
+            { kind: 'project-status', variant: 'offline', count: 1, opened_at: NOW, due_at: OFFLINE_EMAIL_DUE },
+            { kind: 'project-status', variant: 'offline', count: 1, opened_at: NOW, due_at: OFFLINE_EMAIL_DUE },
         ]);
         expect(await rowsAbout(bystander.engine.engineId)).toEqual([]);
         expect(await stub(seeded.engine.engineId).getStatus()).toMatchObject({

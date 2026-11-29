@@ -96,7 +96,7 @@ export function createNotifications(deps: NotificationsDeps): Notifications {
             openedAt: change.openedAt,
             updatedAt: now,
             seenAt: kept === null ? null : kept.seenAt,
-            dueAt: kept !== null ? kept.dueAt : channel === 'email' ? now + timing.emailDelayMs : null,
+            dueAt: kept !== null ? kept.dueAt : channel === 'email' ? now + timing.emailDelayMs(change.variant) : null,
         };
         if (row !== null && !(change.rearm && row.emailedAt !== null)) {
             return [{ op: 'update', id: row.id, fields }];

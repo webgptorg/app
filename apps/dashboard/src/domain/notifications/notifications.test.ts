@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { STATUS_EMAIL_DELAY_MS } from '../../shared/notifications/kinds/project-status';
 import { createNotificationScenario, NOTIFICATION_START_MS as START } from '../../testing/test-notifications';
 
 const signal = new AbortController().signal;
@@ -16,12 +17,12 @@ describe('notify', () => {
                 .map((row) => row.userId)
                 .sort(),
         ).toEqual([t.owner, t.admin, t.member, t.waiting, t.unverified].map((p) => p.userId).sort());
-        // Owners and admins by email (the offline threshold already waited), members in-app only.
+        // Owners and admins by email, members in-app only.
         expect(t.rowOf(t.owner.userId)).toMatchObject({
             variant: 'offline',
             count: 1,
             openedAt: START - 1000,
-            dueAt: START,
+            dueAt: START + STATUS_EMAIL_DELAY_MS,
         });
         expect(t.rowOf(t.member.userId)).toMatchObject({ dueAt: null });
     });
@@ -60,7 +61,12 @@ describe('notify', () => {
         await t.store.markEmailed([offline?.id ?? ('' as never)], START);
         await t.notifications.notify('project-status', t.target, { kind: 'back-online' }, signal);
         const back = t.rowOf(t.owner.userId);
-        expect(back).toMatchObject({ variant: 'back-online', openedAt: START, emailedAt: null, dueAt: START });
+        expect(back).toMatchObject({
+            variant: 'back-online',
+            openedAt: START,
+            emailedAt: null,
+            dueAt: START + STATUS_EMAIL_DELAY_MS,
+        });
         expect(back?.id).not.toBe(offline?.id);
         expect(t.store.rows.find((row) => row.id === offline?.id)).toMatchObject({ emailedAt: START, closedAt: START });
         // A member never emailed about the outage just loses the row: good news only for whoever heard the bad.

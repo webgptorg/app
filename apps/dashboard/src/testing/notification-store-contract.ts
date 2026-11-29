@@ -120,6 +120,10 @@ export function describeNotificationStoreContract(name: string, makeFixture: () 
             expect(await fixture.store.lastEmailedAt(orgId, ada, engineId)).toBe(2600);
             expect(await fixture.store.lastEmailedAt(orgId, ada, null)).toBeNull();
             expect(await fixture.store.lastEmailedAt(orgId, bob, engineId)).toBeNull();
+            expect(await fixture.store.lastEmailedOf(orgId, ada, engineId, 'task-failed', null)).toBe(2600);
+            expect(await fixture.store.lastEmailedOf(orgId, ada, engineId, 'task-failed', 'x')).toBeNull();
+            expect(await fixture.store.lastEmailedOf(orgId, ada, engineId, 'agent-waiting', null)).toBeNull();
+            expect(await fixture.store.lastEmailedOf(orgId, bob, engineId, 'task-failed', null)).toBeNull();
         });
 
         it('closes stale rows by kind, variant and age, and deletes closed rows once old enough', async () => {

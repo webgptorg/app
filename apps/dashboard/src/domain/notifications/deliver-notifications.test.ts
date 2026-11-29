@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { OUTAGE_EMAIL_GAP_MS, STATUS_EMAIL_DELAY_MS } from '../../shared/notifications/kinds/project-status';
 import { createNotificationScenario, NOTIFICATION_START_MS as START } from '../../testing/test-notifications';
 import {
     CLOSED_ROW_RETENTION_MS,
@@ -10,6 +11,7 @@ import {
 } from './deliver-notifications';
 
 const MINUTE = 60_000;
+const STATUS_DUE = START + STATUS_EMAIL_DELAY_MS;
 const signal = new AbortController().signal;
 
 async function setup() {
@@ -105,12 +107,47 @@ describe('runNotificationDelivery', () => {
     it('lets status emails through the cap, as today’s status emails always went', async () => {
         const t = await setup();
         await t.notifications.notify('project-status', t.target, { kind: 'offline', lastSeenAt: START }, signal);
-        await t.deliver(START);
-        t.clock.set(START + 10 * MINUTE);
+        await t.deliver(STATUS_DUE);
+        t.clock.set(START + 30 * MINUTE);
         await t.notifications.notify('project-status', t.target, { kind: 'back-online' }, signal);
-        await t.deliver(START + 10 * MINUTE);
+        await t.deliver(START + 30 * MINUTE + STATUS_EMAIL_DELAY_MS);
         expect(t.to(t.admin).map((message) => message.items[0]?.variant)).toEqual(['offline', 'back-online']);
-        expect(t.to(t.admin)[1]?.items[0]).toMatchObject({ openedAt: START, updatedAt: START + 10 * MINUTE });
+        expect(t.to(t.admin)[1]?.items[0]).toMatchObject({ openedAt: START, updatedAt: START + 30 * MINUTE });
+    });
+
+    it('mails nobody about an outage over before the status delay', async () => {
+        const t = await setup();
+        await t.notifications.notify('project-status', t.target, { kind: 'offline', lastSeenAt: START }, signal);
+        t.clock.set(START + 5 * MINUTE);
+        await t.notifications.notify('project-status', t.target, { kind: 'back-online' }, signal);
+        expect(await t.deliver(STATUS_DUE)).toEqual({ emails: 0, failed: 0 });
+        expect(t.open()).toEqual([]);
+    });
+
+    it('mails a flapping project’s outage once per gap, holding the next one until then', async () => {
+        const t = await setup();
+        const status = async (at: number, kind: 'offline' | 'back-online') => {
+            t.clock.set(at);
+            await t.notifications.notify(
+                'project-status',
+                t.target,
+                kind === 'offline' ? { kind, lastSeenAt: at - 3 * MINUTE } : { kind },
+                signal,
+            );
+        };
+        await status(START, 'offline');
+        await t.deliver(STATUS_DUE);
+        // Back, and down again before the good news was due: neither is mailed, the new outage waits for the gap.
+        await status(START + 20 * MINUTE, 'back-online');
+        await status(START + 25 * MINUTE, 'offline');
+        await t.deliver(START + 25 * MINUTE + STATUS_EMAIL_DELAY_MS);
+        await status(START + 40 * MINUTE, 'back-online');
+        await status(START + 60 * MINUTE, 'offline');
+        await t.deliver(START + 60 * MINUTE + STATUS_EMAIL_DELAY_MS);
+        expect(t.to(t.admin).map((message) => message.items[0]?.variant)).toEqual(['offline']);
+        expect(t.rowOf(t.admin.userId)).toMatchObject({ variant: 'offline', dueAt: STATUS_DUE + OUTAGE_EMAIL_GAP_MS });
+        await t.deliver(STATUS_DUE + OUTAGE_EMAIL_GAP_MS);
+        expect(t.to(t.admin).map((message) => message.items[0]?.variant)).toEqual(['offline', 'offline']);
     });
 
     it('checks again that the person is still one the kind reaches', async () => {
@@ -134,7 +171,7 @@ describe('runNotificationDelivery', () => {
         await t.notifications.notify('project-status', t.target, { kind: 'offline', lastSeenAt: START }, signal);
         await t.store.setOverride(t.orgId, t.owner.userId, 'project-status', 'in-app');
         t.directory.setPeople(t.orgId, [t.owner, t.unverified]);
-        await t.deliver(START);
+        await t.deliver(STATUS_DUE);
         expect(t.outbox.sent).toEqual([]);
         expect(t.store.rows.every((row) => row.dueAt === null)).toBe(true);
     });
@@ -143,20 +180,20 @@ describe('runNotificationDelivery', () => {
         const t = await setup();
         await t.notifications.notify('project-status', t.target, { kind: 'offline', lastSeenAt: START }, signal);
         t.directory.setProject(t.orgId, t.engineId, { label: 'x', hostname: 'm.engines.ptbk.test', active: false });
-        await t.deliver(START);
+        await t.deliver(STATUS_DUE);
         expect(t.outbox.sent).toEqual([]);
     });
 
     it('tries a failed send again later inside the window, and logs counts only', async () => {
         const t = await setup();
         await t.notifications.notify('project-status', t.target, { kind: 'offline', lastSeenAt: START }, signal);
-        const report = await t.deliver(START, { send: () => Promise.reject(new Error('provider refused')) });
+        const report = await t.deliver(STATUS_DUE, { send: () => Promise.reject(new Error('provider refused')) });
         expect(report).toEqual({ emails: 0, failed: 2 });
         expect(t.logger.entries).toEqual([
             { level: 'warn', event: 'notifications.send-failed', fields: { failed: 2, sent: 0 } },
         ]);
-        expect(t.store.rows.filter((row) => row.dueAt === START + RETRY_DELAY_MS)).toHaveLength(2);
-        await t.deliver(START + RETRY_DELAY_MS);
+        expect(t.store.rows.filter((row) => row.dueAt === STATUS_DUE + RETRY_DELAY_MS)).toHaveLength(2);
+        await t.deliver(STATUS_DUE + RETRY_DELAY_MS);
         expect(t.outbox.sent).toHaveLength(2);
         // Something due longer ago than the window is not chased any more.
         await t.store.setOverride(t.orgId, t.admin.userId, 'update-waiting', 'email');

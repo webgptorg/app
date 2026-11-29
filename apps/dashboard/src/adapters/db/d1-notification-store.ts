@@ -147,6 +147,23 @@ export function createD1NotificationStore(db: Database): NotificationStore {
             return row?.at ?? null;
         },
 
+        async lastEmailedOf(orgId, userId, engineId, kind, variant) {
+            const row = await db
+                .select({ at: max(notifications.emailedAt) })
+                .from(notifications)
+                .where(
+                    and(
+                        eq(notifications.orgId, orgId),
+                        engineIs(engineId),
+                        eq(notifications.kind, kind),
+                        eq(notifications.userId, userId),
+                        variant === null ? isNull(notifications.variant) : eq(notifications.variant, variant),
+                    ),
+                )
+                .get();
+            return row?.at ?? null;
+        },
+
         async markEmailed(ids, at) {
             for (const part of chunks(ids)) {
                 await db

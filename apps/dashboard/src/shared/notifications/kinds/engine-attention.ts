@@ -26,7 +26,7 @@ function attentionKind<K extends string>(
         variants: [],
         defaults,
         timing: {
-            emailDelayMs: UNSEEN_EMAIL_DELAY_MS,
+            emailDelayMs: () => UNSEEN_EMAIL_DELAY_MS,
             hourlyCap: true,
             closesWhenSeen: () => false,
             // The status object writes only on a change, so a steady count is not touched for weeks.

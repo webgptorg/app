@@ -117,6 +117,19 @@ export function createMemoryNotificationStore(): MemoryNotificationStore {
                 .flatMap((row) => (row.emailedAt === null ? [] : [row.emailedAt]));
             return Promise.resolve(times.length === 0 ? null : Math.max(...times));
         },
+        lastEmailedOf(orgId, userId, engineId, kind, variant) {
+            const times = rows
+                .filter(
+                    (row) =>
+                        row.orgId === orgId &&
+                        row.userId === userId &&
+                        row.engineId === engineId &&
+                        row.kind === kind &&
+                        row.variant === variant,
+                )
+                .flatMap((row) => (row.emailedAt === null ? [] : [row.emailedAt]));
+            return Promise.resolve(times.length === 0 ? null : Math.max(...times));
+        },
         markEmailed(ids, at) {
             for (const id of ids) {
                 replace(id, (row) => ({ ...row, emailedAt: at, dueAt: null }));

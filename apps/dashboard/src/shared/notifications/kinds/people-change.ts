@@ -41,7 +41,7 @@ export const peopleChangeKind = definePlatformKind<'people-change', PeopleChange
     variants: ['joined', 'role', 'added'],
     defaults: { 'org-owner': 'in-app', 'org-admin': 'in-app', 'team-admin': 'in-app', member: 'email' },
     timing: {
-        emailDelayMs: UNSEEN_EMAIL_DELAY_MS,
+        emailDelayMs: () => UNSEEN_EMAIL_DELAY_MS,
         hourlyCap: true,
         closesWhenSeen: () => true,
         lifetimeMs: 7 * DAY_MS,
