@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "16fc50af-699c-474c-aafd-06c13e7cbcb4",
+  "id": "b366332a-f8f1-4be7-8acf-561554d6dc2b",
   "prevId": "48c0a243-1421-4b0b-a792-23adc1999367",
   "tables": {
     "access_tickets": {
@@ -797,20 +797,6 @@
         },
         "owner_setup_commitment": {
           "name": "owner_setup_commitment",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "vps_provider": {
-          "name": "vps_provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "vps_resource_id": {
-          "name": "vps_resource_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -1945,6 +1931,14 @@
             "org_id"
           ],
           "isUnique": false
+        },
+        "usage_daily_engines_engine_id_day_idx": {
+          "name": "usage_daily_engines_engine_id_day_idx",
+          "columns": [
+            "engine_id",
+            "day"
+          ],
+          "isUnique": false
         }
       },
       "foreignKeys": {
@@ -1973,6 +1967,111 @@
       },
       "uniqueConstraints": {},
       "checkConstraints": {}
+    },
+    "usage_daily_meters": {
+      "name": "usage_daily_meters",
+      "columns": {
+        "day": {
+          "name": "day",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "org_id": {
+          "name": "org_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "scope": {
+          "name": "scope",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "scope_id": {
+          "name": "scope_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "meter": {
+          "name": "meter",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "value": {
+          "name": "value",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "unreported": {
+          "name": "unreported",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "peak": {
+          "name": "peak",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "usage_daily_meters_org_id_day_idx": {
+          "name": "usage_daily_meters_org_id_day_idx",
+          "columns": [
+            "org_id",
+            "day"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "usage_daily_meters_org_id_organizations_id_fk": {
+          "name": "usage_daily_meters_org_id_organizations_id_fk",
+          "tableFrom": "usage_daily_meters",
+          "tableTo": "organizations",
+          "columnsFrom": [
+            "org_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "usage_daily_meters_day_org_id_scope_scope_id_meter_pk": {
+          "columns": [
+            "day",
+            "org_id",
+            "scope",
+            "scope_id",
+            "meter"
+          ],
+          "name": "usage_daily_meters_day_org_id_scope_scope_id_meter_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "usage_daily_meters_scope_check": {
+          "name": "usage_daily_meters_scope_check",
+          "value": "\"usage_daily_meters\".\"scope\" in ('org', 'team', 'project')"
+        }
+      }
     },
     "usage_daily_people": {
       "name": "usage_daily_people",
@@ -2521,30 +2620,6 @@
           "isUnique": false
         }
       },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "vps_oauth_clients": {
-      "name": "vps_oauth_clients",
-      "columns": {
-        "callback": {
-          "name": "callback",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "client_id": {
-          "name": "client_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
