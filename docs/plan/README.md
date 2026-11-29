@@ -127,6 +127,7 @@ bun run plan --check  # validates statuses and dependencies (part of bun run che
 | [M-09](tasks/M-09-mock-engine-teams.md)                  | Mock engine: join page, access requests, revocations                                         | M    | M3        |
 | [D-13](tasks/D-13-teams-dashboard-api.md)                | Dashboard teams: data, roles, invites, tickets, revocations                                  | D    | M3        |
 | [D-14](tasks/D-14-teams-dashboard-ui.md)                 | Dashboard teams screens                                                                      | D    | M3        |
+| [D-40](tasks/D-40-metering-core.md)                      | Metering and subscription core: meters, daily history, plan limits                           | D    | M5        |
 | [U-15](tasks/U-15-access-requests.md)                    | Engine UI: access requests and dashboard removals                                            | U    | M3        |
 | [X-09](tasks/X-09-e2e-teams.md)                          | E2E: invite, approve, remove                                                                 | X    | M3        |
 | [I-01](tasks/I-01-relay-hosts.md)                        | Relay hosts: provisioning and hardening                                                      | I    | M4        |
@@ -145,6 +146,13 @@ bun run plan --check  # validates statuses and dependencies (part of bun run che
 | [E-03](tasks/E-03-real-engine-swap.md)                   | Run conformance and e2e against the real engine                                              | E    | M5        |
 | [E-04](tasks/E-04-engine-agent-kit.md)                   | Engine implementation kit for coding agents                                                  | E    | M5        |
 | [E-05](tasks/E-05-onboarding.md)                         | Onboarding: product spec and engine install guide                                            | E    | M3        |
+| [C-20](tasks/C-20-owner-handoff-contract.md)             | Owner setup handoff: contract and conformance                                                | C    | M5        |
+| [M-15](tasks/M-15-mock-engine-owner-handoff.md)          | Mock engine: the owner setup handoff slot                                                    | M    | M5        |
+| [D-39](tasks/D-39-owner-handoff-dashboard.md)            | Dashboard: finish owner setup from the pairing tab                                           | D    | M5        |
+| [C-21](tasks/C-21-notifications-contract.md)             | Notifications: heartbeat counts, `notifications@1` and conformance                           | C    | M5        |
+| [M-16](tasks/M-16-mock-engine-notifications.md)          | Mock engine: notifications inbox and heartbeat attention                                     | M    | M5        |
+| [D-41](tasks/D-41-notifications.md)                      | Dashboard notifications: one pipeline, in-app and email                                      | D    | M5        |
+| [U-29](tasks/U-29-notifications-ui.md)                   | Engine UI: the inbox and the owner's attention switch                                        | U    | M5        |
 
 ## Parallel waves
 

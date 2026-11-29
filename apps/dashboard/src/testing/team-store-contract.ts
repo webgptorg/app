@@ -1,4 +1,4 @@
-import type { EngineId } from '@ptbk/protocol';
+import { OwnerSetupCommitment, type EngineId } from '@ptbk/protocol';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { cryptoRandom } from '../adapters/crypto-random';
@@ -33,6 +33,8 @@ export interface TeamStoreFixture {
     revocations(orgId: OrgId): Promise<readonly { readonly engineId: string; readonly userId: string }[]>;
     /** The organization's `org_audit_log` actions, oldest first. */
     auditActions(orgId: OrgId): Promise<readonly string[]>;
+    /** A code's stored owner setup commitment (ADR 0023). */
+    storedCommitment(codeHash: string): Promise<string | null>;
 }
 
 const name = (value: string) => teamNameSchema.parse(value);
@@ -79,11 +81,14 @@ export function describeTeamStoreContract(suite: string, makeFixture: () => Team
                 createdByUserId: owner.userId,
                 createdAt: NOW,
                 expiresAt: NOW + DAY,
+                ownerSetupCommitment: null,
             });
             if (teamId !== null) {
                 expect(await fixture.teams.attachLinkCode(orgId, id, teamId, NOW)).toBe('attached');
             }
-            expect(await fixture.linkCodes.redeemForNewEngine(codeHash, engineRecord(engine, orgId))).toBe('redeemed');
+            expect(await fixture.linkCodes.redeemForNewEngine(codeHash, engineRecord(engine, orgId), null)).toBe(
+                'redeemed',
+            );
             await fixture.teams.bindNewEngine(engine.engineId, {
                 teamId: newTeamId(cryptoRandom),
                 name: name('engine.example.test'),
@@ -174,6 +179,7 @@ export function describeTeamStoreContract(suite: string, makeFixture: () => Team
                 createdByUserId: owner.userId,
                 createdAt: NOW,
                 expiresAt: NOW + DAY,
+                ownerSetupCommitment: null,
             });
             expect(await fixture.teams.attachLinkCode(owner.orgId, code.id, a, NOW)).toBe('not-found');
             expect(await fixture.teams.attachLinkCode(other.orgId, code.id, empty, NOW)).toBe('not-found');
@@ -196,6 +202,7 @@ export function describeTeamStoreContract(suite: string, makeFixture: () => Team
                     createdByUserId: owner.userId,
                     createdAt: NOW,
                     expiresAt: NOW + DAY,
+                    ownerSetupCommitment: OwnerSetupCommitment.parse(toBase64Url(cryptoRandom.bytes(32))),
                 });
                 expect(await fixture.teams.attachLinkCode(owner.orgId, id, teamId, NOW + 1)).toBe('attached');
                 return { id, codeHash };
@@ -205,8 +212,10 @@ export function describeTeamStoreContract(suite: string, makeFixture: () => Team
             const second = await code(a);
             expect(await fixture.linkCodes.findState(owner.orgId, first.id, NOW + 1)).toEqual({ kind: 'expired' });
             expect(await fixture.linkCodes.findRedeemable(first.codeHash, NOW + 1)).toBeNull();
+            expect(await fixture.storedCommitment(first.codeHash)).toBeNull();
+            expect(await fixture.storedCommitment(second.codeHash)).not.toBeNull();
             for (const kept of [second, elsewhere]) {
-                expect(await fixture.linkCodes.findRedeemable(kept.codeHash, NOW + 1)).toBe(owner.orgId);
+                expect((await fixture.linkCodes.findRedeemable(kept.codeHash, NOW + 1))?.orgId).toBe(owner.orgId);
             }
         });
 
@@ -445,37 +454,28 @@ export function describeTeamStoreContract(suite: string, makeFixture: () => Team
             expect(await fixture.revocations(owner.orgId)).toEqual([]);
         });
 
-        it('tells the inviter and the team’s owners and admins of a waiting request, once', async () => {
+        it('hands out each waiting request once, with its organization, and says which ack answers one', async () => {
             const a = await team();
             const engineId = await engineFor(a);
-            const admin = testAccount(`c-admin-${crypto.randomUUID()}@example.test`).user;
-            const outsideAdmin = testAccount().user;
-            await fixture.addMember(owner.orgId, admin, 'admin');
-            await fixture.addMember(owner.orgId, outsideAdmin, 'admin');
-            await fixture.teams.addMember(owner.orgId, a, admin.id, entry(owner.userId));
             const newcomer = testAccount();
             await fixture.addAccount(newcomer);
-            const invited = invite({ email: newcomer.user.email, teamIds: [a], invitedByUserId: outsideAdmin.id });
-            await fixture.teams.insertInvite(invited, entry(outsideAdmin.id));
-            await fixture.teams.acceptInvite(invited.tokenHash, newcomer.userId, {
-                id: entry(newcomer.userId).id,
-                at: NOW,
-            });
-
             const old = await ticket(a, engineId, newcomer.userId, NOW - 10);
             const fresh = await ticket(a, engineId, newcomer.userId, NOW + 10);
             const notices = await fixture.teams.ticketsAwaitingNotice(engineId, NOW);
-            expect(notices.map((notice) => notice.ticketId)).toEqual([fresh]);
-            expect(notices[0]).toMatchObject({ teamId: a, teamName: 'Client A', requesterEmail: newcomer.user.email });
-            expect(notices[0]?.recipients.map((recipient) => recipient.email).sort()).toEqual(
-                [owner.user.email, admin.email, outsideAdmin.email].sort(),
-            );
+            expect(notices).toEqual([{ ticketId: fresh, orgId: owner.orgId }]);
             await fixture.teams.markNoticed([fresh], NOW + 20);
             await fixture.teams.markNoticed([], NOW + 20);
             expect(await fixture.teams.ticketsAwaitingNotice(engineId, NOW)).toEqual([]);
             expect((await fixture.teams.ticketsAwaitingNotice(engineId, NOW - 100)).map((n) => n.ticketId)).toEqual([
                 old,
             ]);
+            // A noticed request the engine answers closes one join request; one nobody was told of closes none.
+            expect(await fixture.teams.applyTicketAck(engineId, fresh, 'declined', NOW + 30)).toMatchObject({
+                noticed: true,
+            });
+            expect(await fixture.teams.applyTicketAck(engineId, old, 'approved', NOW + 30)).toMatchObject({
+                noticed: false,
+            });
         });
 
         it('hands out pending revocations oldest first, closes acked ones, and shows who is still being removed', async () => {

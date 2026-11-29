@@ -15,6 +15,8 @@ export const DEFAULT_MOCK_SETTINGS: Pick<
     | 'capabilities'
     | 'simulation'
     | 'devLogin'
+    | 'ownerHandoff'
+    | 'dashboardAttention'
     | 'passkeys'
     | 'onboarding'
     | 'liveBrowser'
@@ -31,6 +33,8 @@ export const DEFAULT_MOCK_SETTINGS: Pick<
     capabilities: FULL_CAPABILITY_NAMES,
     simulation: { mode: 'paused' as const, speed: 1 },
     devLogin: false,
+    ownerHandoff: true,
+    dashboardAttention: true,
     passkeys: 'seeded',
     onboarding: null,
     liveBrowser: false,

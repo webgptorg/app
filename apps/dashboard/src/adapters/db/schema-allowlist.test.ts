@@ -51,7 +51,8 @@ const ALLOWLIST: Readonly<Record<string, readonly string[]>> = {
         'team_id',
     ],
     // One-time link codes: the code only as SHA-256, who issued it for which organization, a 30-minute lifetime, the
-    // engine that redeemed it and the team that engine joins.
+    // engine that redeemed it and the team that engine joins, and until it is spent the SHA-256 of the pairing tab's
+    // owner setup secret (ADR 0023), never the secret.
     link_codes: [
         'code_hash',
         'org_id',
@@ -62,6 +63,7 @@ const ALLOWLIST: Readonly<Record<string, readonly string[]>> = {
         'engine_id',
         'id',
         'team_id',
+        'owner_setup_commitment',
     ],
     // Teams (ADR 0018): a name the organization typed, and who is in it. No engine content.
     teams: ['id', 'org_id', 'name', 'created_at', 'deleted_at'],
@@ -176,6 +178,28 @@ const ALLOWLIST: Readonly<Record<string, readonly string[]>> = {
     ],
     // Who used the dashboard on which day, in which organization, from `sessions.last_seen_at`. Kept 25 months.
     usage_daily_people: ['day', 'org_id', 'user_id'],
+    // Each meter's count per day and organization, team or project (ADR 0025): counts the dashboard holds or the
+    // heartbeat reports, nothing from inside an engine. Kept 25 months.
+    usage_daily_meters: ['day', 'org_id', 'scope', 'scope_id', 'meter', 'value', 'unreported', 'peak'],
+    // Notifications (D-41, ADR 0027): who, which project and organization, a closed kind and variant, a count, and the
+    // dashboard's own times. Never a name, title, text or ID from an engine; closed rows go after 30 days.
+    notifications: [
+        'id',
+        'org_id',
+        'user_id',
+        'engine_id',
+        'kind',
+        'variant',
+        'count',
+        'opened_at',
+        'updated_at',
+        'seen_at',
+        'emailed_at',
+        'due_at',
+        'closed_at',
+    ],
+    // A person's own choice of channel per organization and kind; overrides only.
+    notification_preferences: ['user_id', 'org_id', 'kind', 'channel'],
     // Live WebAuthn ceremonies, at most 5 minutes each.
     webauthn_challenges: ['id', 'challenge', 'purpose', 'user_id', 'token_hash', 'webauthn_user_id', 'expires_at'],
     // Website licensing (D-30): which website account (its subject UUID) licenses the organization, who linked it, when.

@@ -65,7 +65,7 @@ async function runAgainstMock(
         command: mockEngineCommand(
             `MOCK_SCENARIO=small-team MOCK_SEED=1 MOCK_VOICE=${voice} ` +
                 'MOCK_CAPABILITIES=runs,tasks,files,triggers,integrations,test-chat,access-requests,file-scanning,' +
-                'members,api-tokens,audit,book-editor,agent-management,onboarding,wallet,ai-tools,updates',
+                'members,api-tokens,audit,book-editor,agent-management,onboarding,wallet,ai-tools,updates,notifications',
         ),
         suites: [ENGINE_API_PLATFORM_SUITE],
         targets,
@@ -117,6 +117,13 @@ describe('the engine-api suite on one engine the harness starts', () => {
                         'skip: the target cannot raise a Wallet request (ConformanceTarget.walletRequest)',
                     // So is expiring an AI tool's sign-in.
                     'engine-api.ai-tools.sign-in-required': 'skip: the target has no AI tool levers',
+                    // And raising a notification.
+                    ...Object.fromEntries(
+                        ['own-items', 'project-wide', 'seen-lowers-count'].map((check) => [
+                            `engine-api.notifications.${check}`,
+                            'skip: the target cannot raise notifications (no test-mode lever)',
+                        ]),
+                    ),
                 },
                 'disabled',
             );
