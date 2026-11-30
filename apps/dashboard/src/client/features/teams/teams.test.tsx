@@ -3,6 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { apiRoutes, type TeamView } from '../../../shared/api/routes';
+import { teamNameSchema } from '../../../shared/team-name';
 import { expectNoAxeViolations } from '../../testing/axe';
 import {
     AUTHENTICATION_OPTIONS,
@@ -228,7 +229,11 @@ describe('teams list', () => {
             path: '/teams',
             session: ADMIN,
             script: (api) => {
-                api.on(apiRoutes.createTeam, ok({ team: team({ engineIds: [], memberCount: 1 }) }));
+                api.on(apiRoutes.createTeam, ({ body }) => {
+                    const created = team({ name: teamNameSchema.parse(body.name), engineIds: [], memberCount: 1 });
+                    api.on(apiRoutes.listTeams, ok({ teams: [created] }));
+                    return ok({ team: created });
+                });
                 api.on(
                     apiRoutes.linkEligibility,
                     ok({
@@ -251,6 +256,29 @@ describe('teams list', () => {
         expect(app.history.location.search).toContain(`team=${TEAM_ID}`);
         expect(app.api.callsTo(apiRoutes.createTeam)).toEqual([{ body: { name: suggested } }]);
         expect(await screen.findByRole('heading', { name: 'Link a project', level: 1 })).toBeTruthy();
+        const breadcrumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+        expect((await within(breadcrumbs).findByRole('link', { name: suggested })).getAttribute('href')).toBe(
+            `/teams/${TEAM_ID}`,
+        );
+    });
+
+    it('shows the project name when the link flow is opened directly', async () => {
+        renderApp({
+            path: `/engines/new?team=${TEAM_ID}`,
+            session: ADMIN,
+            script: (api) => {
+                api.on(apiRoutes.listTeams, ok({ teams: [team({ engineIds: [] })] }));
+                api.on(
+                    apiRoutes.linkEligibility,
+                    ok({
+                        eligibility: 'engine-limit',
+                        linkCodeTtlS: 2_592_000,
+                        installGuideUrl: 'https://docs.example.test/install',
+                    }),
+                );
+            },
+        });
+        expect((await screen.findByRole('link', { name: 'Northwind' })).getAttribute('href')).toBe(`/teams/${TEAM_ID}`);
     });
 
     it('tells a member in no team whom to ask', async () => {
