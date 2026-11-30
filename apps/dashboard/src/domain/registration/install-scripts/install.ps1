@@ -55,6 +55,20 @@
         return (Get-ProgramVersion $node @($npm, '--version')) -match '^[1-9]\d+\.\d+\.\d+$'
     }
 
+    function Test-CliVersion($directory) {
+        $file = Join-Path $directory $entry
+        return [IO.File]::Exists($file) -and (Get-ProgramVersion $node @($file, '--version')) -ceq $version
+    }
+
+    function Publish-Directory($staged, $target, $previous) {
+        if ([IO.Directory]::Exists($target)) { [IO.Directory]::Move($target, $previous) }
+        try { [IO.Directory]::Move($staged, $target) }
+        catch {
+            if ([IO.Directory]::Exists($previous)) { [IO.Directory]::Move($previous, $target) }
+            throw
+        }
+    }
+
     function Install-Archive($name, $url, $hash, $inner, [scriptblock]$ready) {
         $target = Join-Path $tools $name
         if ([IO.Directory]::Exists($target) -and (& $ready $target)) { return }
@@ -70,13 +84,7 @@
         [IO.Compression.ZipFile]::ExtractToDirectory($zip, $unpacked)
         if ($inner) { $unpacked = Join-Path $unpacked $inner }
         if (-not (& $ready $unpacked)) { throw "The verified $name archive did not provide working tools." }
-        $previous = Join-Path $work "$name.previous"
-        if ([IO.Directory]::Exists($target)) { [IO.Directory]::Move($target, $previous) }
-        try { [IO.Directory]::Move($unpacked, $target) }
-        catch {
-            if ([IO.Directory]::Exists($previous)) { [IO.Directory]::Move($previous, $target) }
-            throw
-        }
+        Publish-Directory $unpacked $target (Join-Path $work "$name.previous")
     }
 
     function Add-PathEntries([string]$old, [string[]]$directories) {
@@ -132,14 +140,13 @@
         } else { $nodeDir = Split-Path -LiteralPath $node }
         $env:PATH = Add-PathEntries $originalPath $privateDirs
 
-        # A project can update its own CLI in place. Preserve it and install the requested version alongside it.
-        $prefix = Join-Path $cliRoot $version
-        while ([IO.Directory]::Exists($prefix)) {
-            $cli = Join-Path $prefix $entry
-            if ([IO.File]::Exists($cli) -and (Get-ProgramVersion $node @($cli, '--version')) -ceq $version) { break }
-            $prefix += '.retry'
+        # Preserve the original prefix after a project updates it in place. Reuse one sibling for this release.
+        foreach ($name in @($version, "$version.retry")) {
+            $prefix = Join-Path $cliRoot $name
+            $installed = Test-CliVersion $prefix
+            if ($installed -or -not [IO.Directory]::Exists($prefix)) { break }
         }
-        if (-not [IO.Directory]::Exists($prefix)) {
+        if (-not $installed) {
             Write-Host "Installing Promptbook $version..."
             $stage = Join-Path $work 'package'
             [IO.Directory]::CreateDirectory($stage) | Out-Null
@@ -147,9 +154,8 @@
             # Invoke npm with Node so shell execution policies and cmd.exe quoting do not apply to user paths.
             & $node $npm install --global=false --save-exact --prefix $stage --registry=https://registry.npmjs.org/ --no-audit --no-fund "ptbk@$version"
             if ($LASTEXITCODE -ne 0) { throw "npm could not install ptbk@$version (exit $LASTEXITCODE)." }
-            $cli = Join-Path $stage $entry
-            if (-not [IO.File]::Exists($cli) -or (Get-ProgramVersion $node @($cli, '--version')) -cne $version) { throw 'Promptbook version mismatch. Pairing stopped.' }
-            [IO.Directory]::Move($stage, $prefix)
+            if (-not (Test-CliVersion $stage)) { throw 'Promptbook version mismatch. Pairing stopped.' }
+            Publish-Directory $stage $prefix (Join-Path $work 'previous-cli')
         }
         $cli = Join-Path $prefix $entry
         # ASCII launchers relative to their own folder work on non-ASCII Windows profiles too.

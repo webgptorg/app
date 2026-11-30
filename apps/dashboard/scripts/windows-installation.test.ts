@@ -196,6 +196,41 @@ describe('the copied Windows PowerShell command', { timeout: 60_000 }, () => {
         },
     );
 
+    it.skipIf(!available)(
+        'reuses one retry folder after in-place updates and leaves it usable on install failure',
+        () => {
+            const f = fixture();
+            const cliRoot = join(f.root, 'cli');
+            const entry = 'node_modules/ptbk/bin/ptbk.js';
+            const original = join(cliRoot, version, entry);
+            const retry = join(cliRoot, `${version}.retry`, entry);
+            const launcher = join(f.root, 'bin', 'ptbk.cmd');
+            const updatedCli = "console.log('99.0.0');";
+            mkdirSync(dirname(original), { recursive: true });
+            writeFileSync(original, updatedCli);
+
+            const first = f.run();
+            expect(first.status, first.stderr).toBe(0);
+            const previousLauncher = readFileSync(launcher, 'utf8');
+            expect(previousLauncher).toContain(`\\cli\\${version}.retry\\`);
+            writeFileSync(retry, updatedCli);
+
+            const failed = f.run({ INSTALL_STATUS: '7' });
+            expect(failed.status).not.toBe(0);
+            expect(failed.stderr).toContain('npm could not install');
+            expect(readFileSync(retry, 'utf8')).toBe(updatedCli);
+            expect(readFileSync(launcher, 'utf8')).toBe(previousLauncher);
+
+            const repaired = f.run();
+            expect(repaired.status, repaired.stderr).toBe(0);
+            expect(readdirSync(cliRoot).sort()).toEqual([version, `${version}.retry`]);
+            expect(readFileSync(original, 'utf8')).toBe(updatedCli);
+            expect(readFileSync(retry, 'utf8')).toBe(cliFixture);
+            expect(readFileSync(launcher, 'utf8')).toBe(previousLauncher);
+            expect(readFileSync(f.pairs, 'utf8').trim().split('\n')).toHaveLength(2);
+        },
+    );
+
     it.skipIf(!available).each([
         { overrides: { INSTALL_STATUS: '7' }, error: 'npm could not install' },
         { overrides: { REPORTED_VERSION: '0.114.0-42' }, error: 'version mismatch' },
