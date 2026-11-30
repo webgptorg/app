@@ -147,8 +147,11 @@ jobs:
           origin=$(node -p 'require("./dist/ptbk_dashboard/wrangler.json").vars.DASHBOARD_ORIGIN')
           node scripts/smoke-test.ts --origin "$origin" --environment "$CLOUDFLARE_ENV"
 
+  # Its own switch as well as the environment's approval: a missing environment is created on first use without
+  # reviewers, and wrangler.jsonc has no production environment yet.
   production:
     needs: staging
+    if: vars.DASHBOARD_PRODUCTION_DEPLOY == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: production
