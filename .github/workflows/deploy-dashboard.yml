@@ -75,8 +75,9 @@ jobs:
           CLOUDFLARE_ENV: ${{ matrix.environment }}
         run: bunx --no-install wrangler deploy --dry-run --env "$CLOUDFLARE_ENV"
 
-  # The same single `check` step as ci.yml, so the D1 drift and destructive-change guards run before any deploy. The
-  # deploy jobs need it, so its condition switches them all.
+  # The dashboard's own checks (its D1 drift and destructive-change guards, build, tests and bundle budgets) run again
+  # on the merged commit before any deploy. The whole repository's check already ran on the pull request and takes
+  # longer than a deploy should wait. The deploy jobs need this job, so its condition switches them all.
   check:
     if: >-
       vars.DASHBOARD_CI_DEPLOY == 'true' && github.ref == 'refs/heads/main' &&
@@ -98,7 +99,9 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: bun install --frozen-lockfile
-      - run: bun run check
+      - run: bun run --filter @ptbk/dashboard generate
+      - run: bun run --filter @ptbk/dashboard typecheck
+      - run: bun run --filter @ptbk/dashboard test
 
   staging:
     needs: check
