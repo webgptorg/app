@@ -16,17 +16,17 @@ Every workflow has `permissions: {}` at the top and grants each job only what it
 
 The organization stays on GitHub Free (decided 2026-11-09). Free has no environments, environment secrets, required reviewers or deployment branch rules in a private repository, so **no deploy secret is in GitHub at all**, not even at repository level. CI uses only the run's `GITHUB_TOKEN` and OIDC token: it builds, signs keylessly and moves the relays' deploy tags. The Cloudflare deploy token, the UI release key and the R2 token stay in the maintainers' password manager, and the steps that need them run from a maintainer's machine. Repository variables (Settings, Secrets and variables, Actions, **Variables**, or `gh variable set <name> --body <value>`), none of them secret:
 
-| Variable                 | Value                                                           | What it switches                                                                                                                         |
-| ------------------------ | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `STAGING_DEPLOY_ENABLED` | `true` once staging exists                                      | A push to `main` releases the relay to staging (and deploys the dashboard, if `DASHBOARD_CI_DEPLOY` is set); unset, only a dispatch does |
-| `STAGING_RELAY_HOSTS`    | `relay-fsn.ptbk.link`                                           | The staging relays, space-separated, in rollout order                                                                                    |
-| `PRODUCTION_RELAY_HOSTS` | the production relays, e.g. `relay-1.<domain> relay-2.<domain>` | The same for production, rolled out only by a dispatch with `production`                                                                 |
-| `DASHBOARD_CI_DEPLOY`    | unset (paid plan only)                                          | `deploy-dashboard.yml` and `rollback-dashboard.yml` deploy with the environments' token                                                  |
-| `UI_CI_PUBLISH`          | unset (paid plan only)                                          | `ui-release.yml`'s `publish` job signs with the release key and uploads, from the `release` environment                                  |
+| Variable                 | Value                                                           | What it switches                                                                                                |
+| ------------------------ | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `STAGING_DEPLOY_ENABLED` | `true` once staging exists                                      | A push to `main` releases the relay to staging; unset, only a dispatch does. The dashboard has its own switch   |
+| `STAGING_RELAY_HOSTS`    | `relay-fsn.ptbk.link`                                           | The staging relays, space-separated, in rollout order                                                           |
+| `PRODUCTION_RELAY_HOSTS` | the production relays, e.g. `relay-1.<domain> relay-2.<domain>` | The same for production, rolled out only by a dispatch with `production`                                        |
+| `DASHBOARD_CI_DEPLOY`    | `true` once the environments hold the token                     | A push to `main` deploys the dashboard to staging; production waits for approval. `rollback-dashboard.yml` runs |
+| `UI_CI_PUBLISH`          | unset (paid plan only)                                          | `ui-release.yml`'s `publish` job signs with the release key and uploads, from the `release` environment         |
 
 **The trade-off.** Nothing in GitHub makes a second maintainer approve a production relay rollout: anyone with write access who dispatches **Release relay** from `main` with `production` rolls it out, and the dispatch is the approval. What a rollout can install is unchanged: each relay accepts only an image `release-relay.yml` signed on `main` (exact identity, issuer, Rekor entry and timestamp) and refuses one much older than what it runs, so a careless or stolen dispatch can at worst roll out what is on `main`. The dashboard and UI releases keep their human gate, because their credentials never leave the maintainers' machines.
 
-**With a paid plan later**, nothing needs rewriting: the dashboard and UI workflows still name their environments. Create the environments below, then set `DASHBOARD_CI_DEPLOY` and `UI_CI_PUBLISH` to `true`, and give the relay's `production` job `environment: production` back for its approval. Environments and environment secrets in a private organization repository need GitHub Team; required reviewers with "prevent self-review" need Enterprise.
+**Since the repository is public** (2026-11-25), GitHub Free offers environments and required reviewers. The dashboard deploys from CI: create `staging` and `production` below (admin rights), put the deploy token in each, then set `DASHBOARD_CI_DEPLOY` to `true`. `UI_CI_PUBLISH` stays unset: UI releases are still signed on a maintainer's machine. "Prevent self-review" needs a second maintainer to approve.
 
 | Environment  | Required reviewers           | Prevent self-review | Deployment refs | Secrets                                                                                    | Variables                                        |
 | ------------ | ---------------------------- | ------------------- | --------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------ |
@@ -54,7 +54,7 @@ unset CLOUDFLARE_API_TOKEN
 node scripts/smoke-test.ts --origin https://app.ptbk.io --environment staging
 ```
 
-`deploy-dashboard.yml`, once `DASHBOARD_CI_DEPLOY` is `true` (paid plan), on a push to `main` that touches `apps/dashboard`, `packages/protocol`, `packages/ui` or the lockfile:
+`deploy-dashboard.yml`, once `DASHBOARD_CI_DEPLOY` is `true`, on a push to `main` that touches `apps/dashboard`, `packages/protocol`, `packages/ui` or the lockfile:
 
 1. `check`: `bun run check`, including D-01's migration guards (drift, unmarked destructive changes).
 2. `staging`: builds with `CLOUDFLARE_ENV=staging`, `wrangler d1 migrations apply DB --env staging --remote`, `wrangler deploy --env staging --strict` (Worker and SPA assets in one upload; `--strict` refuses if someone changed the Worker outside the pipeline), then `scripts/smoke-test.ts`: `/v1/health` answers for `staging`, and `/` is the SPA shell under the exact production CSP.

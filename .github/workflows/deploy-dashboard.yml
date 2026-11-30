@@ -5,11 +5,11 @@ name: Deploy dashboard
 # and rebuilds the same commit for production, because the Cloudflare Vite plugin bakes the environment in at build
 # time. Pull requests build both environments and dry-run the upload, with no credential. Application secrets (Stripe,
 # rate-limit key) are set by humans with `wrangler secret put` (docs/runbooks/deploy.md); CI never carries them.
-# The deploy token lives in the `staging` and `production` environments, which GitHub Free does not offer in a private
-# repository (decided 2026-11-09), so nothing deploys from CI until the repository variable DASHBOARD_CI_DEPLOY is
-# `true`; until then a maintainer deploys from their machine (docs/staging-runbook.md, step 8). With it, a push deploys
-# only once STAGING_DEPLOY_ENABLED is `true` too, and a dispatch from main always does (docs/staging-runbook.md,
-# "Next: CI"). Draft pull requests run nothing.
+# The deploy token lives in the `staging` and `production` environments, both limited to main; production needs a
+# maintainer's approval. Nothing deploys from CI until the repository variable DASHBOARD_CI_DEPLOY is `true`; until
+# then a maintainer deploys from their machine (docs/staging-runbook.md, step 8). It is its own switch, apart from the
+# relay's STAGING_DEPLOY_ENABLED, so turning on dashboard deploys never starts relay rollouts. Draft pull requests run
+# nothing.
 on:
   push:
     branches: [main]
@@ -80,7 +80,7 @@ jobs:
   check:
     if: >-
       vars.DASHBOARD_CI_DEPLOY == 'true' && github.ref == 'refs/heads/main' &&
-      (github.event_name == 'workflow_dispatch' || github.event_name == 'push' && vars.STAGING_DEPLOY_ENABLED == 'true')
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
