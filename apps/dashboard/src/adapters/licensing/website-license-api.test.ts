@@ -54,7 +54,7 @@ it('asks for the subject with the bearer secret and keeps known fields only, wit
     const license = await api((url, init) => {
         requested = url;
         expect(new Headers(init?.headers).get('authorization')).toBe('Bearer server-only');
-        expect(init?.redirect).toBe('error');
+        expect(init?.redirect).toBe('manual');
         return Response.json({ ...snapshot, futureField: true });
     }).lookup({ subject }, signal);
     expect(requested).toBe(`https://www.ptbk.io/api/v1/licenses?subject=${subject}`);
@@ -78,7 +78,7 @@ it('asks for an address by POST with only that address, and reads status, label 
     const sent = (request as unknown as { init: RequestInit }).init;
     expect(new Headers(sent.headers).get('authorization')).toBe('Bearer server-only');
     expect(new Headers(sent.headers).get('content-type')).toBe('application/json');
-    expect(sent.redirect).toBe('error');
+    expect(sent.redirect).toBe('manual');
     expect(JSON.parse(sent.body as string)).toEqual({ email });
     expect(license).toEqual({
         status: 'active',
