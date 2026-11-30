@@ -6,8 +6,8 @@ export interface SegmentedOption<V extends string> {
     readonly value: V;
     readonly label: string;
     /**
-     * A word about this option, such as "default": a small dot after the label, and the word itself for screen readers.
-     * Say what the dot means somewhere on the screen.
+     * A word about this option, such as "default", added to its accessible name. It is not drawn: say it in a caption
+     * beside the control, where it reads better than a mark inside a segment.
      */
     readonly mark?: string | undefined;
     /** A quiet number after the label, e.g. how many are unread; part of the option's name. */
@@ -92,13 +92,6 @@ export function SegmentedControl<V extends string>({
                     <span>{option.label}</span>
                     {option.count === undefined ? null : (
                         <span className="text-(--segmented-count) tabular-nums">{option.count}</span>
-                    )}
-                    {/* In the corner, outside the label's width, so controls with the mark on different options line up. */}
-                    {option.mark === undefined ? null : (
-                        <span
-                            aria-hidden="true"
-                            className="absolute end-1 top-1 size-1 rounded-pill bg-(--segmented-mark)"
-                        />
                     )}
                 </label>
             ))}
