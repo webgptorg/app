@@ -55,11 +55,18 @@ describeRecipientDirectoryContract('D1', () => {
                     name,
                 ),
                 env.DB.prepare('UPDATE engines SET team_id = ? WHERE engine_id = ?').bind(teamId, engineId),
-                ...people.map(([userId, access]) =>
+                ...people.flatMap(([userId, access, role = 'member']) => [
                     env.DB.prepare(
-                        'INSERT INTO team_members (team_id, user_id, created_at, access) VALUES (?, ?, 0, ?)',
-                    ).bind(teamId, userId, access),
-                ),
+                        'INSERT INTO team_members (team_id, user_id, created_at, role) VALUES (?, ?, 0, ?)',
+                    ).bind(teamId, userId, role),
+                    ...(access === 'none'
+                        ? []
+                        : [
+                              env.DB.prepare(
+                                  'INSERT INTO engine_access (engine_id, user_id, access, updated_at) VALUES (?, ?, ?, 0)',
+                              ).bind(engineId, userId, access),
+                          ]),
+                ]),
             ]);
         },
         async addLinker(orgId, engineId, userId) {

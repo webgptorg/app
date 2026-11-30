@@ -51,7 +51,7 @@ import { createNotifications } from '../domain/notifications/notifications';
 import { createAdvisoryEntitlements } from '../domain/licensing/advisory-entitlements';
 import type { Logger } from '../domain/ports/logger';
 import type { DashboardMetrics } from '../domain/monitoring/dashboard-metrics';
-import { ConfigError, parseConfig, type BillingConfig, type DashboardConfig } from './config';
+import { ConfigError, parseConfig, type DashboardConfig, type LicensesConfig } from './config';
 import { createUsageRecorder } from '../domain/usage/usage-recorder';
 import { authLinks, type DashboardDeps } from './deps';
 import { createDevAdapters, type DevAdapters } from './dev-adapters';
@@ -156,10 +156,10 @@ function rateLimiter(env: Env, config: DashboardConfig, dev: DevAdapters) {
  * fixed grant. Null when the configured provider cannot be built.
  */
 /** The website's App APIs, server to server with the shared secret (ADR 0021). */
-function websiteApi(billing: Extract<BillingConfig, { readonly adapter: 'website' }>) {
+function websiteApi(licenses: LicensesConfig) {
     return {
-        websiteOrigin: billing.websiteOrigin,
-        secret: billing.licenseSecret,
+        websiteOrigin: licenses.websiteOrigin,
+        secret: licenses.secret,
         fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init),
     };
 }
@@ -217,16 +217,16 @@ export function createDashboard(
     }
     const customHostnames = createD1CustomHostnameStore(db);
     const licensing: DashboardDeps['licensing'] =
-        config.billing.adapter === 'website'
-            ? {
+        config.licenses === null
+            ? null
+            : {
                   store: createD1WebsiteLicensingStore(db, {
-                      websiteOrigin: config.billing.websiteOrigin,
+                      websiteOrigin: config.licenses.websiteOrigin,
                       clock: systemClock,
                   }),
-                  licenses: createWebsiteLicenseHttpApi(websiteApi(config.billing)),
-                  identities: createWebsiteIdentityExchange(websiteApi(config.billing)),
-              }
-            : null;
+                  licenses: createWebsiteLicenseHttpApi(websiteApi(config.licenses)),
+                  identities: createWebsiteIdentityExchange(websiteApi(config.licenses)),
+              };
     const notificationStore = createD1NotificationStore(db);
     const deps: DashboardDeps = {
         config,

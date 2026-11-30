@@ -1,7 +1,7 @@
-import { Combobox, Section } from '@ptbk/ui';
+import { Drawer, SegmentedControl } from '@ptbk/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLocation } from '@tanstack/react-router';
-import { useEffect, useId, useRef } from 'react';
+import { useId, useRef } from 'react';
+import type { ReactNode, RefObject } from 'react';
 
 import { m } from '../../../paraglide/messages';
 import { notificationRoutes } from '../../../shared/api/notification-routes';
@@ -14,15 +14,14 @@ import { useApiClient } from '../../api/api-client-context';
 import { dataOrThrow, queryKeys } from '../../api/queries';
 import { useAppMutation } from '../../core/mutations';
 import { useSession } from '../session/use-session';
+import { KIND_PRESENTATION, NOTIFICATION_TOPICS } from './kind-presentation';
+import type { NotificationTopic } from './kind-presentation';
 import { notificationPreferencesQuery } from './notification-queries';
 
-/** Where the bell's and every email's "Notification settings" link lands: `/account#notifications`. */
-export const NOTIFICATION_SETTINGS_ANCHOR = 'notifications';
-
 const CHANNEL_LABELS: Readonly<Record<NotificationChannel, () => string>> = {
-    off: m.notification_channel_off,
-    'in-app': m.notification_channel_in_app,
-    email: m.notification_channel_email,
+    off: m.notification_channel_short_off,
+    'in-app': m.notification_channel_short_in_app,
+    email: m.notification_channel_short_email,
 };
 
 interface SavePreference {
@@ -31,27 +30,36 @@ interface SavePreference {
 }
 
 /**
- * The person's own choice per kind, in the active organization, with their role's default marked. Choosing the default
- * again drops the override on the server, so a later role change moves them along with it.
+ * "Notification settings" as a side panel: the person's own choice per kind in the active organization, grouped by
+ * topic, with their role's default marked. Choosing the default again drops the override on the server, so a later role
+ * change moves them along with it. The panel is a modal `<dialog>`: focus stays inside, Esc closes it.
  */
-export function NotificationSettings() {
-    const session = useSession();
-    const { permissions } = session.activeOrg;
-    const hash = useLocation({ select: (location) => location.hash });
-    const anchorRef = useRef<HTMLDivElement>(null);
-    useEffect(() => {
-        // An email's link lands here from another page or a sign-in, after the router's own hash scroll has run.
-        if (hash === NOTIFICATION_SETTINGS_ANCHOR) anchorRef.current?.scrollIntoView({ block: 'start' });
-    }, [hash]);
-    if (!permissions.includes('notification.read')) {
-        return null;
-    }
+export function NotificationSettingsPanel(props: { readonly open: boolean; readonly onClose: () => void }) {
+    // Focus starts on the panel's text, not on Close: the ring on a button nobody chose would be the loudest thing in it.
+    const startRef = useRef<HTMLDivElement>(null);
     return (
-        <div ref={anchorRef} id={NOTIFICATION_SETTINGS_ANCHOR} className="scroll-mt-20">
-            <Section title={m.notification_settings_title()} description={m.notification_settings_description()}>
-                <Preferences canManage={permissions.includes('notification.manage')} />
-                <p className="text-xs text-text-muted">{m.notification_settings_always()}</p>
-            </Section>
+        <Drawer
+            open={props.open}
+            onClose={props.onClose}
+            title={m.notification_settings_title()}
+            size="md"
+            initialFocusRef={startRef}
+        >
+            {props.open ? <SettingsBody startRef={startRef} /> : null}
+        </Drawer>
+    );
+}
+
+function SettingsBody({ startRef }: { readonly startRef: RefObject<HTMLDivElement | null> }) {
+    const { permissions } = useSession().activeOrg;
+    return (
+        <div ref={startRef} tabIndex={-1} className="flex flex-col gap-6 outline-none">
+            <div className="flex flex-col gap-2 text-sm text-text-muted">
+                <p>{m.notification_settings_description()}</p>
+                <p className="text-xs">{m.notification_settings_legend()}</p>
+            </div>
+            <Preferences canManage={permissions.includes('notification.manage')} />
+            <p className="border-t border-hairline pt-4 text-xs text-text-muted">{m.notification_settings_always()}</p>
         </div>
     );
 }
@@ -84,23 +92,45 @@ function Preferences({ canManage }: { readonly canManage: boolean }) {
         return null;
     }
     const byKind = new Map(preferences.data.map((preference) => [preference.kind, preference]));
-    const rows = NOTIFICATION_KIND_IDS.flatMap((kind) => {
-        const preference = byKind.get(kind);
-        return preference === undefined ? [] : [preference];
+    const topics = NOTIFICATION_TOPICS.flatMap((topic) => {
+        const rows = NOTIFICATION_KIND_IDS.flatMap((kind) => {
+            const preference = byKind.get(kind);
+            return preference === undefined || KIND_PRESENTATION[kind].topic !== topic.id ? [] : [preference];
+        });
+        return rows.length === 0 ? [] : [{ ...topic, rows }];
     });
     return (
-        <ul className="flex flex-col divide-y divide-hairline">
-            {rows.map((preference) => (
-                <PreferenceRow
-                    key={preference.kind}
-                    preference={preference}
-                    disabled={!canManage}
-                    onChange={(channel) => {
-                        save.mutate({ kind: preference.kind, channel });
-                    }}
-                />
+        <div className="flex flex-col gap-6">
+            {topics.map((topic) => (
+                <Topic key={topic.id} id={topic.id} title={topic.title()}>
+                    {topic.rows.map((preference) => (
+                        <PreferenceRow
+                            key={preference.kind}
+                            preference={preference}
+                            disabled={!canManage}
+                            onChange={(channel) => {
+                                save.mutate({ kind: preference.kind, channel });
+                            }}
+                        />
+                    ))}
+                </Topic>
             ))}
-        </ul>
+        </div>
+    );
+}
+
+function Topic(props: { readonly id: NotificationTopic; readonly title: string; readonly children: ReactNode }) {
+    const headingId = useId();
+    return (
+        <section aria-labelledby={headingId} className="flex flex-col">
+            <h3 id={headingId} className="text-xs font-semibold text-text-muted">
+                {props.title}
+            </h3>
+            {props.id === 'inside' ? (
+                <p className="mt-1 text-xs text-text-muted">{m.notification_topic_inside_note()}</p>
+            ) : null}
+            <ul className="flex flex-col divide-y divide-hairline">{props.children}</ul>
+        </section>
     );
 }
 
@@ -110,29 +140,38 @@ function PreferenceRow(props: {
     readonly onChange: (channel: NotificationChannel) => void;
 }) {
     const labelId = useId();
+    const descriptionId = useId();
     const { kind, channel, defaultChannel } = props.preference;
     return (
         <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-            <span id={labelId} className="text-sm">
-                {anyKind(kind).copy.label()}
-            </span>
-            <Combobox
-                aria-labelledby={labelId}
-                className="w-full sm:w-64"
-                value={channel}
-                disabled={props.disabled}
-                options={notificationChannelSchema.options.map((option) => ({
-                    value: option,
-                    label:
-                        option === defaultChannel
-                            ? m.notification_channel_default({ channel: CHANNEL_LABELS[option]() })
-                            : CHANNEL_LABELS[option](),
-                }))}
-                onChange={(value) => {
-                    const next = notificationChannelSchema.safeParse(value);
-                    if (next.success && next.data !== channel) props.onChange(next.data);
-                }}
-            />
+            <div className="flex min-w-0 flex-col gap-0.5">
+                <span id={labelId} className="text-sm font-medium">
+                    {anyKind(kind).copy.label()}
+                </span>
+                <span id={descriptionId} className="text-xs text-text-muted">
+                    {KIND_PRESENTATION[kind].description()}
+                </span>
+            </div>
+            <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
+                <SegmentedControl
+                    aria-labelledby={labelId}
+                    aria-describedby={descriptionId}
+                    size="sm"
+                    value={channel}
+                    disabled={props.disabled}
+                    options={notificationChannelSchema.options.map((option) => ({
+                        value: option,
+                        label: CHANNEL_LABELS[option](),
+                        mark: option === defaultChannel ? m.notification_channel_default_mark() : undefined,
+                    }))}
+                    onChange={(next) => {
+                        if (next !== channel) props.onChange(next);
+                    }}
+                />
+                <span aria-hidden="true" className="text-xs text-text-muted">
+                    {m.notification_channel_default_caption({ channel: CHANNEL_LABELS[defaultChannel]() })}
+                </span>
+            </div>
         </li>
     );
 }

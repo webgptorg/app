@@ -1,24 +1,23 @@
-import { buttonClassName, useUiMessages } from '@ptbk/ui';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Bell as BellIcon } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { buttonClassName } from '@ptbk/ui';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowRight, Bell as BellIcon, Settings2 } from 'lucide-react';
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 
 import { m } from '../../../paraglide/messages';
-import { notificationRoutes } from '../../../shared/api/notification-routes';
-import type { RouteResponse } from '../../../shared/api/contract';
 import { useApiClient } from '../../api/api-client-context';
-import { dataOrThrow, queryKeys } from '../../api/queries';
-import { useBrowser } from '../../core/browser';
-import { ButtonLink, Link } from '../../core/link';
-import { useLocale } from '../../i18n/locale';
+import { Link } from '../../core/link';
 import { useSession } from '../session/use-session';
-import { bellEntries, bellRenderContext } from './bell-entries';
-import type { BellEntry } from './bell-entries';
-import { notificationsQuery } from './notification-queries';
+import { notificationsQuery, useMarkNotificationsSeen } from './notification-queries';
 
-type NotificationList = RouteResponse<typeof notificationRoutes.listNotifications>;
+/**
+ * The rows load on first open, in their own chunk: every kind's copy, its icons and the chips would otherwise weigh on
+ * every signed-in page, for a panel most visits never open.
+ */
+const BellBody = lazy(async () => ({ default: (await import('./bell-body')).BellBody }));
 
 const UNSEEN_DOT = 'size-2 rounded-pill bg-(--status-info)';
+const FOOTER_LINK =
+    'flex min-h-9 items-center gap-1.5 rounded-small px-3 text-sm text-text-muted no-underline hover:bg-hover hover:text-text';
 
 /**
  * The header's bell: a dot while something is unseen, and a panel with the active organization's open notifications.
@@ -34,7 +33,6 @@ export function NotificationBell() {
 
 function BellWithPanel({ canMarkSeen }: { readonly canMarkSeen: boolean }) {
     const api = useApiClient();
-    const queryClient = useQueryClient();
     const notifications = useQuery(notificationsQuery(api));
     const buttonRef = useRef<HTMLButtonElement>(null);
     const panelRef = useRef<HTMLDivElement>(null);
@@ -42,25 +40,7 @@ function BellWithPanel({ canMarkSeen }: { readonly canMarkSeen: boolean }) {
     const headingId = useId();
     const [open, setOpen] = useState(false);
 
-    const markSeen = useMutation({
-        mutationFn: async (ids: readonly string[]) => {
-            dataOrThrow(await api.call(notificationRoutes.markNotificationsSeen, { body: { ids: [...ids] } }));
-        },
-        // The dot goes at once; the refetch afterwards is the truth either way, so a failure needs no word.
-        onMutate: (ids) => {
-            queryClient.setQueryData<NotificationList>(queryKeys.notifications, (list) =>
-                list === undefined
-                    ? list
-                    : {
-                          ...list,
-                          notifications: list.notifications.map((row) =>
-                              ids.includes(row.id) ? { ...row, seen: true } : row,
-                          ),
-                      },
-            );
-        },
-        onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.notifications }),
-    });
+    const markSeen = useMarkNotificationsSeen();
 
     useEffect(() => {
         const panel = panelRef.current;
@@ -148,98 +128,33 @@ function BellWithPanel({ canMarkSeen }: { readonly canMarkSeen: boolean }) {
                         <h2 id={headingId} className="px-4 pt-3 pb-1 text-sm font-semibold">
                             {m.notification_bell()}
                         </h2>
-                        <BellBody
-                            entries={notifications.data === undefined ? null : notifications.data.notifications}
-                            failed={notifications.isError && notifications.data === undefined}
-                            onFollow={hide}
-                        />
-                        <div className="mt-1 border-t border-hairline p-1">
+                        <Suspense fallback={null}>
+                            <BellBody
+                                entries={notifications.data === undefined ? null : notifications.data.notifications}
+                                failed={notifications.isError && notifications.data === undefined}
+                                onFollow={hide}
+                            />
+                        </Suspense>
+                        {/* Sticky, so a long list never scrolls the way to the page and the settings out of reach. */}
+                        <div className="sticky bottom-0 mt-1 flex items-center justify-between gap-1 border-t border-hairline bg-raised p-1">
+                            <Link to="/notifications" variant="standalone" onClick={hide} className={FOOTER_LINK}>
+                                {m.notification_see_all()}
+                                <ArrowRight aria-hidden className="size-3.5" />
+                            </Link>
                             <Link
-                                to="/account"
-                                hash="notifications"
+                                to="/notifications"
+                                search={{ settings: 1 }}
                                 variant="standalone"
                                 onClick={hide}
-                                className="flex min-h-9 items-center gap-1.5 rounded-small px-3 text-sm text-text-muted no-underline hover:bg-hover hover:text-text"
+                                className={FOOTER_LINK}
                             >
-                                {m.notification_settings_link()}
-                                <ArrowRight aria-hidden className="size-3.5" />
+                                <Settings2 aria-hidden className="size-3.5" />
+                                {m.notification_settings_button()}
                             </Link>
                         </div>
                     </>
                 ) : null}
             </div>
         </>
-    );
-}
-
-function BellBody(props: {
-    readonly entries: NotificationList['notifications'] | null;
-    readonly failed: boolean;
-    readonly onFollow: () => void;
-}) {
-    const session = useSession();
-    const { locale } = useLocale();
-    const { now } = useBrowser();
-    if (props.failed) {
-        return <p className="px-4 py-3 text-sm text-text-muted">{m.notification_bell_failed()}</p>;
-    }
-    // Still loading: nothing rather than a spinner, it takes a moment at most.
-    if (props.entries === null) {
-        return null;
-    }
-    const entries = bellEntries(props.entries, session.activeOrg.name, bellRenderContext(locale, now()));
-    if (entries.length === 0) {
-        return <p className="px-4 py-3 text-sm text-text-muted">{m.notification_bell_empty()}</p>;
-    }
-    return (
-        <ul className="flex flex-col px-1">
-            {entries.map((entry) => (
-                <BellRow key={entry.key} entry={entry} onFollow={props.onFollow} />
-            ))}
-        </ul>
-    );
-}
-
-function BellRow({ entry, onFollow }: { readonly entry: BellEntry; readonly onFollow: () => void }) {
-    const lineId = useId();
-    const ui = useUiMessages();
-    const common = { 'aria-describedby': lineId, onClick: onFollow } as const;
-    return (
-        <li className="flex items-center gap-3 rounded-small px-3 py-2">
-            <span className="flex size-2 shrink-0 justify-center">
-                {entry.unseen ? <span aria-hidden="true" className={UNSEEN_DOT} /> : null}
-            </span>
-            <p id={lineId} className="min-w-0 flex-1 text-sm">
-                {entry.line}
-            </p>
-            {entry.target.to === 'project' ? (
-                // The project's registered hostname only, as a top-level tab without opener or referrer.
-                <a
-                    {...common}
-                    href={entry.target.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    referrerPolicy="no-referrer"
-                    className={buttonClassName('ghost', 'sm')}
-                >
-                    {m.notification_open()}
-                    <span className="sr-only">{` ${ui.opensInNewTab()}`}</span>
-                </a>
-            ) : entry.target.to === 'engine-page' ? (
-                <ButtonLink
-                    {...common}
-                    to="/engines/$engineId"
-                    params={{ engineId: entry.target.engineId }}
-                    variant="ghost"
-                    size="sm"
-                >
-                    {m.notification_open()}
-                </ButtonLink>
-            ) : (
-                <ButtonLink {...common} to={entry.target.path} variant="ghost" size="sm">
-                    {m.notification_open()}
-                </ButtonLink>
-            )}
-        </li>
     );
 }

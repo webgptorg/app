@@ -10,6 +10,7 @@ describeTeamStoreContract('memory', () => {
     return {
         teams,
         linkCodes: registration.linkCodes,
+        engines: registration.engines,
         async addAccount(account) {
             await auth.accounts.createAccount(account);
         },

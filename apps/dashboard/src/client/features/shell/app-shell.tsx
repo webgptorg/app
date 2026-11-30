@@ -8,6 +8,7 @@ import type { SessionView } from '../../../shared/api/routes';
 import { sessionQuery } from '../../api/queries';
 import { useApiClient } from '../../api/api-client-context';
 import { Link } from '../../core/link';
+import { LicenseIndicator } from '../licensing/license-indicator';
 import { NotificationBell } from '../notifications/notification-bell';
 import { SessionProvider } from '../session/use-session';
 import { EnvironmentBadge } from './environment-badge';
@@ -62,7 +63,7 @@ export function AppFrame({ session, children }: { readonly session: SessionView;
                                         <Link
                                             to={entry.to}
                                             variant="standalone"
-                                            className="inline-flex h-8 items-center gap-1.5 rounded-control px-2.5 text-sm text-text-muted no-underline hover:bg-hover hover:text-text motion-safe:transition-colors motion-safe:duration-(--motion-state) aria-[current=page]:bg-selected aria-[current=page]:font-medium aria-[current=page]:text-text"
+                                            className="inline-flex h-8 items-center gap-1.5 rounded-control px-2.5 pointer-coarse:h-10 text-sm text-text-muted no-underline hover:bg-hover hover:text-text motion-safe:transition-colors motion-safe:duration-(--motion-state) aria-[current=page]:bg-selected aria-[current=page]:font-medium aria-[current=page]:text-text"
                                             activeProps={{ 'aria-current': 'page' }}
                                         >
                                             <entry.icon aria-hidden className="hidden size-4 opacity-80 lg:block" />
@@ -72,7 +73,8 @@ export function AppFrame({ session, children }: { readonly session: SessionView;
                                 ))}
                             </ul>
                         </nav>
-                        <div className="flex h-12 shrink-0 items-center gap-0.5">
+                        <div className="flex h-12 min-w-0 shrink items-center gap-0.5">
+                            <LicenseIndicator />
                             <HeaderLanguageSwitch />
                             <NotificationBell />
                             <UserMenu />

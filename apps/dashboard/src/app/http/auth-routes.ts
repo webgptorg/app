@@ -87,6 +87,7 @@ export function bindAuthRoutes(
         readonly routes: RouteBinder;
         readonly billingEnabled: boolean;
         readonly licensing: boolean;
+        readonly licenseShown: boolean;
         readonly teams: InviteJoinDeps['teams'] & RecoveryDeps['teams'];
         readonly usage: UsageRecorder;
         readonly notifications: Notifications;
@@ -122,6 +123,7 @@ export function bindAuthRoutes(
             steppedUpUntil: record.steppedUpAt === null ? null : record.steppedUpAt + STEP_UP_WINDOW_MS,
             billingEnabled: deps.billingEnabled,
             licensing: deps.licensing,
+            licenseShown: deps.licenseShown,
         };
     }
 

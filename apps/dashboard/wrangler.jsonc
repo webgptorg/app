@@ -154,7 +154,9 @@
                     },
                 ],
                 "INSTALL_GUIDE_URL": "https://github.com/webgptorg/promptbook/blob/reborn/2026-10/specs/app/connection.md",
-                "ADAPTERS": { "email": "cloudflare", "billing": "off", "rateLimit": "workers" },
+                // Licences are read from the website by the owners' addresses and shown, while billing stays off
+                // (website-licensing.md); needs the PROMPTBOOK_APP_LICENSE_SECRET Worker secret, else it refuses to start.
+                "ADAPTERS": { "email": "cloudflare", "billing": "off", "rateLimit": "workers", "licenses": "website" },
                 "EMAIL_FROM": "no-reply@mail.ptbk.link",
                 "ABUSE_EMAIL": "abuse@ptbk.link",
                 // I-04: alerts go to the ops mailbox; relay metrics tokens are the RELAY_METRICS_TOKENS secret and

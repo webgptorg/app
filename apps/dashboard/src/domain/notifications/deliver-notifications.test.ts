@@ -43,7 +43,7 @@ describe('runNotificationDelivery', () => {
                     },
                 ],
                 requesters: ['jana@example.test'],
-                settingsLink: 'https://app.ptbk.test/account#notifications',
+                settingsLink: 'https://app.ptbk.test/notifications?settings=1',
                 unsubscribe: {
                     page: expect.stringMatching(/^https:\/\/app\.ptbk\.test\/unsubscribe#tok-\d$/) as unknown,
                     oneClick: expect.stringMatching(

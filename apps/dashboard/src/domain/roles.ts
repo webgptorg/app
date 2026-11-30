@@ -9,3 +9,10 @@ export type OrgRole = z.infer<typeof orgRoleSchema>;
 
 export const platformRoleSchema = z.enum(['none', 'admin']);
 export type PlatformRole = z.infer<typeof platformRoleSchema>;
+
+/**
+ * A team member's role in that team (ADR 0026): team admins add people of the organization and link projects there.
+ * The column has no CHECK either.
+ */
+export const teamRoleSchema = z.enum(['admin', 'member']);
+export type TeamRole = z.infer<typeof teamRoleSchema>;

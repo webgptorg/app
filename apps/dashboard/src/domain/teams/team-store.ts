@@ -4,7 +4,7 @@ import type { TeamName } from '../../shared/team-name';
 import type { PasskeyRecord, SessionRecord, UserRecord } from '../auth/records';
 import type { InviteId, LinkCodeId, OrgAuditEntryId, OrgId, TeamId, UserId } from '../ids';
 import type { Locale } from '../locale';
-import type { OrgRole } from '../roles';
+import type { OrgRole, TeamRole } from '../roles';
 
 /** The `org_audit_log` entry a change writes with it, all or nothing. */
 export interface TeamAudit {
@@ -18,8 +18,11 @@ export interface TeamRecord {
     readonly orgId: OrgId;
     readonly name: TeamName;
     readonly createdAt: number;
-    /** At most one in v1 (ADR 0018); null until its engine registers. */
-    readonly engineId: EngineId | null;
+    /**
+     * Its projects (ADR 0026): engines bound to it that were not removed (owner-revoked), oldest first. A
+     * platform-suspended one still counts.
+     */
+    readonly engineIds: readonly EngineId[];
     readonly memberCount: number;
 }
 
@@ -32,13 +35,20 @@ export interface PersonRecord {
 }
 
 /**
- * What the dashboard knows of someone's access to the team's engine: `none` until they open it, `waiting` once a ticket
- * went out, `approved` once the engine acked it. The engine stays the authority; this is only what it told us.
+ * What the dashboard knows of someone's access to one project: `none` until they open it, `waiting` once a ticket went
+ * out, `approved` once the engine acked it. The engine stays the authority; this is only what it told us.
  */
 export type MemberAccess = 'none' | 'waiting' | 'approved';
 
-export interface TeamPersonRecord extends PersonRecord {
+export interface ProjectAccess {
+    readonly engineId: EngineId;
     readonly access: MemberAccess;
+}
+
+export interface TeamPersonRecord extends PersonRecord {
+    readonly teamRole: TeamRole;
+    /** One entry per project of the team, in {@link TeamRecord.engineIds} order. */
+    readonly access: readonly ProjectAccess[];
 }
 
 export interface TicketRecord {
@@ -123,23 +133,31 @@ export type LastOwner = 'last-owner';
 
 /**
  * Teams, their people and invitations in D1 (ADR 0018). Every read and write takes the `orgId` first and never sees
- * another organization's rows. Every removal of a person from a team that has an engine queues a member revocation for
- * that engine in the same transaction, so the engine hears of it even if the request dies right after.
+ * another organization's rows. Every removal of a person from a team queues a member revocation on each of its projects
+ * in the same transaction, so the engines hear of it even if the request dies right after; it also forgets the person's
+ * access there.
  */
 export interface TeamStore {
-    /** The team, with its creator as the first member. */
-    create(team: Omit<TeamRecord, 'engineId' | 'memberCount'>, creator: UserId, audit: TeamAudit): Promise<void>;
+    /** The team, with its creator as the first member (a team `member`). */
+    create(team: Omit<TeamRecord, 'engineIds' | 'memberCount'>, creator: UserId, audit: TeamAudit): Promise<void>;
     list(orgId: OrgId): Promise<readonly TeamRecord[]>;
     listForUser(orgId: OrgId, userId: UserId): Promise<readonly TeamRecord[]>;
     /** Null for a deleted team or one of another organization, exactly as for one that does not exist. */
     find(orgId: OrgId, teamId: TeamId): Promise<TeamRecord | null>;
     isMember(orgId: OrgId, teamId: TeamId, userId: UserId): Promise<boolean>;
+    /** The user's role in the team; null when they are not in it, or it is deleted or of another organization. */
+    memberRole(orgId: OrgId, teamId: TeamId, userId: UserId): Promise<TeamRole | null>;
+    /** Appoints or demotes a team admin (ADR 0026); audited as `team.member.role`. */
+    setMemberRole(
+        orgId: OrgId,
+        teamId: TeamId,
+        userId: UserId,
+        role: TeamRole,
+        audit: TeamAudit,
+    ): Promise<'changed' | 'unchanged' | 'not-found'>;
     rename(orgId: OrgId, teamId: TeamId, name: TeamName, audit: TeamAudit): Promise<'renamed' | 'not-found'>;
-    /**
-     * Marks the team deleted and removes its people, queuing their revocations. Revoking the engine itself is the
-     * caller's step, through the engine store, before this.
-     */
-    delete(orgId: OrgId, teamId: TeamId, audit: TeamAudit): Promise<'deleted' | 'not-found'>;
+    /** Marks an empty team deleted and removes its people; `has-projects` while it still has a project (ADR 0026). */
+    delete(orgId: OrgId, teamId: TeamId, audit: TeamAudit): Promise<'deleted' | 'not-found' | 'has-projects'>;
 
     listMembers(orgId: OrgId, teamId: TeamId): Promise<readonly TeamPersonRecord[]>;
     /** People taken out of the team whose removal the team's engine has not acked yet. */
@@ -160,31 +178,26 @@ export interface TeamStore {
 
     /** The engines of the user's teams: what a member may see. */
     engineIdsForUser(orgId: OrgId, userId: UserId): Promise<ReadonlySet<EngineId>>;
-    /**
-     * The team a link code's engine joins; the code must be the organization's and still unused. A team waits for one
-     * engine, so the team's other codes still redeemable at `now` end then, as a cancelled code does.
-     */
-    attachLinkCode(
-        orgId: OrgId,
-        linkCodeId: LinkCodeId,
-        teamId: TeamId,
-        now: number,
-    ): Promise<'attached' | 'not-found'>;
+    /** The team a link code's engine joins; the code must be the organization's and still unused. */
+    attachLinkCode(orgId: OrgId, linkCodeId: LinkCodeId, teamId: TeamId): Promise<'attached' | 'not-found'>;
+    /** Whether the code was issued for this live team of the organization, so the team's link flow may read it. */
+    isTeamLinkCode(orgId: OrgId, teamId: TeamId, linkCodeId: LinkCodeId): Promise<boolean>;
     /**
      * Binds a newly registered engine to the team its link code named, or else to a new team `fallback` with the
-     * code's creator in it. Idempotent: an engine already bound keeps its team.
+     * code's creator in it. The code's creator holds the setup secret, so their access to it is `approved`.
+     * Idempotent: an engine already bound keeps its team.
      */
     bindNewEngine(
         engineId: EngineId,
         fallback: { readonly teamId: TeamId; readonly name: TeamName; readonly at: number },
     ): Promise<void>;
 
-    /** Records a ticket the dashboard signed; the person's access becomes `waiting` unless already `approved`. */
+    /** Records a ticket the dashboard signed; the person's access to its engine becomes `waiting` unless `approved`. */
     recordTicket(ticket: TicketRecord): Promise<void>;
     /**
-     * Applies the engine's ack of a ticket it was sent: `approved` grants, `declined` resets, `removed` (later, when the
-     * engine removed that member) drops the person from the team without a revocation. Null for a ticket of another
-     * engine, one never issued, or an ack already applied.
+     * Applies the engine's ack of a ticket it was sent, to the person's access to that engine only: `approved` grants,
+     * `declined` resets a waiting one, `removed` (later, when the engine removed that member) resets it to none; they
+     * stay in the team (ADR 0026). Null for a ticket of another engine, one never issued, or an ack already applied.
      */
     applyTicketAck(
         engineId: EngineId,

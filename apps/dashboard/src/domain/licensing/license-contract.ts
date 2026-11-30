@@ -28,13 +28,15 @@ export function manageUrlSchema(websiteOrigin: string) {
             return url.origin === websiteOrigin && url.username === '' && url.password === '';
         }, 'must be on the website origin');
 }
+const refreshAfterSecondsSchema = z.number().int().min(60).max(86400);
+
 /** Responses are forward compatible; server requests remain strict at the website boundary. */
 export function licenseSnapshotSchema(websiteOrigin: string) {
     return z.object({
         version: z.literal(1),
         subject: z.uuid(),
         generatedAt: z.iso.datetime({ offset: true }),
-        refreshAfterSeconds: z.number().int().min(60).max(86400),
+        refreshAfterSeconds: refreshAfterSecondsSchema,
         enforcement: z.literal('advisory'),
         manageUrl: manageUrlSchema(websiteOrigin),
         grants: z.array(licenseGrantSchema).max(1000),
@@ -55,31 +57,41 @@ export const licenseLabelSchema = z
     .regex(/^[^<>\p{Cc}]+$/u);
 
 /**
- * One account's licence as the website states it: the numeric snapshot, and, where its API sends them, its status and
- * plan name. Null where the API does not say; the App then derives the status from the grants and shows no plan name.
+ * The website's answer for one account: its own status and plan name where its API sends them (the email lookup does,
+ * the subject lookup does not, and then the App derives the status from the grants), when it answered, how long that
+ * answer holds, and the grants. `snapshot` is null when the website knows no account for the address: no licence, said
+ * for sure, which an outage never is.
  */
 export interface WebsiteLicense {
-    readonly snapshot: LicenseSnapshot;
     readonly status: WebsiteLicenseStatus | null;
     readonly label: string | null;
+    readonly generatedAt: string;
+    readonly refreshAfterSeconds: number;
+    readonly manageUrl: string;
+    readonly snapshot: LicenseSnapshot | null;
 }
 
 export function websiteLicenseSchema(websiteOrigin: string) {
     return z.object({
-        snapshot: licenseSnapshotSchema(websiteOrigin),
         status: z.enum(WEBSITE_LICENSE_STATUSES).nullable(),
         label: licenseLabelSchema.nullable(),
+        generatedAt: z.iso.datetime({ offset: true }),
+        refreshAfterSeconds: refreshAfterSecondsSchema,
+        manageUrl: manageUrlSchema(websiteOrigin),
+        snapshot: licenseSnapshotSchema(websiteOrigin).nullable(),
     });
 }
 
-/** The linked website account, as the licence API addresses it. */
-export interface WebsiteAccountRef {
-    readonly subject: string;
-}
+/**
+ * How the website finds an organization's account: the subject a handoff linked, or else an owner's address that the
+ * App verified itself. The website knows customers by email only; it has no organizations.
+ */
+export type WebsiteAccountRef = { readonly subject: string } | { readonly email: string };
 
 /**
- * The website's licence API (ADR 0021), server to server. Rejects on any failure, an unknown account included: an
- * outage must never read as "no licence". The HTTP adapter is `adapters/licensing/website-license-api.ts`.
+ * The website's licence API (ADR 0021), server to server. Rejects on any failure, an unknown subject included: an
+ * outage must never read as "no licence". An unknown address resolves, as the website's own "none". The HTTP adapter
+ * is `adapters/licensing/website-license-api.ts`.
  */
 export interface WebsiteLicenseApi {
     lookup(account: WebsiteAccountRef, signal: AbortSignal): Promise<WebsiteLicense>;
@@ -91,13 +103,33 @@ export interface EngineLicenseUsage {
     /** Null is unknown, not zero. Heartbeat v1 agents/members are not commercial specialist/user counts. */
     readonly counts: Readonly<Record<LicenseDimension, number | null>>;
 }
+/** A licence as read for one account: `account` names it (the subject, or a digest of the owners' addresses). */
+export interface StoredLicense {
+    readonly account: string;
+    readonly license: WebsiteLicense;
+}
 export interface WebsiteLicenseStore {
     subjectForOrg(orgId: string): Promise<string | null>;
-    /** The last license read for the organization, validated again on read; null when none or no longer valid. */
-    readLicense(orgId: string): Promise<WebsiteLicense | null>;
-    saveLicense(orgId: string, license: WebsiteLicense): Promise<void>;
+    /** The addresses of the organization's owners that the App verified; never one it has not. */
+    ownerEmails(orgId: string): Promise<readonly string[]>;
+    /** The last licence read for the organization, validated again on read; null when none or no longer valid. */
+    readLicense(orgId: string): Promise<StoredLicense | null>;
+    saveLicense(orgId: string, stored: StoredLicense): Promise<void>;
 }
 export type LicenseRead =
     | { readonly kind: 'current'; readonly license: WebsiteLicense }
     | { readonly kind: 'stale'; readonly license: WebsiteLicense }
     | { readonly kind: 'unknown' };
+
+/**
+ * Why the website gave no usable answer, for the log: its HTTP status, `invalid` for a body that does not parse, or
+ * `mismatch` for an answer about another account or from the future. Never the address, the body or the credential.
+ */
+export class LicenseLookupError extends Error {
+    readonly reason: string;
+
+    constructor(reason: string) {
+        super(`License lookup failed: ${reason}`);
+        this.reason = reason;
+    }
+}

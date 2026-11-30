@@ -90,6 +90,7 @@ describe('parseConfig', () => {
             rateLimitHmacKey: new TextEncoder().encode('dev-only-rate-limit-key-not-secret'),
             memberKeySeed: null,
             heartbeat: { intervalS: 60, missedLimit: 3, graceS: 15, perEngineLimit: 5 },
+            licenses: null,
             linkCodeTtlMs: 30 * 24 * 3_600_000,
             stripeSecretKey: null,
             stripeWebhookSecret: null,
@@ -306,12 +307,12 @@ describe('parseConfig', () => {
             const config = parseConfig({ ...bindings, ...stagingWebsite, ENVIRONMENT: 'production' });
             expect(config.billing).toEqual({
                 adapter: 'website',
-                websiteOrigin: 'https://www.ptbk.io',
                 handoffUrl: 'https://www.ptbk.io/cs/app/pripojit',
-                licenseSecret: secret,
                 enforcement: 'advisory',
             });
+            expect(config.licenses).toEqual({ websiteOrigin: 'https://www.ptbk.io', secret });
             expect(Object.isFrozen(config.billing)).toBe(true);
+            expect(Object.isFrozen(config.licenses)).toBe(true);
         });
 
         it('takes another https website origin, for staging', () => {
@@ -321,9 +322,7 @@ describe('parseConfig', () => {
                 WEBSITE_ORIGIN: 'https://staging.ptbk.io/',
                 WEBSITE_HANDOFF_URL: 'https://staging.ptbk.io/app?from=app',
             });
-            expect(config.billing.adapter === 'website' ? config.billing.websiteOrigin : null).toBe(
-                'https://staging.ptbk.io',
-            );
+            expect(config.licenses?.websiteOrigin).toBe('https://staging.ptbk.io');
         });
 
         it.each([
@@ -377,9 +376,56 @@ describe('parseConfig', () => {
         });
 
         it('lets the credential be staged, validated and unused, under another adapter', () => {
-            expect(
-                parseConfig({ ...bindings, ...stagingVars, PROMPTBOOK_APP_LICENSE_SECRET: secret }).billing.adapter,
-            ).toBe('stripe');
+            const config = parseConfig({ ...bindings, ...stagingVars, PROMPTBOOK_APP_LICENSE_SECRET: secret });
+            expect(config.billing.adapter).toBe('stripe');
+            expect(config.licenses).toBeNull();
+        });
+
+        it('cannot have its licences switched off', () => {
+            const off = { ...stagingWebsite, ADAPTERS: { ...stagingWebsite.ADAPTERS, licenses: 'off' } };
+            expect(failedPaths({ ...bindings, ...off })).toEqual(['ADAPTERS.licenses']);
+        });
+    });
+
+    describe('licences alone (ADAPTERS.licenses)', () => {
+        const secret = syntheticLicenseSecret();
+        const stagingOff = {
+            ...without(stagingVars, 'BILLING_PLANS', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET'),
+            ADAPTERS: { ...stagingVars.ADAPTERS, billing: 'off' },
+            BILLING_OFF_PLAN: TEST_OFF_PLAN,
+        };
+        const showLicenses = {
+            ...stagingOff,
+            ADAPTERS: { ...stagingOff.ADAPTERS, licenses: 'website' },
+            PROMPTBOOK_APP_LICENSE_SECRET: secret,
+        };
+
+        it('reads licences with billing off and leaves billing as it is', () => {
+            const config = parseConfig({ ...bindings, ...showLicenses, WEBSITE_ORIGIN: 'https://staging.ptbk.io' });
+            expect(config.licenses).toEqual({ websiteOrigin: 'https://staging.ptbk.io', secret });
+            expect(config.billing).toEqual(parseConfig({ ...bindings, ...stagingOff }).billing);
+            expect(parseConfig({ ...bindings, ...stagingOff }).licenses).toBeNull();
+        });
+
+        it('refuses to start without the website credential', () => {
+            expect(failedPaths({ ...bindings, ...without(showLicenses, 'PROMPTBOOK_APP_LICENSE_SECRET') })).toEqual([
+                'PROMPTBOOK_APP_LICENSE_SECRET',
+            ]);
+        });
+
+        it('runs beside no paid billing, and never enforces', () => {
+            const stripe = { ...stagingVars, ADAPTERS: { ...stagingVars.ADAPTERS, licenses: 'website' } };
+            expect(failedPaths({ ...bindings, ...stripe, PROMPTBOOK_APP_LICENSE_SECRET: secret })).toEqual([
+                'ADAPTERS.licenses',
+            ]);
+            expect(failedPaths({ ...bindings, ...showLicenses, LICENSE_ENFORCEMENT: 'enforce' })).toEqual([
+                'LICENSE_ENFORCEMENT',
+            ]);
+        });
+
+        it('takes only website or off', () => {
+            const odd = { ...showLicenses, ADAPTERS: { ...showLicenses.ADAPTERS, licenses: 'stripe' } };
+            expect(failedPaths({ ...bindings, ...odd })).toEqual(['ADAPTERS.licenses']);
         });
     });
 
