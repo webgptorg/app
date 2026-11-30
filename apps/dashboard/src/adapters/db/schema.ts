@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { blob, check, index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { blob, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 // Timestamps are integers in milliseconds since the Unix epoch. Every column is an explicit review point for
 // "the dashboard stores no engine content" (schema-allowlist.test.ts).
@@ -193,8 +193,16 @@ export const linkCodes = sqliteTable(
         engineId: text('engine_id'),
         // The team the new engine joins (teams spec); null links a team of its own, named after the engine.
         teamId: text('team_id'),
+        // base64url(SHA-256) of the pairing tab's owner setup secret (ADR 0023), never the secret. Handed to the engine
+        // once, at registration; nulled when the code is redeemed or cancelled, and never read once it has expired.
+        ownerSetupCommitment: text('owner_setup_commitment'),
     },
-    (t) => [index('link_codes_org_id_created_at_idx').on(t.orgId, t.createdAt)],
+    (t) => [
+        index('link_codes_org_id_created_at_idx').on(t.orgId, t.createdAt),
+        index('link_codes_pending_expiry_idx')
+            .on(t.orgId, t.expiresAt)
+            .where(sql`${t.usedAt} is null`),
+    ],
 );
 
 export const engines = sqliteTable(
@@ -218,14 +226,15 @@ export const engines = sqliteTable(
         // from the engine. Its length and characters are checked by `engineLabelSchema`; a CHECK here would rebuild
         // the table.
         label: text('label'),
-        // The engine's team (ADR 0018). Unique while a team has at most one engine; dropping the index allows more.
-        // Null only between registration and binding, which run back to back.
-        teamId: text('team_id').unique(),
+        // The engine's team (ADR 0018); a team holds several (ADR 0026). Null only between registration and binding,
+        // which run back to back.
+        teamId: text('team_id'),
     },
     (t) => [
         check('engines_status_check', sql`${t.status} in ('active', 'suspended')`),
         check('engines_mode_check', sql`${t.mode} in ('tunnel', 'direct')`),
         index('engines_org_id_idx').on(t.orgId),
+        index('engines_team_id_idx').on(t.teamId),
     ],
 );
 
@@ -257,13 +266,30 @@ export const teamMembers = sqliteTable(
             .notNull()
             .references(() => users.id),
         createdAt: integer('created_at').notNull(),
-        // What the dashboard knows of their access to the team's engine, from tickets and the engine's acks: `none`
-        // until they open it, `waiting` once a ticket went out, `approved` once the engine acked it approved.
+        // Unused since ADR 0026 moved access per project to `engine_access`; dropped by a later contract migration.
         access: text('access', { enum: ['none', 'waiting', 'approved'] })
             .notNull()
             .default('none'),
+        // `admin` or `member` of this team (ADR 0026), parsed by `teamRoleSchema`; a CHECK would rebuild the table.
+        role: text('role').notNull().default('member'),
     },
     (t) => [primaryKey({ columns: [t.teamId, t.userId] }), index('team_members_user_id_idx').on(t.userId)],
+);
+
+/**
+ * What the dashboard knows of a person's access to one project (ADR 0026), from its tickets and the engine's acks:
+ * `waiting` once a ticket went out, `approved` once the engine acked it approved; no row is `none`. The engine stays
+ * the authority.
+ */
+export const engineAccess = sqliteTable(
+    'engine_access',
+    {
+        engineId: text('engine_id').notNull(),
+        userId: text('user_id').notNull(),
+        access: text('access').notNull(),
+        updatedAt: integer('updated_at').notNull(),
+    },
+    (t) => [primaryKey({ columns: [t.engineId, t.userId] })],
 );
 
 /**
@@ -513,7 +539,12 @@ export const usageDailyEngines = sqliteTable(
         updateState: text('update_state').notNull(),
         cpuLoad: text('cpu_load').notNull(),
     },
-    (t) => [primaryKey({ columns: [t.day, t.engineId] }), index('usage_daily_engines_org_id_idx').on(t.orgId)],
+    (t) => [
+        primaryKey({ columns: [t.day, t.engineId] }),
+        index('usage_daily_engines_org_id_idx').on(t.orgId),
+        // The metering read finds each engine's latest day (ADR 0025).
+        index('usage_daily_engines_engine_id_day_idx').on(t.engineId, t.day),
+    ],
 );
 
 /** One row per person, organization and UTC day they had a session in use, from `sessions.last_seen_at`. Kept 25 months. */
@@ -535,6 +566,33 @@ export const usageDailyPeople = sqliteTable(
     ],
 );
 
+/**
+ * Each meter's reading per UTC day and scope (ADR 0025): the organization, a team or a project. Counts only; `meter` is
+ * a closed list in `src/shared/metering.ts`, with no CHECK, so a new meter needs no table rebuild. Kept 25 months.
+ */
+export const usageDailyMeters = sqliteTable(
+    'usage_daily_meters',
+    {
+        day: text('day').notNull(),
+        orgId: text('org_id')
+            .notNull()
+            .references(() => organizations.id, { onDelete: 'cascade' }),
+        scope: text('scope', { enum: ['org', 'team', 'project'] }).notNull(),
+        // The organization's, team's or engine's ID.
+        scopeId: text('scope_id').notNull(),
+        meter: text('meter').notNull(),
+        // The latest reading of the day; a lower bound while `unreported` projects have not sent the count.
+        value: integer('value').notNull(),
+        unreported: integer('unreported').notNull(),
+        peak: integer('peak').notNull(),
+    },
+    (t) => [
+        primaryKey({ columns: [t.day, t.orgId, t.scope, t.scopeId, t.meter] }),
+        index('usage_daily_meters_org_id_day_idx').on(t.orgId, t.day),
+        check('usage_daily_meters_scope_check', sql`${t.scope} in ('org', 'team', 'project')`),
+    ],
+);
+
 // Website licensing (D-30, ADR 0021): which website account licenses an organization, and what the website last said.
 // Account and licence metadata only.
 
@@ -553,6 +611,7 @@ export const websiteLicenseSnapshots = sqliteTable('website_license_snapshots', 
     orgId: text('org_id')
         .primaryKey()
         .references(() => organizations.id),
+    /** The account it was read for: the linked subject, or `owners:` and a SHA-256 of the owners' addresses. */
     subject: text('subject').notNull(),
     snapshot: text('snapshot').notNull(),
     fetchedAt: integer('fetched_at').notNull(),
@@ -580,4 +639,65 @@ export const websitePendingLinks = sqliteTable(
         expiresAt: integer('expires_at').notNull(),
     },
     (t) => [index('website_pending_links_expires_at_idx').on(t.expiresAt)],
+);
+
+// Notifications (D-41, ADR 0027): who should hear what about which project. A kind and a closed variant, a count from
+// the dashboard or the engine's heartbeat, and the dashboard's own times; never a name, title or text from an engine.
+
+export const notifications = sqliteTable(
+    'notifications',
+    {
+        id: text('id').primaryKey(),
+        orgId: text('org_id')
+            .notNull()
+            .references(() => organizations.id),
+        userId: text('user_id')
+            .notNull()
+            .references(() => users.id),
+        // Null for organization-level kinds; no foreign key, so a row may outlive a revoked engine until it closes.
+        engineId: text('engine_id'),
+        kind: text('kind').notNull(),
+        variant: text('variant'),
+        count: integer('count').notNull(),
+        openedAt: integer('opened_at').notNull(),
+        updatedAt: integer('updated_at').notNull(),
+        seenAt: integer('seen_at'),
+        emailedAt: integer('emailed_at'),
+        // When an email is owed, so the delivery job reads only those rows; null when none is.
+        dueAt: integer('due_at'),
+        closedAt: integer('closed_at'),
+    },
+    (t) => [
+        // One open row per person, organization, project and kind (ADR 0027); two indexes, since NULLs never collide.
+        uniqueIndex('notifications_open_project_idx')
+            .on(t.userId, t.orgId, t.engineId, t.kind)
+            .where(sql`${t.closedAt} is null and ${t.engineId} is not null`),
+        uniqueIndex('notifications_open_org_idx')
+            .on(t.userId, t.orgId, t.kind)
+            .where(sql`${t.closedAt} is null and ${t.engineId} is null`),
+        index('notifications_target_idx').on(t.orgId, t.engineId, t.kind),
+        index('notifications_due_idx')
+            .on(t.dueAt)
+            .where(sql`${t.closedAt} is null and ${t.dueAt} is not null`),
+        index('notifications_closed_idx').on(t.closedAt),
+    ],
+);
+
+/** A person's own choices per organization and kind (ADR 0027): overrides only, a role's defaults are not stored. */
+export const notificationPreferences = sqliteTable(
+    'notification_preferences',
+    {
+        userId: text('user_id')
+            .notNull()
+            .references(() => users.id),
+        orgId: text('org_id')
+            .notNull()
+            .references(() => organizations.id),
+        kind: text('kind').notNull(),
+        channel: text('channel', { enum: ['off', 'in-app', 'email'] }).notNull(),
+    },
+    (t) => [
+        primaryKey({ columns: [t.userId, t.orgId, t.kind] }),
+        check('notification_preferences_channel_check', sql`${t.channel} in ('off', 'in-app', 'email')`),
+    ],
 );

@@ -27,13 +27,21 @@ const WITH_VOICE = {
     'engine-api.capabilities.unadvertised-404': 'skip: the engine advertises every capability this contract defines',
 };
 
-/** Without it the voice checks skip, and the voice routes are the unadvertised ones that must answer 404. */
-const WITHOUT_VOICE = {
+/**
+ * Without voice and the live browser their checks skip, and their routes are the unadvertised ones that must answer
+ * 404, so this run is what covers `browser-tab@1`'s 404s.
+ */
+const WITHOUT_VOICE_OR_LIVE_BROWSER = {
     ...MOCK_SKIPS,
     'engine-api.voice.transcription-caps': 'skip: capability-not-advertised',
     'engine-api.voice.transcription-draft': 'skip: capability-not-advertised',
     'engine-api.voice.speech': 'skip: capability-not-advertised',
     'engine-api.voice.permissions': 'skip: capability-not-advertised',
+    ...Object.fromEntries(
+        ENGINE_API_SUITE.checks
+            .filter(({ id }) => id.startsWith('engine-api.browser-tab.'))
+            .map(({ id }) => [id, 'skip: capability-not-advertised']),
+    ),
 };
 
 function notPassed(results: readonly CheckResult[]): Record<string, string> {
@@ -57,7 +65,7 @@ async function runAgainstMock(
         command: mockEngineCommand(
             `MOCK_SCENARIO=small-team MOCK_SEED=1 MOCK_VOICE=${voice} ` +
                 'MOCK_CAPABILITIES=runs,tasks,files,triggers,integrations,test-chat,access-requests,file-scanning,' +
-                'members,api-tokens,audit,book-editor,agent-management,onboarding,wallet',
+                'members,api-tokens,audit,book-editor,agent-management,onboarding,wallet,ai-tools,updates,notifications',
         ),
         suites: [ENGINE_API_PLATFORM_SUITE],
         targets,
@@ -95,23 +103,26 @@ describe('the engine-api suite on one engine the harness starts', () => {
             // The mock's command asks its dev-only control listener, which needs a port of its own per engine.
             const mockControl = createMockEngineTargetFactory();
             await runAgainstMock(
-                { ...sessions, engineEnv: () => mockControl.engineEnv() },
                 {
-                    ...WITHOUT_VOICE,
+                    ...sessions,
+                    engineEnv: async () => ({ ...(await mockControl.engineEnv()), MOCK_LIVE_BROWSER: 'disabled' }),
+                },
+                {
+                    ...WITHOUT_VOICE_OR_LIVE_BROWSER,
                     // Engine policy that only the mock's own target reports.
                     'engine-api.cross-member.private-resources':
                         'skip: the target reports no resources private to one member',
                     // Raising a Wallet request is a test-mode lever the session command does not offer.
                     'engine-api.wallet.requests':
                         'skip: the target cannot raise a Wallet request (ConformanceTarget.walletRequest)',
-                    // So are the live browser's levers and channel.
+                    // So is expiring an AI tool's sign-in.
+                    'engine-api.ai-tools.sign-in-required': 'skip: the target has no AI tool levers',
+                    // And raising a notification.
                     ...Object.fromEntries(
-                        ENGINE_API_SUITE.checks
-                            .filter(({ id }) => id.startsWith('engine-api.browser-tab.'))
-                            .map(({ id }) => [
-                                id,
-                                'skip: the target cannot reach the live browser (ConformanceTarget.liveBrowser)',
-                            ]),
+                        ['own-items', 'project-wide', 'seen-lowers-count'].map((check) => [
+                            `engine-api.notifications.${check}`,
+                            'skip: the target cannot raise notifications (no test-mode lever)',
+                        ]),
                     ),
                 },
                 'disabled',

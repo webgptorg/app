@@ -22,7 +22,10 @@ import type { Passkey } from '../passkeys';
 import type { SecurityOverview } from '../security';
 import type { Session } from '../sessions';
 import type { Settings } from '../settings';
+import type { InMemoryUpdates } from './updates';
 import type { InMemoryVoice } from './voice';
+import type { InMemoryAiTools } from './ai-tools';
+import type { NotificationRecord } from './notifications';
 
 export interface AgentRecord {
     agent: Agent;
@@ -88,6 +91,12 @@ export interface InMemoryState {
     readonly accessRequests: Map<string, AccessRequestRecord>;
     readonly onboarding: OnboardingRecord;
     readonly voice: InMemoryVoice;
+    /** The project's AI tools and the sign-ins in progress (`ai-tools@1`). */
+    readonly aiTools: InMemoryAiTools;
+    /** `updates@1`: the plugged-in UI updater, or the fake release store's levers. */
+    readonly updates: InMemoryUpdates;
+    /** `notifications@1`: every member's inbox and the project-wide items, closed ones included. */
+    readonly notifications: Map<string, NotificationRecord>;
     readonly folders: Map<string, Folder>;
     readonly agents: Map<string, AgentRecord>;
     readonly chats: Map<string, ChatRecord>;

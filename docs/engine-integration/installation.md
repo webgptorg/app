@@ -26,7 +26,7 @@ sequenceDiagram
     O->>I: run the install command on the host
     I->>I: preflight: runtime prerequisites, outbound HTTPS, proxy, clock, disk
     I->>I: install exact compatible package, verify CLI version
-    I->>E: init --prepare-only --link '<link URL>'
+    I->>E: init --prepare-only --link-stdin
     E->>E: create or resume private identity and onboarding draft
     E->>D: POST /v1/engines/register (signed)
     D-->>E: engine ID, hostname, relays
@@ -44,7 +44,7 @@ The link URL, `https://<dashboard host>/link#<link code>`, names the dashboard a
 
 ## Requirements
 
-- **Host:** macOS, Linux or Windows with a supported published Reborn npm CLI; Node.js 22.13+ in the 22 line or 24+, npm 10+ and Git. Windows EXE prepares supported prerequisites. macOS DMG is a separate bundled desktop distribution. The system bootstrap supports Ubuntu 24.04 x86-64 with systemd and root/sudo; engine work and AI sign-in run as the ordinary engine user. Existing Docker installations keep their own image/Compose prerequisites.
+- **Host:** on macOS and Linux, use Bash or zsh and curl. The local installer supplies compatible Git, Node.js and npm as needed. Its Node.js downloads support x64 and arm64. Windows PowerShell supports x64 and ARM64 and supplies missing prerequisites under the current Windows account. The dedicated VPS installer supports Ubuntu 24.04 x86-64 with systemd and root/sudo access. Existing Docker deployments keep their own prerequisites.
 - **Resources:** the engine team sets the minimum and the installer checks it. Agents running coding CLIs and a headless browser need memory; state the number in the installer's preflight, not only in docs.
 - **Network:** outbound HTTPS (TCP 443) only. Nothing inbound, no public IP, no open port. See [Networking](#networking).
 - **Clock:** synchronised (NTP). Heartbeats are refused more than 2 minutes off, and certificates need the right time.
@@ -53,37 +53,30 @@ The link URL, `https://<dashboard host>/link#<link code>`, names the dashboard a
 
 ## Install paths
 
-The 18 November 2026 revision makes published Reborn npm installation the default for a new engine. AI-assisted installation and Windows EXE use the same pairing context. The numbered Docker/Compose paths below describe advanced existing deployments, not a requirement for the default path.
+A new project opens the installation command for the browser's platform. You can switch targets, including a remote Ubuntu VPS. Each is one line that fetches a script from App and hands it the pairing code in an environment variable, never as an argument:
+
+```sh
+curl -fsSL https://app.ptbk.io/install.sh | PTBK_LINK=<code> bash          # macOS / Linux
+curl -fsSL https://app.ptbk.io/install-server.sh | PTBK_LINK=<code> bash   # Ubuntu VPS
+```
+
+```powershell
+$env:PTBK_LINK='<code>'; irm https://app.ptbk.io/install.ps1 | iex       # Windows
+```
+
+App serves each script with the exact published release it selects at that moment, the same way it does when it issues a link.
 
 ### Engine-first setup
 
-App supplies an exact published version and the full pairing URL. The verified candidate available on 18 November is `0.119.0-117` (prerelease), with matching EXE/DMG assets. Later source changes are not proof of publication. A complete real-engine/provider/signed-UI walkthrough remains a separate release acceptance check.
+On macOS or Linux, copy the Bash command from **macOS / Linux**. The script prepares prerequisites under the local user account. It asks before installing Git or Alpine packages as administrator, and on Linux with systemd before enabling linger, so the project starts again after a reboot without you logging in. Approve the macOS developer tools dialog if it opens. On Windows, paste the command from **Windows PowerShell**. It prepares Git, Node.js and npm under your account, installs the exact CLI and pairs the project in that console. For the native setup wizard, use the download and pairing command in **Windows EXE**.
 
-Bash/zsh:
-
-```sh
-npm install --global ptbk@0.119.0-117 &&
-{ ptbk_installed_version=$(ptbk --version) && [ "$ptbk_installed_version" = '0.119.0-117' ] || { echo 'Open a new terminal: ptbk version mismatch.' >&2; false; }; } &&
-ptbk init --prepare-only --link '<pairing-url-from-app>'
-```
-
-Windows PowerShell:
-
-```powershell
-npm install --global ptbk@0.119.0-117
-if (-not $? -or $LASTEXITCODE -ne 0) { throw 'Promptbook installation failed.' }
-$ptbkInstalledVersion = ptbk --version
-if (-not $? -or $LASTEXITCODE -ne 0 -or $ptbkInstalledVersion -ne '0.119.0-117') { throw 'Open a new terminal: ptbk version mismatch.' }
-ptbk init --prepare-only --link '<pairing-url-from-app>'
-```
-
-These blocks work outside a project and stop after installation/version failure. The engine chooses its standard projects home, reserves an identity and private draft, starts and pairs before requesting an agenda. Repeating the same pairing resumes that draft or reports the completed project; another pairing gets another engine. No `mkdir`, `cd`, fixed agenda, local/global question or second `connect` is part of new-engine setup.
+The commands work outside a project and stop after installation/version failure. The engine chooses its standard projects home, reserves an identity and private draft, starts and pairs before requesting an agenda. Repeating the same pairing resumes that draft or reports the completed project; another pairing gets another engine. No `mkdir`, `cd`, fixed agenda, local/global question or second `connect` is part of new-engine setup.
 
 The engine prints the owner setup link locally (optionally QR/open). It is distinct from the App pairing URL, passkey and licence token and must never reach the Dashboard. The owner registers a passkey on the engine origin, then answers `onboarding@1` prompts and supplies `files@1` attachments there. Answers use the current `promptId`. Closing a client retains accepted work; deferred work stays deferred. Handoff preserves identity, access and attachments. Ordinary standalone `ptbk init` and existing-project `ptbk connect` remain available.
 
-For a clean VPS, download the reviewed immutable Ubuntu bootstrap, verify its SHA-256, then pass the App URL through `--prepare-only --link-stdin` with `--version`. Sudo prepares the system; the engine and AI credentials belong to `promptbook`. The engine prints its setup link outside the install log. Stdin avoids sudo arguments but does not erase a pasted command from shell history.
+For a clean VPS, the script downloads the reviewed immutable Ubuntu bootstrap, verifies its SHA-256, then passes the App URL through `--prepare-only --link-stdin` with `--version`. Sudo prepares the system; the engine and AI credentials belong to `promptbook`. The engine prints its setup link outside the install log. Stdin avoids sudo arguments but does not erase a pasted command from shell history.
 
-AI prompts must use the current pairing URL and this flow rather than creating an unrelated project from a generic website prompt. Preserve supported dependencies, sign-ins, data, native tool approvals and SSH host verification; do not buy a server. After Windows EXE, open a fresh PowerShell and run the checked block from App; close any standalone project wizard without creating a project. There is no assumed installer deep link.
+AI prompts must use the current pairing code and this flow rather than creating an unrelated project from a generic website prompt. Preserve supported dependencies, sign-ins, data, native tool approvals and SSH host verification; do not buy a server. The default PowerShell command pairs in the same session. When installing the EXE manually, open a fresh PowerShell and copy the pairing command from its tab.
 
 A working relay alone is not a usable signed UI. Configure the approved release mirror and trust policy (a [staging build](ui-loader.md#staging-builds) embeds both); inspect the authenticated security response's UI version, bundle hash, release-log index and last update outcome. The loader refuses unsigned/incompatible/revoked bundles and does not serve a cached bundle without a trust policy. Never bypass these checks to make the installer appear complete.
 
@@ -176,6 +169,7 @@ Interface 6 of the spec defines `PTBK_MODE`, `PTBK_UPDATE_POLICY`, `PTBK_PINNED_
 | `PTBK_ENGINE_DOMAIN`                         | the production engine domain; `engines.ptbk.link` in a [staging build](ui-loader.md#staging-builds) | Derive the default hostname with it and check the registration response against it (`checkRegistrationResponse`). Set only for development and staging                                                                                                                                                                                                                                       |
 | `PTBK_LINK_CODE`                             | none                                                                                                | Use it once at first start when the engine is not registered, then drop it from memory. Never store or log it. `connect --link` is the preferred way; this variable is for automation                                                                                                                                                                                                        |
 | `PTBK_RELAYS`                                | from the registration                                                                               | When set, dial exactly these relays instead of the registration\'s ([launch contract](identity-and-registration.md#launch-contract)). For development and tests; a production install leaves it unset                                                                                                                                                                                        |
+| `PTBK_OWNER_HANDOFF`                         | `on`                                                                                                | `off` turns the owner setup handoff off ([ADR 0023](../adr/0023-owner-setup-handoff.md)); strict mode turns it off by default                                                                                                                                                                                                                                                                |
 | `PTBK_UPDATE_POLICY`, `PTBK_PINNED_VERSION`  | `auto`                                                                                              | Accept `auto`, `manual`, or `pinned` with a version. The owner can change it in the UI with step-up                                                                                                                                                                                                                                                                                          |
 | `PTBK_UI_RELEASE_URL`                        | the public release store; `https://ui.ptbk.link/` in a staging build                                | Fetch releases and the revocation list from there, or from a mirror for enterprise and offline installs                                                                                                                                                                                                                                                                                      |
 | `PTBK_UI_TRUST_POLICY_FILE`                  | the pinned production policy (pending); the embedded staging policy in a staging build; else none   | An absolute path to a `TrustPolicy` JSON file, read once at startup and parsed strictly; never fetched. With `"profile": "staging"`, refuse to start in production (`NODE_ENV=production`; a staging build is the exception) with an error naming the file. Without a policy, install no UI and serve the plain engine page ([ui-loader.md](ui-loader.md#where-the-trust-policy-comes-from)) |
@@ -290,6 +284,7 @@ The owner's first passkey is registered with a one-time setup secret (spec, Pair
 6. Make each new link replace the previous secret, so an old copy stops working.
 7. After the first passkey is registered, mark setup complete, reject every setup secret, and audit the event with the client IP from the tunnel.
 8. Rate-limit `/setup` per client IP and answer a wrong and an expired secret the same way.
+9. Accept the pairing tab's secret as a second slot unless the handoff is off ([ADR 0023](../adr/0023-owner-setup-handoff.md)): keep `ownerSetupCommitment` from a fresh registration for 30 minutes while there is no owner, accept a secret matching either slot, spend both with the first owner passkey (audited with `details.via` `owner-handoff`), send `ownerHandoff: "ready"` at once while that slot is live and the address works, and skip item 5's browser while it is live. Item 6 replaces only the engine's own slot; `--reset-owner` drops both.
 
 The setup page is open engine code served by the gateway ([gateway.md](gateway.md)), under `ENGINE_UI_CSP`, with no inline script or style. Portable MIT reference pages and a stylesheet with the platform's design tokens are published for it to copy (see [Open points](#open-points), point 4). It should show the engine ID, the address and the fingerprint before the passkey prompt, so a careful owner can compare them with the terminal. Reference implementation (M-08): the secret in [setup-secret.ts](../../apps/mock-engine/src/domain/onboarding/setup-secret.ts) (stored as a SHA-256 in `PTBK_DATA_DIR/setup-secret.json`, compared in constant time, spent in one step with the check), the ceremony in [passkey-gateway.ts](../../apps/mock-engine/src/domain/gateway/passkey-gateway.ts) (the secret is spent only once the passkey verified, so a cancelled prompt keeps the link usable), the routes in [passkey-routes.ts](../../apps/mock-engine/src/adapters/http/passkey-routes.ts) (`/setup` refuses any query string, so a secret pasted there is never read; `/setup/*` allows 10 attempts a minute per client IP) and WebAuthn with `@simplewebauthn/server` in [simplewebauthn-ceremonies.ts](../../apps/mock-engine/src/adapters/simplewebauthn-ceremonies.ts). Its states:
 

@@ -7,6 +7,7 @@ const SENSITIVE_STEP_UP = { sensitive: true, requiresStepUp: true } as const;
 
 const EVERYONE = ['owner', 'admin', 'member'] as const;
 const MANAGERS = ['owner', 'admin'] as const;
+const TEAM_ADMINS = ['admin'] as const;
 
 /** Every task that adds an endpoint adds its action here; handlers never compare role names. */
 export const DASHBOARD_POLICY = {
@@ -28,10 +29,19 @@ export const DASHBOARD_POLICY = {
     'team.read': { scope: 'org', orgRoles: EVERYONE, ...PLAIN },
     'team.leave': { scope: 'org', orgRoles: EVERYONE, ...PLAIN },
     'team.manage': { scope: 'org', orgRoles: MANAGERS, ...PLAIN },
-    // Revokes the team's engine, like `engine.revoke`.
+    // Only an empty team (ADR 0026); its projects are removed first, each on its own.
     'team.delete': { scope: 'org', orgRoles: MANAGERS, ...SENSITIVE_STEP_UP },
-    // Adding and removing people: a hijacked account must not hand out or take away access during the cooldown.
-    'team.members.manage': { scope: 'org', orgRoles: MANAGERS, ...SENSITIVE },
+    // Adding and removing people: a hijacked account must not hand out or take away access during the cooldown. Team
+    // admins too, on their own team, for org members only (ADR 0026); the handler keeps who may act on whom.
+    'team.members.manage': { scope: 'team', orgRoles: MANAGERS, teamRoles: TEAM_ADMINS, ...SENSITIVE },
+    // Appointing and demoting team admins: only org managers, never a team admin (ADR 0026).
+    'team.roles.manage': { scope: 'org', orgRoles: MANAGERS, ...SENSITIVE },
+    // A link code whose project joins the team; entitlements and plan limits gate it, as for `engine.link`.
+    'team.engine.link': { scope: 'team', orgRoles: MANAGERS, teamRoles: TEAM_ADMINS, ...PLAIN },
+    // The team's counts on ADR 0025's meters and its share of the organization's: no limits, prices or invoices.
+    'team.usage.read': { scope: 'team', orgRoles: MANAGERS, teamRoles: TEAM_ADMINS, ...PLAIN },
+    // The organization's people to add to the team: user ID and email only, no roles, teams or invitations.
+    'team.people.pick': { scope: 'team', orgRoles: MANAGERS, teamRoles: TEAM_ADMINS, ...PLAIN },
     'org.members.read': { scope: 'org', orgRoles: MANAGERS, ...PLAIN },
     'org.members.manage': { scope: 'org', orgRoles: MANAGERS, ...SENSITIVE },
     'org.roles.manage': { scope: 'org', orgRoles: ['owner'], ...SENSITIVE },
@@ -52,10 +62,16 @@ export const DASHBOARD_POLICY = {
     'engine.remove': { scope: 'org', orgRoles: MANAGERS, ...SENSITIVE },
     'engine.hostnames.manage': { scope: 'org', orgRoles: MANAGERS, ...SENSITIVE },
     'billing.owner.change': { scope: 'org', orgRoles: ['owner'], ...SENSITIVE },
+    // The person's own notifications and preferences in the active organization (D-41); handlers read and write only
+    // the session user's rows, so every role holds both.
+    'notification.read': { scope: 'org', orgRoles: EVERYONE, ...PLAIN },
+    'notification.manage': { scope: 'org', orgRoles: EVERYONE, ...PLAIN },
     // Website licences (D-30, ADR 0021): advisory coverage, so whoever links engines may see it.
     'license.read': { scope: 'org', orgRoles: MANAGERS, ...PLAIN },
     // Binds the organization to a website account; a hijacked account must not rebind it during the cooldown.
     'license.link': { scope: 'org', orgRoles: MANAGERS, ...SENSITIVE },
+    // What the organization's meters count now and per day, with its limits (ADR 0025): counts only.
+    'usage.read': { scope: 'org', orgRoles: MANAGERS, ...PLAIN },
 } as const satisfies PolicyTable<string>;
 
 export type DashboardAction = keyof typeof DASHBOARD_POLICY;

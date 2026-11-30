@@ -1,0 +1,10 @@
+:root {
+    --segmented-track: var(--color-sunken);
+    --segmented-border: var(--color-hairline);
+    --segmented-text: var(--color-text-muted);
+    --segmented-text-hover: var(--color-text);
+    --segmented-selected-bg: var(--color-raised);
+    --segmented-selected-text: var(--color-text);
+    --segmented-mark: var(--color-text-subtle);
+    --segmented-count: var(--color-text-muted);
+}

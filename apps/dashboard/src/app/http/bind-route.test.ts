@@ -64,6 +64,7 @@ function harness(options: { readonly limit?: RateLimitOutcome; readonly session?
         rateLimiter: { consume: () => Promise.resolve(options.limit ?? 'allowed') },
         logger,
         resolveSession: (token) => Promise.resolve(token === TOKEN ? (options.session ?? null) : null),
+        resolveTeamRole: () => Promise.resolve(null),
         authenticateRelay: () => Promise.resolve(null),
         routeTemplates: new WeakMap(),
         signatures: { 'stripe-signature': () => Promise.resolve({ kind: 'invalid' }) },
@@ -115,6 +116,7 @@ function signedHarness(payload: unknown = { id: 'evt' }) {
         rateLimiter: { consume: () => Promise.resolve('allowed') },
         logger: createMemoryLogger(),
         resolveSession: () => Promise.reject(new Error('signed routes never read a session')),
+        resolveTeamRole: () => Promise.resolve(null),
         authenticateRelay: () => Promise.reject(new Error('signed routes never read a relay key')),
         routeTemplates: new WeakMap(),
         signatures: {
@@ -276,6 +278,7 @@ describe('route binder', () => {
             rateLimiter: { consume: () => Promise.resolve('allowed') },
             logger: createMemoryLogger(),
             resolveSession: () => Promise.resolve(session()),
+            resolveTeamRole: () => Promise.resolve(null),
             authenticateRelay: () => Promise.resolve(null),
             routeTemplates: new WeakMap(),
             signatures: { 'stripe-signature': () => Promise.resolve({ kind: 'invalid' }) },
@@ -482,6 +485,7 @@ describe('route binder', () => {
                 },
                 logger: createMemoryLogger(),
                 resolveSession: () => Promise.reject(new Error('relay routes never read a session')),
+                resolveTeamRole: () => Promise.resolve(null),
                 authenticateRelay: (authorization, defer) => {
                     defer(Promise.resolve('touched'));
                     return Promise.resolve(
@@ -567,6 +571,7 @@ describe('route binder', () => {
                 },
                 logger: createMemoryLogger(),
                 resolveSession: () => Promise.reject(new Error('engine routes never read a session')),
+                resolveTeamRole: () => Promise.resolve(null),
                 authenticateRelay: () => Promise.reject(new Error('engine routes never read a relay key')),
                 routeTemplates: new WeakMap(),
                 signatures: { 'stripe-signature': () => Promise.resolve({ kind: 'invalid' }) },
@@ -639,5 +644,73 @@ describe('route binder', () => {
             expect((await open.send('/v1/things/NOT-AN-ID/beat', 'x')).status).toBe(400);
             expect(open.seen).toEqual([]);
         });
+    });
+});
+
+describe('team-scoped routes', () => {
+    const TEAM = 't'.repeat(26);
+    const teamRoute = defineRoute({
+        method: 'POST',
+        path: '/api/teams/:teamId/members',
+        auth: 'session',
+        permission: 'team.members.manage',
+        rateLimit: null,
+        input: { ...NO_INPUT, params: z.strictObject({ teamId: z.string() }) },
+        output: NO_CONTENT,
+        errorCodes: [],
+    });
+
+    function teamHarness(teamRole: 'admin' | 'member' | null, overrides: Partial<Actor> = {}) {
+        const asked: unknown[] = [];
+        const binder = createRouteBinder({
+            authorizer: createAuthorizer({ clock: { nowMs: () => 0 }, policy: DASHBOARD_POLICY }),
+            rateLimiter: { consume: () => Promise.resolve('allowed') },
+            logger: createMemoryLogger(),
+            resolveSession: () => Promise.resolve(session({ orgRole: 'member', ...overrides })),
+            resolveTeamRole: (...args) => {
+                asked.push(args);
+                return Promise.resolve(teamRole);
+            },
+            authenticateRelay: () => Promise.resolve(null),
+            routeTemplates: new WeakMap(),
+            signatures: { 'stripe-signature': () => Promise.resolve({ kind: 'invalid' }) },
+        });
+        const router = new Hono();
+        binder.bind(router, '/api', teamRoute, () => Promise.resolve({ kind: 'ok', body: undefined, status: 204 }));
+        const app = new Hono().route('/api', router);
+        const call = (teamId = TEAM) =>
+            app.request(`/api/teams/${teamId}/members`, {
+                method: 'POST',
+                headers: { Cookie: `__Host-ptbk_session=${TOKEN}` },
+            });
+        return { call, asked, binder };
+    }
+
+    it('asks for the actor’s role in the path’s team and lets a team admin through', async () => {
+        const { call, asked } = teamHarness('admin');
+        expect((await call()).status).toBe(204);
+        expect(asked).toEqual([[ORG, TEAM, USER]]);
+    });
+
+    it('answers a team member with 403 and someone outside the team with 404', async () => {
+        expect((await teamHarness('member').call()).status).toBe(403);
+        expect((await teamHarness(null).call()).status).toBe(404);
+    });
+
+    it('lets an org admin through on a team they are not in', async () => {
+        expect((await teamHarness(null, { orgRole: 'admin' }).call()).status).toBe(204);
+    });
+
+    it('answers a malformed team ID as one that does not exist', async () => {
+        expect((await teamHarness('admin').call('not-a-team')).status).toBe(404);
+    });
+
+    it('refuses to mount a team permission on a path without :teamId', () => {
+        const { binder } = teamHarness('admin');
+        expect(() => {
+            binder.bind(new Hono(), '/api', { ...teamRoute, path: '/api/members', input: NO_INPUT }, () =>
+                Promise.resolve({ kind: 'ok', body: undefined, status: 204 }),
+            );
+        }).toThrow(/team permission without a :teamId parameter/);
     });
 });

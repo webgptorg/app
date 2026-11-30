@@ -12,6 +12,7 @@ import { FeatureEventSync } from './feature-event-sync';
 import { ShellEngineSwitcher } from './shell-engine-switcher';
 import { ShellLanguageSwitch } from './shell-language-switch';
 import { LiveBrowserSlot } from './live-browser-slot';
+import { UiReloadSlot } from './ui-reload-slot';
 import { LiveIndicator } from './live-indicator';
 import { NavScroller } from './nav-scroller';
 import { useSidebarState } from './sidebar-preference';
@@ -62,7 +63,8 @@ function SetupShell() {
                         }}
                     >
                         <LogOut aria-hidden className="size-4" />
-                        {m.sign_out()}
+                        {/* The icon alone on a phone, so the engine's name stays readable beside it. */}
+                        <span className="max-sm:sr-only">{m.sign_out()}</span>
                     </Button>
                 </div>
             </header>
@@ -107,6 +109,7 @@ function FullShell() {
                 {/* Lists and tables use the screen; only very wide screens cap it, so rows stay scannable. Prose
                     keeps its own reading width (`Page`'s `width="reading"`, the chat column). */}
                 <div className={cx('mx-auto w-full max-w-page', fill && 'flex min-h-0 flex-1 flex-col')}>
+                    <UiReloadSlot />
                     <LiveBrowserSlot />
                     <Outlet />
                 </div>

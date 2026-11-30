@@ -11,6 +11,7 @@ export type {
 } from './check';
 export { CheckFailure, CheckSkip, Findings, PASS, fail, skip } from './check';
 export type {
+    AiToolsTarget,
     ConformanceTarget,
     LiveBrowserPage,
     LiveBrowserTarget,
@@ -18,6 +19,8 @@ export type {
     LiveChannelEvent,
     LiveChannelOpen,
     MemberPrivateResources,
+    NewTargetNotification,
+    NotificationsTarget,
     SessionCredential,
     SessionSubject,
 } from './target';

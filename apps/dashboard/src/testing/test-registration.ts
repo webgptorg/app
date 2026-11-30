@@ -1,4 +1,4 @@
-import { Hostname, type LinkCode, type RegisterEngineRequest } from '@ptbk/protocol';
+import { Hostname, type LinkCode, type OwnerSetupCommitment, type RegisterEngineRequest } from '@ptbk/protocol';
 
 import { cryptoRandom } from '../adapters/crypto-random';
 import { createFakeClock } from '../adapters/fake-clock';
@@ -11,6 +11,7 @@ import type { LinkCodeStore } from '../domain/registration/link-code-store';
 import { registerEngine, type RegisterEngineDeps } from '../domain/registration/register-engine';
 import { createFakeEntitlements } from './fake-entitlements';
 import { createMemoryAuthStore } from './memory-auth-store';
+import { createMemoryMeteringStore } from './memory-metering-store';
 import { createMemoryRegistrationStores, type MemoryRegistrationStores } from './memory-registration-store';
 import { createMemoryTeamStore } from './memory-team-store';
 import type { MemberKeySource } from '../domain/teams/member-key';
@@ -36,12 +37,15 @@ export function createTestRegistration(
     const stores = createMemoryRegistrationStores({ orgExists: () => true });
     const teams = createMemoryTeamStore({ auth: createMemoryAuthStore().state, registration: stores.state });
     const entitlements = createFakeEntitlements();
-    const policy = createEngineCreationPolicy({
-        entitlements,
-        linkCodes: stores.linkCodes,
-        engines: stores.engines,
-        clock,
+    // Only the projects meter matters to registration, and it counts engines alone.
+    const metering = createMemoryMeteringStore({
+        engines: () => [...stores.state.engines.values()].map((engine) => ({ ...engine, teamId: null })),
+        teams: () => [],
+        teamMembers: () => [],
+        memberships: () => [],
+        engineDays: () => [],
     });
+    const policy = createEngineCreationPolicy({ entitlements, metering });
     const signal = new AbortController().signal;
     const deps: RegisterEngineDeps = {
         linkCodes: options.wrapLinkCodes?.(stores.linkCodes, stores) ?? stores.linkCodes,
@@ -55,7 +59,7 @@ export function createTestRegistration(
         engineDomain: options.engineDomain ?? TEST_ENGINE_DOMAIN,
         relays: TEST_RELAYS,
     };
-    const tryIssue = (orgId: OrgId) =>
+    const tryIssue = (orgId: OrgId, ownerSetupCommitment: OwnerSetupCommitment | null = null) =>
         issueLinkCode(
             {
                 linkCodes: stores.linkCodes,
@@ -65,6 +69,7 @@ export function createTestRegistration(
                 linkCodeTtlMs: options.linkCodeTtlMs ?? LINK_CODE_TTL_MS,
             },
             { orgId, userId: newUserId(cryptoRandom) },
+            ownerSetupCommitment,
             signal,
         );
     return {
@@ -74,8 +79,8 @@ export function createTestRegistration(
         teams,
         entitlements,
         tryIssue,
-        async issue(orgId: OrgId): Promise<LinkCode> {
-            const outcome = await tryIssue(orgId);
+        async issue(orgId: OrgId, ownerSetupCommitment: OwnerSetupCommitment | null = null): Promise<LinkCode> {
+            const outcome = await tryIssue(orgId, ownerSetupCommitment);
             if (outcome.kind !== 'issued') {
                 throw new Error(`no link code: ${outcome.reason}`);
             }

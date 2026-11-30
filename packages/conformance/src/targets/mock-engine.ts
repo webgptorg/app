@@ -105,6 +105,33 @@ export function createMockEngineTarget(options: MockEngineTargetOptions): Confor
             return data.request.id;
         },
         ...(liveBrowser === undefined ? {} : { liveBrowser }),
+        aiTools: {
+            async expireSignIn() {
+                const data = (await control('/__mock/ai-tools/expire', {}, 200)) as {
+                    readonly tool?: { readonly id?: unknown };
+                } | null;
+                if (typeof data?.tool?.id !== 'string') {
+                    throw new Error('the mock control listener sent no AI tool ID');
+                }
+                return data.tool.id;
+            },
+            async renewSignIn(aiToolId) {
+                await control('/__mock/ai-tools/renew', { aiToolId }, 200);
+            },
+        },
+        notifications: {
+            async raise(input) {
+                const data = (await control('/__mock/notifications', input, 201)) as {
+                    readonly notification?: { readonly id?: unknown };
+                } | null;
+                if (typeof data?.notification?.id !== 'string') {
+                    throw new Error(
+                        'the mock control listener answered 201 to POST /__mock/notifications without an ID',
+                    );
+                }
+                return data.notification.id;
+            },
+        },
         session: (subject) => signIn(subject, 'fresh'),
     };
 }

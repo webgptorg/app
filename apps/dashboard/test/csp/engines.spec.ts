@@ -48,12 +48,17 @@ test('link an engine, see it online, open its page and revoke it, under the prod
     const command = page.getByText(/^bun run dev:link [a-z2-7]{26}$/);
     await expect(command).toBeVisible();
     await expect(page).toHaveURL(/\/engines\/new\?.*link=[a-z2-7]{26}/);
-    await expect(page.getByText(/^Copy it now: it is shown only once and works until .+\.$/)).toBeVisible();
+    await expect(page.getByText(/^This code is shown once and expires on .+\.$/)).toBeVisible();
     const progress = page.locator('section[data-link-state]');
     await expect(progress).toHaveAttribute('data-link-state', 'waiting');
     await checkScreen('/engines/new install command');
+    const desktop = page.viewportSize();
+    await page.setViewportSize({ width: 360, height: 740 });
+    const tablist = page.getByRole('tablist', { name: 'How to install' });
+    expect(await tablist.evaluate((list) => list.scrollWidth - list.clientWidth)).toBe(0);
+    if (desktop !== null) await page.setViewportSize(desktop);
     await expect(page.getByRole('link', { name: /^How Promptbook protects you/ })).toHaveAttribute('href', '/trust');
-    for (const tab of ['Docker Compose', 'Already running Promptbook']) {
+    for (const tab of ['Docker Compose', 'Running project']) {
         await page.getByRole('tab', { name: tab }).click();
         await expect(page.getByRole('tabpanel', { name: tab }).locator('pre code')).toContainText(/[a-z2-7]{26}/);
         await checkScreen(`/engines/new ${tab} tab`);
@@ -114,7 +119,6 @@ test('link an engine, see it online, open its page and revoke it, under the prod
     await checkScreen('/engines/new ready');
 
     // On a phone the fingerprint code wraps under the seal; both stay centred in the panel.
-    const desktop = page.viewportSize();
     await page.setViewportSize({ width: 375, height: 812 });
     const panelBox = await page.locator('[data-link-ready]').boundingBox();
     const sealBox = await page.locator('[data-link-ready] svg[data-state]').boundingBox();

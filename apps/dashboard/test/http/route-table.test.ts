@@ -11,6 +11,9 @@ const PUBLIC_ROUTES = [
     'GET /api/__dev/emails',
     'GET /api/abuse-contact',
     'GET /api/environment',
+    'GET /install-server.sh',
+    'GET /install.ps1',
+    'GET /install.sh',
     'GET /v1/health',
     'POST /api/auth/recovery/options',
     'POST /api/auth/recovery/request',
@@ -24,9 +27,13 @@ const PUBLIC_ROUTES = [
     'POST /api/invites/join/verify',
     'POST /api/invites/preview',
     'POST /api/invites/signin/verify',
+    // D-41: RFC 8058's one-click unsubscribe; its signed token can only ever turn email off.
+    'POST /email/unsubscribe',
 ];
 
-const MOUNTS = ['/api', '/v1', '/internal', '/webhooks', '/.well-known'];
+const MOUNTS = ['/api', '/v1', '/internal', '/webhooks', '/.well-known', '/email'];
+/** Prefixes whose unknown paths answer a 404 problem instead of the SPA shell. */
+const PROBLEM_PREFIXES = [...MOUNTS, '/install.sh', '/install-server.sh', '/install.ps1'];
 
 /**
  * I-05's abuse review: every endpoint reachable without a session and the limits it is held to, per client IP (or per
@@ -38,6 +45,9 @@ const ANONYMOUS_LIMITS = {
     'GET /api/__dev/emails': ['public-read-ip', null],
     'GET /api/abuse-contact': ['public-read-ip', null],
     'GET /api/environment': ['public-read-ip', null],
+    'GET /install-server.sh': ['public-read-ip', null],
+    'GET /install.ps1': ['public-read-ip', null],
+    'GET /install.sh': ['public-read-ip', null],
     'GET /internal/v1/engines/:engineId': ['registry-relay', null],
     'GET /v1/health': ['public-read-ip', null],
     'POST /api/auth/recovery/options': ['options-ip', null],
@@ -52,6 +62,7 @@ const ANONYMOUS_LIMITS = {
     'POST /api/invites/join/verify': ['verify-ip', null],
     'POST /api/invites/preview': ['verify-ip', null],
     'POST /api/invites/signin/verify': ['verify-ip', null],
+    'POST /email/unsubscribe': ['unsubscribe-ip', null],
     'POST /v1/engines/:engineId/heartbeat': ['heartbeat-ip', 'heartbeat-engine'],
     'POST /v1/engines/register': ['registration-ip', null],
     'POST /webhooks/stripe': ['webhook-ip', null],
@@ -76,14 +87,17 @@ describe('route table', () => {
 
     it('mounts nothing that bypassed the route helper', () => {
         const mounted = harness.http.routes
-            // Middleware and the per-mount 404 catch-alls are `ALL`; the SPA fallback serves static assets only.
+            // Middleware and the per-prefix 404 catch-alls are `ALL`; the SPA fallback serves static assets only.
             .filter(
                 (route) => route.method !== 'ALL' && !(route.path === '/*' && ['GET', 'HEAD'].includes(route.method)),
             )
             .map((route) => `${route.method} ${route.path}`);
         expect(mounted.sort()).toEqual([...declared].sort());
         for (const route of harness.http.routes.filter((r) => r.method === 'ALL')) {
-            expect(route.path === '/*' || MOUNTS.some((mount) => route.path === `${mount}/*`), route.path).toBe(true);
+            expect(
+                route.path === '/*' || PROBLEM_PREFIXES.some((prefix) => route.path === `${prefix}/*`),
+                route.path,
+            ).toBe(true);
         }
     });
 
@@ -177,7 +191,7 @@ describe('route table', () => {
             .filter((route) => route.path.startsWith('/api/website-access') || route.path === '/api/license')
             .filter((route) => route.auth === 'session')
             .map((route) => `${route.method} ${route.path} ${String(route.permission)}`);
-        expect(sessionRoutes).toEqual(['POST /api/website-access/link license.link', 'GET /api/license license.read']);
+        expect(sessionRoutes).toEqual(['GET /api/license license.read', 'POST /api/website-access/link license.link']);
     });
 
     it('does not mount the dev outbox without the fake email adapter', async () => {

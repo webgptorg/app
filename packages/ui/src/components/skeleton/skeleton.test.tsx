@@ -25,4 +25,18 @@ describe('Skeleton', () => {
             await expectNoAxeViolations(container);
         },
     );
+
+    it('takes its size from className alone, so a narrow placeholder stays narrow', () => {
+        const { container } = renderUi(
+            <>
+                <Skeleton className="h-5 w-16" />
+                <Skeleton shape="block" />
+            </>,
+        );
+        const [sized, defaulted] = container.querySelectorAll('[aria-hidden="true"]');
+        expect(sized?.classList).toContain('w-16');
+        expect(sized?.classList).not.toContain('w-full');
+        expect(sized?.classList).not.toContain('h-4');
+        expect(defaulted?.classList).toContain('h-24');
+    });
 });

@@ -10,6 +10,7 @@ describeTeamStoreContract('memory', () => {
     return {
         teams,
         linkCodes: registration.linkCodes,
+        engines: registration.engines,
         async addAccount(account) {
             await auth.accounts.createAccount(account);
         },
@@ -26,5 +27,7 @@ describeTeamStoreContract('memory', () => {
             ),
         auditActions: (orgId) =>
             Promise.resolve(registration.state.orgAudit.filter((row) => row.orgId === orgId).map((row) => row.action)),
+        storedCommitment: (codeHash) =>
+            Promise.resolve(registration.state.linkCodes.get(codeHash)?.ownerSetupCommitment ?? null),
     };
 });

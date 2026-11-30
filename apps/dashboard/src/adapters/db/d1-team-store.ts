@@ -1,5 +1,5 @@
 import { EngineId } from '@ptbk/protocol';
-import { and, asc, count, desc, eq, gt, inArray, is, isNotNull, isNull, ne, SQL, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, is, isNull, SQL, sql } from 'drizzle-orm';
 import { SQLiteSyncDialect } from 'drizzle-orm/sqlite-core';
 import { z } from 'zod';
 
@@ -12,10 +12,12 @@ import {
     type TeamId,
     type UserId,
 } from '../../domain/ids';
-import { orgRoleSchema } from '../../domain/roles';
+import { OWNER_REVOKED } from '../../domain/registration/engine-store';
+import { orgRoleSchema, teamRoleSchema } from '../../domain/roles';
 import type {
     InvitePreview,
     InviteRecord,
+    MemberAccess,
     OrgMemberRecord,
     PersonRecord,
     TeamAudit,
@@ -32,6 +34,7 @@ import type { Database } from './client';
 import { isUniqueViolation } from './d1-auth-store';
 import {
     accessTickets,
+    engineAccess,
     engines,
     invites,
     linkCodes,
@@ -71,6 +74,11 @@ function transaction(
 }
 
 const live = (orgId: OrgId) => and(eq(teams.orgId, orgId), isNull(teams.deletedAt));
+
+// A project of its team: bound and not removed by its owner. A platform suspension may be lifted, so it still counts.
+const project = sql`coalesce(${engines.statusReason}, '') <> ${OWNER_REVOKED}`;
+
+const memberAccessSchema = z.enum(['waiting', 'approved']);
 
 function audit(orgId: OrgId, entry: TeamAudit, action: string, targetType: string, targetId: string) {
     return {
@@ -149,6 +157,14 @@ function acceptedOrg(
         : { kind: 'accepted', orgId: orgIdSchema.parse((row as { readonly org_id: unknown }).org_id) };
 }
 
+interface TeamRow {
+    readonly id: string;
+    readonly orgId: string;
+    readonly name: string;
+    readonly createdAt: number;
+    readonly memberCount: number | null;
+}
+
 /** Teams, their people and invitations in D1 (ADR 0018); see {@link TeamStore} for the rules each method keeps. */
 export function createD1TeamStore(db: Database): TeamStore {
     const memberCount = db
@@ -161,36 +177,47 @@ export function createD1TeamStore(db: Database): TeamStore {
         orgId: teams.orgId,
         name: teams.name,
         createdAt: teams.createdAt,
-        engineId: engines.engineId,
         memberCount: memberCount.n,
     };
-    const toTeam = (row: {
-        id: string;
-        orgId: string;
-        name: string;
-        createdAt: number;
-        engineId: string | null;
-        memberCount: number | null;
-    }): TeamRecord => ({
-        id: teamIdSchema.parse(row.id),
-        orgId: orgIdSchema.parse(row.orgId),
-        name: teamNameSchema.parse(row.name),
-        createdAt: row.createdAt,
-        engineId: row.engineId === null ? null : EngineId.parse(row.engineId),
-        memberCount: row.memberCount ?? 0,
-    });
     const selectTeams = () =>
-        db
-            .select(teamColumns)
-            .from(teams)
-            .leftJoin(engines, eq(engines.teamId, teams.id))
-            .leftJoin(memberCount, eq(memberCount.teamId, teams.id));
+        db.select(teamColumns).from(teams).leftJoin(memberCount, eq(memberCount.teamId, teams.id));
+
+    async function projectsOf(teamIds: readonly string[]): Promise<ReadonlyMap<string, readonly EngineId[]>> {
+        const rows =
+            teamIds.length === 0
+                ? []
+                : await db
+                      .select({ teamId: engines.teamId, engineId: engines.engineId })
+                      .from(engines)
+                      .where(and(inArray(engines.teamId, [...teamIds]), project))
+                      .orderBy(asc(engines.createdAt), asc(engines.engineId))
+                      .all();
+        const byTeam = new Map<string, EngineId[]>();
+        for (const row of rows) {
+            if (row.teamId !== null) {
+                byTeam.set(row.teamId, [...(byTeam.get(row.teamId) ?? []), EngineId.parse(row.engineId)]);
+            }
+        }
+        return byTeam;
+    }
+
+    async function toTeams(rows: readonly TeamRow[]): Promise<TeamRecord[]> {
+        const projects = await projectsOf(rows.map((row) => row.id));
+        return rows.map((row) => ({
+            id: teamIdSchema.parse(row.id),
+            orgId: orgIdSchema.parse(row.orgId),
+            name: teamNameSchema.parse(row.name),
+            createdAt: row.createdAt,
+            engineIds: projects.get(row.id) ?? [],
+            memberCount: row.memberCount ?? 0,
+        }));
+    }
 
     async function find(orgId: OrgId, teamId: TeamId) {
         const row = await selectTeams()
             .where(and(eq(teams.id, teamId), live(orgId)))
             .get();
-        return row === undefined ? null : toTeam(row);
+        return row === undefined ? null : ((await toTeams([row]))[0] ?? null);
     }
 
     async function withTeamNames(invite: InviteRecord, orgName: string | null): Promise<InvitePreview> {
@@ -215,24 +242,30 @@ export function createD1TeamStore(db: Database): TeamStore {
         return row === undefined ? null : orgRoleSchema.parse(row.role);
     }
 
-    async function isMember(orgId: OrgId, teamId: TeamId, userId: UserId) {
+    async function memberRole(orgId: OrgId, teamId: TeamId, userId: UserId) {
         const row = await db
-            .select({ teamId: teamMembers.teamId })
+            .select({ role: teamMembers.role })
             .from(teamMembers)
             .innerJoin(teams, eq(teams.id, teamMembers.teamId))
             .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId), live(orgId)))
             .get();
-        return row !== undefined;
+        return row === undefined ? null : teamRoleSchema.parse(row.role);
     }
 
-    // Queues a revocation on the engine of every live team of `orgId` that `userId` is in; the caller narrows it further.
+    async function isMember(orgId: OrgId, teamId: TeamId, userId: UserId) {
+        return (await memberRole(orgId, teamId, userId)) !== null;
+    }
+
+    // Queues a revocation on every project of every live team of `orgId` that `userId` is in; the caller narrows it
+    // further. A removed engine never acks, so it gets none.
     const queueRevocations = (orgId: OrgId, userId: UserId, at: number) => sql`
         INSERT INTO ${memberRevocations} (id, engine_id, user_id, created_at, acked_at, outcome)
         SELECT ${RANDOM_ID}, ${engines.engineId}, ${userId}, ${at}, NULL, NULL
         FROM ${teamMembers}
         INNER JOIN ${teams} ON ${teams.id} = ${teamMembers.teamId}
         INNER JOIN ${engines} ON ${engines.teamId} = ${teams.id}
-        WHERE ${teamMembers.userId} = ${userId} AND ${teams.orgId} = ${orgId} AND ${teams.deletedAt} IS NULL`;
+        WHERE ${teamMembers.userId} = ${userId} AND ${teams.orgId} = ${orgId} AND ${teams.deletedAt} IS NULL
+            AND ${project}`;
 
     // The organization keeps an owner: true unless `userId` is its only one.
     const notLastOwner = (orgId: OrgId, userId: UserId) => sql`NOT EXISTS (
@@ -250,8 +283,7 @@ export function createD1TeamStore(db: Database): TeamStore {
         },
 
         async list(orgId) {
-            const rows = await selectTeams().where(live(orgId)).orderBy(asc(teams.createdAt), asc(teams.id)).all();
-            return rows.map(toTeam);
+            return toTeams(await selectTeams().where(live(orgId)).orderBy(asc(teams.createdAt), asc(teams.id)).all());
         },
 
         async listForUser(orgId, userId) {
@@ -260,11 +292,30 @@ export function createD1TeamStore(db: Database): TeamStore {
                 .where(live(orgId))
                 .orderBy(asc(teams.createdAt), asc(teams.id))
                 .all();
-            return rows.map(toTeam);
+            return toTeams(rows);
         },
 
         find,
         isMember,
+        memberRole,
+
+        async setMemberRole(orgId, teamId, userId, role, entry) {
+            const current = await memberRole(orgId, teamId, userId);
+            if (current === null) {
+                return 'not-found';
+            }
+            if (current === role) {
+                return 'unchanged';
+            }
+            await db.batch([
+                db
+                    .update(teamMembers)
+                    .set({ role })
+                    .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId))),
+                db.insert(orgAuditLog).values(audit(orgId, entry, 'team.member.role', 'user', userId)),
+            ]);
+            return 'changed';
+        },
 
         async rename(orgId, teamId, name, entry) {
             if ((await find(orgId, teamId)) === null) {
@@ -278,30 +329,52 @@ export function createD1TeamStore(db: Database): TeamStore {
         },
 
         async delete(orgId, teamId, entry) {
-            if ((await find(orgId, teamId)) === null) {
+            const team = await find(orgId, teamId);
+            if (team === null) {
                 return 'not-found';
             }
-            await transaction(db, [
+            if (team.engineIds.length > 0) {
+                return 'has-projects';
+            }
+            // A project linked in the meantime keeps the team: every write checks again that it has none.
+            const empty = sql`NOT EXISTS (SELECT 1 FROM ${engines} WHERE ${engines.teamId} = ${teamId} AND ${project})`;
+            const [, marked] = await transaction(db, [
+                sql`DELETE FROM ${teamMembers} WHERE ${teamMembers.teamId} = ${teamId} AND ${empty}`,
+                sql`UPDATE ${teams} SET deleted_at = ${entry.at} WHERE ${teams.id} = ${teamId} AND ${empty}
+                    RETURNING id`,
                 sql`
-                    INSERT INTO ${memberRevocations} (id, engine_id, user_id, created_at, acked_at, outcome)
-                    SELECT ${RANDOM_ID}, ${engines.engineId}, ${teamMembers.userId}, ${entry.at}, NULL, NULL
-                    FROM ${teamMembers} INNER JOIN ${engines} ON ${engines.teamId} = ${teamMembers.teamId}
-                    WHERE ${teamMembers.teamId} = ${teamId}`,
-                db.delete(teamMembers).where(eq(teamMembers.teamId, teamId)),
-                db.update(teams).set({ deletedAt: entry.at }).where(eq(teams.id, teamId)),
-                db.insert(orgAuditLog).values(audit(orgId, entry, 'team.delete', 'team', teamId)),
+                    INSERT INTO ${orgAuditLog} (id, org_id, actor_user_id, action, target_type, target_id, created_at)
+                    SELECT ${entry.id}, ${orgId}, ${entry.actorUserId}, 'team.delete', 'team', ${teamId}, ${entry.at}
+                    WHERE ${empty}`,
             ]);
-            return 'deleted';
+            return marked?.results.length === 1 ? 'deleted' : 'has-projects';
         },
 
         async listMembers(orgId, teamId) {
+            const projects = (await projectsOf([teamId])).get(teamId) ?? [];
+            const granted =
+                projects.length === 0
+                    ? []
+                    : await db
+                          .select({
+                              engineId: engineAccess.engineId,
+                              userId: engineAccess.userId,
+                              access: engineAccess.access,
+                          })
+                          .from(engineAccess)
+                          .where(inArray(engineAccess.engineId, [...projects]))
+                          .all();
+            const accessOf = (engineId: EngineId, userId: string): MemberAccess => {
+                const row = granted.find((candidate) => candidate.engineId === engineId && candidate.userId === userId);
+                return row === undefined ? 'none' : memberAccessSchema.parse(row.access);
+            };
             const rows = await db
                 .select({
                     userId: teamMembers.userId,
                     email: users.email,
                     role: memberships.role,
                     joinedAt: teamMembers.createdAt,
-                    access: teamMembers.access,
+                    teamRole: teamMembers.role,
                 })
                 .from(teamMembers)
                 .innerJoin(teams, eq(teams.id, teamMembers.teamId))
@@ -315,7 +388,8 @@ export function createD1TeamStore(db: Database): TeamStore {
                 email: row.email,
                 role: orgRoleSchema.parse(row.role),
                 joinedAt: row.joinedAt,
-                access: row.access,
+                teamRole: teamRoleSchema.parse(row.teamRole),
+                access: projects.map((engineId) => ({ engineId, access: accessOf(engineId, row.userId) })),
             }));
         },
 
@@ -337,6 +411,7 @@ export function createD1TeamStore(db: Database): TeamStore {
                     and(
                         eq(teams.id, teamId),
                         live(orgId),
+                        project,
                         inArray(memberRevocations.outcome, [...REFUSED_REMOVAL_OUTCOMES]),
                         sql`NOT EXISTS (SELECT 1 FROM ${teamMembers} WHERE ${teamMembers.teamId} = ${teams.id}
                             AND ${teamMembers.userId} = ${memberRevocations.userId})`,
@@ -378,6 +453,7 @@ export function createD1TeamStore(db: Database): TeamStore {
                     and(
                         eq(teams.id, teamId),
                         live(orgId),
+                        project,
                         isNull(memberRevocations.ackedAt),
                         sql`NOT EXISTS (SELECT 1 FROM ${teamMembers} WHERE ${teamMembers.teamId} = ${teamId}
                             AND ${teamMembers.userId} = ${memberRevocations.userId})`,
@@ -397,16 +473,16 @@ export function createD1TeamStore(db: Database): TeamStore {
         async recordTicket(ticket) {
             await db.batch([
                 db.insert(accessTickets).values({ ...ticket, outcome: null, outcomeAt: null, noticedAt: null }),
+                // Waiting or approved already: either stays.
                 db
-                    .update(teamMembers)
-                    .set({ access: 'waiting' })
-                    .where(
-                        and(
-                            eq(teamMembers.teamId, ticket.teamId),
-                            eq(teamMembers.userId, ticket.userId),
-                            eq(teamMembers.access, 'none'),
-                        ),
-                    ),
+                    .insert(engineAccess)
+                    .values({
+                        engineId: ticket.engineId,
+                        userId: ticket.userId,
+                        access: 'waiting',
+                        updatedAt: ticket.issuedAt,
+                    })
+                    .onConflictDoNothing(),
             ]);
         },
 
@@ -416,6 +492,7 @@ export function createD1TeamStore(db: Database): TeamStore {
                     teamId: accessTickets.teamId,
                     userId: accessTickets.userId,
                     current: accessTickets.outcome,
+                    noticedAt: accessTickets.noticedAt,
                     orgId: teams.orgId,
                     teamName: teams.name,
                     email: users.email,
@@ -430,15 +507,22 @@ export function createD1TeamStore(db: Database): TeamStore {
             if (row === undefined || !(row.current === null || (row.current === 'approved' && outcome === 'removed'))) {
                 return null;
             }
-            const member = and(eq(teamMembers.teamId, row.teamId), eq(teamMembers.userId, row.userId));
-            await db.batch([
+            const access = and(eq(engineAccess.engineId, engineId), eq(engineAccess.userId, row.userId));
+            // Only this project's access changes; the person stays in the team (ADR 0026). Someone who left the team
+            // meanwhile gets no access back from a late approval.
+            const inTeam = sql`EXISTS (SELECT 1 FROM ${teamMembers} INNER JOIN ${engines}
+                ON ${engines.teamId} = ${teamMembers.teamId}
+                WHERE ${engines.engineId} = ${engineId} AND ${teamMembers.userId} = ${row.userId})`;
+            await transaction(db, [
                 db.update(accessTickets).set({ outcome, outcomeAt: at }).where(eq(accessTickets.id, ticketId)),
-                outcome === 'removed'
-                    ? db.delete(teamMembers).where(member)
+                outcome === 'approved'
+                    ? sql`
+                        INSERT INTO ${engineAccess} (engine_id, user_id, access, updated_at)
+                        SELECT ${engineId}, ${row.userId}, 'approved', ${at} WHERE ${inTeam}
+                        ON CONFLICT (engine_id, user_id) DO UPDATE SET access = 'approved', updated_at = ${at}`
                     : db
-                          .update(teamMembers)
-                          .set({ access: outcome === 'approved' ? 'approved' : 'none' })
-                          .where(outcome === 'approved' ? member : and(member, eq(teamMembers.access, 'waiting'))),
+                          .delete(engineAccess)
+                          .where(outcome === 'removed' ? access : and(access, eq(engineAccess.access, 'waiting'))),
             ]);
             return {
                 orgId: orgIdSchema.parse(row.orgId),
@@ -447,22 +531,15 @@ export function createD1TeamStore(db: Database): TeamStore {
                 userId: userIdSchema.parse(row.userId),
                 email: row.email,
                 locale: localeSchema.parse(row.locale),
+                noticed: row.current === null && row.noticedAt !== null,
             };
         },
 
         async ticketsAwaitingNotice(engineId, since) {
             const tickets = await db
-                .select({
-                    ticketId: accessTickets.id,
-                    teamId: accessTickets.teamId,
-                    userId: accessTickets.userId,
-                    orgId: teams.orgId,
-                    teamName: teams.name,
-                    email: users.email,
-                })
+                .select({ ticketId: accessTickets.id, orgId: teams.orgId })
                 .from(accessTickets)
                 .innerJoin(teams, eq(teams.id, accessTickets.teamId))
-                .innerJoin(users, eq(users.id, accessTickets.userId))
                 .where(
                     and(
                         eq(accessTickets.engineId, engineId),
@@ -473,41 +550,10 @@ export function createD1TeamStore(db: Database): TeamStore {
                 )
                 .orderBy(asc(accessTickets.issuedAt))
                 .all();
-            return Promise.all(
-                tickets.map(async (ticket): Promise<TicketNotice> => {
-                    const orgId = orgIdSchema.parse(ticket.orgId);
-                    const recipients = await db
-                        .selectDistinct({ email: users.email, locale: users.locale })
-                        .from(users)
-                        .innerJoin(memberships, and(eq(memberships.userId, users.id), eq(memberships.orgId, orgId)))
-                        .where(
-                            and(
-                                isNotNull(users.emailVerifiedAt),
-                                ne(users.id, ticket.userId),
-                                sql`(
-                                    (${memberships.role} IN ('owner', 'admin') AND EXISTS (
-                                        SELECT 1 FROM ${teamMembers} WHERE ${teamMembers.teamId} = ${ticket.teamId}
-                                            AND ${teamMembers.userId} = ${users.id}))
-                                    OR ${users.id} IN (
-                                        SELECT ${invites.invitedByUserId} FROM ${invites} WHERE ${invites.orgId} = ${orgId}
-                                            AND ${invites.email} = ${ticket.email} AND ${invites.acceptedAt} IS NOT NULL))`,
-                            ),
-                        )
-                        .orderBy(asc(users.email))
-                        .all();
-                    return {
-                        ticketId: ticket.ticketId,
-                        orgId,
-                        teamId: teamIdSchema.parse(ticket.teamId),
-                        teamName: teamNameSchema.parse(ticket.teamName),
-                        requesterEmail: ticket.email,
-                        recipients: recipients.map((row) => ({
-                            email: row.email,
-                            locale: localeSchema.parse(row.locale),
-                        })),
-                    };
-                }),
-            );
+            return tickets.map((ticket): TicketNotice => ({
+                ticketId: ticket.ticketId,
+                orgId: orgIdSchema.parse(ticket.orgId),
+            }));
         },
 
         async markNoticed(ticketIds, at) {
@@ -570,6 +616,9 @@ export function createD1TeamStore(db: Database): TeamStore {
             }
             await transaction(db, [
                 sql`${queueRevocations(orgId, userId, entry.at)} AND ${teams.id} = ${teamId}`,
+                sql`DELETE FROM ${engineAccess} WHERE ${engineAccess.userId} = ${userId}
+                    AND ${engineAccess.engineId} IN (SELECT ${engines.engineId} FROM ${engines}
+                        WHERE ${engines.teamId} = ${teamId})`,
                 db.delete(teamMembers).where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, userId))),
                 db.insert(orgAuditLog).values(audit(orgId, entry, 'team.member.remove', 'user', userId)),
             ]);
@@ -587,9 +636,8 @@ export function createD1TeamStore(db: Database): TeamStore {
             return new Set(rows.map((row) => EngineId.parse(row.engineId)));
         },
 
-        async attachLinkCode(orgId, linkCodeId, teamId, now) {
-            const team = await find(orgId, teamId);
-            if (team?.engineId !== null) {
+        async attachLinkCode(orgId, linkCodeId, teamId) {
+            if ((await find(orgId, teamId)) === null) {
                 return 'not-found';
             }
             const rows = await db
@@ -597,22 +645,17 @@ export function createD1TeamStore(db: Database): TeamStore {
                 .set({ teamId })
                 .where(and(eq(linkCodes.id, linkCodeId), eq(linkCodes.orgId, orgId), isNull(linkCodes.usedAt)))
                 .returning({ id: linkCodes.id });
-            if (rows.length !== 1) {
-                return 'not-found';
-            }
-            await db
-                .update(linkCodes)
-                .set({ expiresAt: now })
-                .where(
-                    and(
-                        eq(linkCodes.orgId, orgId),
-                        eq(linkCodes.teamId, teamId),
-                        ne(linkCodes.id, linkCodeId),
-                        isNull(linkCodes.usedAt),
-                        gt(linkCodes.expiresAt, now),
-                    ),
-                );
-            return 'attached';
+            return rows.length === 1 ? 'attached' : 'not-found';
+        },
+
+        async isTeamLinkCode(orgId, teamId, linkCodeId) {
+            const row = await db
+                .select({ id: linkCodes.id })
+                .from(linkCodes)
+                .innerJoin(teams, eq(teams.id, linkCodes.teamId))
+                .where(and(eq(linkCodes.id, linkCodeId), eq(linkCodes.orgId, orgId), eq(teams.id, teamId), live(orgId)))
+                .get();
+            return row !== undefined;
         },
 
         async bindNewEngine(engineId, fallback) {
@@ -633,14 +676,23 @@ export function createD1TeamStore(db: Database): TeamStore {
                 .get();
             const named = code?.teamId == null ? null : await find(orgId, teamIdSchema.parse(code.teamId));
             const creator = code === undefined ? null : userIdSchema.parse(code.createdBy);
-            if (named !== null && named.engineId === null) {
+            // Whoever linked it holds the setup secret and becomes its owner; no ticket could add them.
+            const owner =
+                creator === null
+                    ? []
+                    : [
+                          db
+                              .insert(engineAccess)
+                              .values({ engineId, userId: creator, access: 'approved', updatedAt: fallback.at })
+                              .onConflictDoUpdate({
+                                  target: [engineAccess.engineId, engineAccess.userId],
+                                  set: { access: 'approved' },
+                              }),
+                      ];
+            if (named !== null) {
                 await db.batch([
                     db.update(engines).set({ teamId: named.id }).where(eq(engines.engineId, engineId)),
-                    // Whoever linked it holds the setup secret and becomes its owner; no ticket could add them.
-                    db
-                        .update(teamMembers)
-                        .set({ access: 'approved' })
-                        .where(and(eq(teamMembers.teamId, named.id), eq(teamMembers.userId, creator ?? ''))),
+                    ...owner,
                 ]);
                 return;
             }
@@ -656,14 +708,12 @@ export function createD1TeamStore(db: Database): TeamStore {
                 db.update(engines).set({ teamId: fallback.teamId }).where(eq(engines.engineId, engineId)),
                 ...(stillMember
                     ? [
-                          db.insert(teamMembers).values({
-                              teamId: fallback.teamId,
-                              userId: creator,
-                              createdAt: fallback.at,
-                              access: 'approved',
-                          }),
+                          db
+                              .insert(teamMembers)
+                              .values({ teamId: fallback.teamId, userId: creator, createdAt: fallback.at }),
                       ]
                     : []),
+                ...owner,
             ]);
         },
 
@@ -745,8 +795,12 @@ export function createD1TeamStore(db: Database): TeamStore {
                 return 'not-found';
             }
             const keep = notLastOwner(orgId, userId);
-            const [, , removed] = await transaction(db, [
+            const [, , , removed] = await transaction(db, [
                 sql`${queueRevocations(orgId, userId, entry.at)} AND ${keep}`,
+                sql`DELETE FROM ${engineAccess} WHERE ${engineAccess.userId} = ${userId}
+                    AND ${engineAccess.engineId} IN (SELECT ${engines.engineId} FROM ${engines}
+                        WHERE ${engines.orgId} = ${orgId})
+                    AND ${keep}`,
                 sql`
                     DELETE FROM ${teamMembers} WHERE ${teamMembers.userId} = ${userId}
                         AND ${teamMembers.teamId} IN (SELECT ${teams.id} FROM ${teams} WHERE ${teams.orgId} = ${orgId})

@@ -103,7 +103,7 @@
     ],
     // The relay monitor every minute (I-04), the abuse jobs every 15 minutes (I-05); src/app/scheduled-jobs.ts lists the
     // jobs, and a test keeps the two in step. Locally nothing fires on its own: the e2e monitoring overlay triggers it.
-    "triggers": { "crons": ["* * * * *", "*/15 * * * *"] },
+    "triggers": { "crons": ["* * * * *", "*/5 * * * *", "*/15 * * * *"] },
     // Monitoring data (I-04, ADR 0012): aggregates only, no engine, hostname, address or account.
     "analytics_engine_datasets": [{ "binding": "OPS_METRICS", "dataset": "ptbk_ops_dev" }],
     // Per-minute rate limits; limit and period must match RATE_LIMITS in src/domain/ports/rate-limiter.ts.
@@ -121,7 +121,7 @@
             // app.ptbk.io's zone is in another account, so the Worker serves it as a Cloudflare for SaaS custom hostname
             // of ptbk.link (infra/cloudflare README, Dashboard on another account's zone), not as a custom domain.
             "routes": [{ "pattern": "app.ptbk.io/*", "zone_name": "ptbk.link" }],
-            "triggers": { "crons": ["* * * * *", "*/15 * * * *"] },
+            "triggers": { "crons": ["* * * * *", "*/5 * * * *", "*/15 * * * *"] },
             "analytics_engine_datasets": [{ "binding": "OPS_METRICS", "dataset": "ptbk_ops_staging" }],
             "d1_databases": [
                 {
@@ -136,12 +136,12 @@
                 "DASHBOARD_ORIGIN": "https://app.ptbk.io",
                 "ENGINE_DOMAIN": "engines.ptbk.link",
                 "RELAYS": [{ "relayId": "relay-fsn.ptbk.link", "region": "eu-central" }],
-                // Reviewed fallback, 0.119.0-127 checked 2026-11-21. Issuance resolves npm latest and its matching
+                // Reviewed fallback, 0.119.0-139 checked 2026-11-27. Issuance resolves npm latest and its matching
                 // published Windows digest.
                 // The bootstrap is immutable and verified before sudo. No owner setup secret reaches Dashboard.
                 "ENGINE_INSTALLATION": {
-                    "version": "0.119.0-127",
-                    "windowsSha256": "7f738526aa53b0d2e2d2be10488ec803f9d10e9565e0febc80e8ed6a9b173569",
+                    "version": "0.119.0-139",
+                    "windowsSha256": "2cd595726429978a2aef05baf972edeca68651becf620f03d5ce3bef0f520c36",
                     "bootstrapRevision": "eda1a109787d164046d1f73732705e8a9afa76ec",
                     "bootstrapSha256": "8635addd31a056c97ffb234f07f9e845f57783923e185f3fb07f783d730288cd",
                 },
@@ -154,7 +154,9 @@
                     },
                 ],
                 "INSTALL_GUIDE_URL": "https://github.com/webgptorg/promptbook/blob/reborn/2026-10/specs/app/connection.md",
-                "ADAPTERS": { "email": "cloudflare", "billing": "off", "rateLimit": "workers" },
+                // Licences are read from the website by the owners' addresses and shown, while billing stays off
+                // (website-licensing.md); needs the PROMPTBOOK_APP_LICENSE_SECRET Worker secret, else it refuses to start.
+                "ADAPTERS": { "email": "cloudflare", "billing": "off", "rateLimit": "workers", "licenses": "website" },
                 "EMAIL_FROM": "no-reply@mail.ptbk.link",
                 "ABUSE_EMAIL": "abuse@ptbk.link",
                 // I-04: alerts go to the ops mailbox; relay metrics tokens are the RELAY_METRICS_TOKENS secret and
@@ -167,7 +169,7 @@
                 // below, and put both Stripe secrets (ADR 0017, deploy.md). Production always charges.
                 "BILLING_OFF_PLAN": {
                     "features": ["engines.create"],
-                    "quotas": { "engines.max": 10, "custom-domains.max": 0 },
+                    "quotas": { "engines.max": 20, "custom-domains.max": 0 },
                 },
                 // Test-mode Stripe IDs; secrets via `wrangler secret put STRIPE_SECRET_KEY --env staging` (and
                 // STRIPE_WEBHOOK_SECRET). Quotas are placeholders until pricing is decided.
@@ -220,7 +222,7 @@
         },
         "production": {
             "routes": [{ "pattern": "app.ptbk.io", "custom_domain": true }],
-            "triggers": { "crons": ["* * * * *", "*/15 * * * *"] },
+            "triggers": { "crons": ["* * * * *", "*/5 * * * *", "*/15 * * * *"] },
             "analytics_engine_datasets": [{ "binding": "OPS_METRICS", "dataset": "ptbk_ops_production" }],
             "d1_databases": [
                 {

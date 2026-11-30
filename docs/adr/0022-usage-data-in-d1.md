@@ -26,7 +26,7 @@ For now we only collect well-structured data to improve the product. A superadmi
 | `engine.linked`          | `mode`: `tunnel` \| `direct`, `relinked`     | A registration is accepted (`POST /v1/engines/register`)                                        |
 | `engine.first_heartbeat` | `setup`: `pending` \| `done` \| `unreported` | The engine's status object accepts its first heartbeat ever                                     |
 | `engine.setup_completed` | none                                         | The heartbeat's `setup` goes from `pending` to `done`, or is `done` in the first heartbeat      |
-| `engine.removed`         | `via`: `revoked` \| `team-deleted`           | The owner revokes the engine, or deletes its team                                               |
+| `engine.removed`         | `via`: `revoked` \| `team-deleted`           | The owner revokes the engine, or (before ADR 0026) deletes its team                             |
 | `invite.sent`            | `role`, `teams` (a count)                    | One per invitation emailed                                                                      |
 | `invite.accepted`        | `as`: `new-account` \| `existing-account`    | An invitation is accepted                                                                       |
 | `access.requested`       | none                                         | A team member opens the team's engine without access, and the dashboard issues an access ticket |

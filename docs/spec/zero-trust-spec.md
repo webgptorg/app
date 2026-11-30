@@ -158,7 +158,7 @@ The engine alone decides who may use it. People sign in to the engine with passk
 3. The engine's terminal prints a setup link and QR code, and on a local desktop opens it in the browser: `https://<engine>.<domain>/setup#<secret>`. The secret is in the URL fragment, which the browser never sends over the network; only the engine's own page reads it, over TLS that ends on the engine.
 4. The user opens the link and registers a passkey as owner. The engine marks setup complete and rejects the secret from then on.
 
-We never see the setup secret, so we cannot claim the owner seat. Only someone at the engine's computer can.
+We never see the engine's setup secret. By default the dashboard tab that showed the install command also makes a second one-time secret, keeps it only in that tab and gives the engine just its SHA-256 through us; once the engine is reachable, that tab opens the setup page itself, so an owner on a server copies nothing out of SSH ([ADR 0023](../adr/0023-owner-setup-handoff.md)). Our servers still never see a secret that grants anything. What changes: for the 30 minutes after pairing, code we serve on the dashboard could claim the owner seat, but only of an engine paired from that page, only while it has no owner, and visibly (the real owner is locked out, the engine audits the setup as a handoff and says so in its terminal). That code already renders the command you paste into a root shell, so it gains nothing it could not take already. With strict mode or the engine's handoff setting off, only someone at the engine's computer can claim the owner seat.
 
 **Devices, members and recovery**
 
@@ -241,6 +241,7 @@ Our platform has no command channel into the engine. The limited API from the or
 | Disk, RAM, CPU load | percent, bucketed | Health alerts |
 | Update available or pending | enum | Status page |
 | Agent count, member count | integer | Billing by agent count |
+| Things waiting, per person and kind | counts | Email when someone is away ([ADR 0027](../adr/0027-notifications.md)); the owner can switch it off |
 
 The heartbeat carries no names, prompts, free text or error messages. The engine enforces the schema in open-source code, and the engine UI shows the owner the exact last payload sent. The schema is public and versioned, and any new field ships in the release notes. Agent count and availability are decided; further aggregated statistics stay open and are added only for a real product need.
 
@@ -263,6 +264,7 @@ We see who pays, which engines exist, whether they are healthy, and how much tra
 | Account email, billing details | Signup, Stripe | Account, invoices | While the account exists, plus legal minimum |
 | Engine ID, hostname, engine public key | Registration | Routing | While the engine exists |
 | Heartbeat values | Engine | Status, alerts, billing | 30 days |
+| Open notification counts per person, project and kind | Engine heartbeat | Notifications | While open, then 30 days |
 | Engine IP, tunnel connect and disconnect times | Relay | Operations, abuse | 7 days |
 | Browser IPs, connection times and byte counts per engine | Relay | Abuse handling only | 24 h, not linked to accounts |
 | SNI hostname | Relay (and the network until ECH) | Routing | Not stored |

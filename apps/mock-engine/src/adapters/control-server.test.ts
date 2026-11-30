@@ -277,11 +277,17 @@ describe('control server', () => {
             'GET /__mock/members',
             'GET /__mock/state',
             'GET /__mock/ui',
+            'POST /__mock/ai-tools/check-failure',
+            'POST /__mock/ai-tools/device-login',
+            'POST /__mock/ai-tools/expire',
+            'POST /__mock/ai-tools/renew',
             'POST /__mock/inbound-email',
             'POST /__mock/live-browser/elapse',
             'POST /__mock/live-browser/help-requests',
             'POST /__mock/live-browser/navigate',
             'POST /__mock/live-browser/tabs',
+            'POST /__mock/notifications',
+            'POST /__mock/notifications/close',
             'POST /__mock/onboarding/harness-check',
             'POST /__mock/onboarding/harness-login',
             'POST /__mock/reset',
@@ -291,8 +297,10 @@ describe('control server', () => {
             'POST /__mock/simulation/advance',
             'POST /__mock/step-up/expire',
             'POST /__mock/ui/check',
+            'POST /__mock/updates/check',
             'POST /__mock/wallet-requests',
             'PUT /__mock/faults',
+            'PUT /__mock/updates',
         ]);
         expect(logger.entries).toContainEqual(
             expect.objectContaining({ event: 'control.listening', fields: { host: '127.0.0.1', port: server.port } }),
@@ -433,5 +441,78 @@ describe('live browser levers', () => {
         expect((await elapse(watched.data.id, 'idle')).status).toBe(404);
         expect((await elapse('session-nowhere', 'expired')).status).toBe(404);
         expect((await elapse(watched.data.id, 'later')).status).toBe(400);
+    });
+});
+
+describe('updates@1 levers', () => {
+    it('publish a delayed UI release, fail the store and report a newer engine, deterministically', async () => {
+        const { server, runtime, post } = await start();
+        const put = (body: unknown) =>
+            fetch(`http://127.0.0.1:${String(server.port)}/__mock/updates`, {
+                method: 'PUT',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify(body),
+            });
+        expect((await put({ uiRelease: { version: '9.0.0', delayS: 600 }, engineLatest: '0.2.0' })).status).toBe(204);
+        const refused = await post('/__mock/updates/check', undefined);
+        expect(refused.body).toMatchObject({ outcome: 'refused', reason: 'delay-not-elapsed', version: '9.0.0' });
+        // A relay changing state re-applies the panel without losing the fake store's check.
+        runtime.setRelayStatus('relay-a.engine.test', 'connected');
+        const security = await ownerClient(runtime).security.get(AbortSignal.timeout(5_000));
+        if (security.kind !== 'ok') throw new Error(security.problem.code);
+        expect(security.data.ui.lastUpdateCheck).toMatchObject({ reason: 'delay-not-elapsed' });
+        expect(security.data.update).toMatchObject({
+            status: 'available',
+            availableVersion: '0.2.0',
+            command: 'npm install --global ptbk@0.2.0',
+        });
+        expect((await put({ uiStoreFailing: true })).status).toBe(204);
+        expect((await post('/__mock/updates/check', undefined)).body).toMatchObject({ outcome: 'unavailable' });
+        expect((await put({ uiRelease: { version: 'nine' } })).status).toBe(400);
+    });
+});
+
+describe('notifications@1 levers', () => {
+    it('raise an item for a member or the project, and close it again', async () => {
+        const { runtime, post } = await start();
+        const owner = runtime
+            .controller()
+            .inspect()
+            .members.find(({ role }) => role === 'owner');
+        const raised = await post('/__mock/notifications', {
+            memberId: owner?.id,
+            kind: 'task-failed',
+            title: 'Weekly report failed',
+            target: { kind: 'task', taskId: 'weekly-report' },
+        });
+        expect(raised.response.status).toBe(201);
+        const notification = raised.body['notification'] as { id: string };
+        expect(notification).toMatchObject({ audience: 'personal', detail: null, seenAt: null });
+        const project = await post('/__mock/notifications', { memberId: null, kind: 'tool-sign-in', title: 'Sign in' });
+        expect(project.body['notification']).toMatchObject({ audience: 'project', target: null });
+        const listed = await ownerClient(runtime).notifications.list({}, AbortSignal.timeout(5_000));
+        if (listed.kind !== 'ok') throw new Error(listed.problem.code);
+        expect(listed.data.items.map(({ title }) => title)).toEqual(
+            expect.arrayContaining(['Weekly report failed', 'Sign in']),
+        );
+
+        expect((await post('/__mock/notifications/close', { id: notification.id })).body).toEqual({
+            closed: notification.id,
+        });
+        expect((await post('/__mock/notifications/close', { id: notification.id })).response.status).toBe(404);
+        const unknown = await post('/__mock/notifications', { memberId: 'nobody', kind: 'task-failed', title: 'x' });
+        expect(unknown.response.status).toBe(404);
+        const loose = await post('/__mock/notifications', { memberId: null, kind: 'task-failed', title: 'x', a: 1 });
+        expect(loose.response.status).toBe(400);
+    });
+
+    it('answer 404 capability-not-supported on an engine without notifications@1', async () => {
+        const { post } = await start();
+        await post('/__mock/reset', { scenario: 'empty', seed: 3, capabilities: ['runs'] });
+        const raised = await post('/__mock/notifications', { memberId: null, kind: 'tool-sign-in', title: 'Sign in' });
+        expect(raised.response.status).toBe(404);
+        expect(raised.body['code']).toBe('capability-not-supported');
+        const closed = await post('/__mock/notifications/close', { id: 'notification-1' });
+        expect(closed.body['code']).toBe('capability-not-supported');
     });
 });

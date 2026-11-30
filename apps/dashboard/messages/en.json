@@ -182,16 +182,8 @@
   "dev_mailbox_to": "To {to}",
   "email_access_granted_body": "Hi,\n\nGood news: you can now use {engine}. Someone on the project approved you.\n\nOpen it here and sign in with the passkey you created for it:\n\n{link}\n\nTip: bookmark it. The project has its own address, {hostname}, and you can always open it from the dashboard too.",
   "email_access_granted_subject": "You're in: open {engine}",
-  "email_access_waiting_body": "Hi,\n\nA colleague is waiting for access to {engine}: {requester}.\n\nTo let them in:\n\n1. Open the project's Members page:\n   {link}\n2. Ask {requester} for the 6-digit code on their screen.\n3. Find their request, type in the code and approve it.\n\nOnly someone already on the project can approve. If you don't recognise this request, decline it there.",
-  "email_access_waiting_subject": "{requester} is waiting for access to {engine}",
   "email_account_exists_body": "Hi,\n\nSomeone, probably you, wanted to sign in to Promptbook with this address. You already have an account.\n\nSign in with your passkey. If it is on another device, such as your phone, your browser can use it from there:\n\n{signInLink}\n\nLost your device? Recover access by email:\n\n{recoveryLink}\n\nIf this wasn't you, ignore this email. Nothing changes without your passkey.",
   "email_account_exists_subject": "Sign in to Promptbook",
-  "email_engine_back_online_body": "Hi,\n\nYour Promptbook project is back online. It was offline for {duration}.\n\nProject: {label}\nAddress: {hostname}\nProject ID: {engineId}\nLast heard from: {lastSeenAt}\nBack online: {backOnlineAt}\n\nIts status is on the project page:\n\n{link}",
-  "email_engine_back_online_subject": "Your project {label} is back online",
-  "email_engine_offline_body": "Hi,\n\nWe have not heard from your Promptbook project since {lastSeenAt}.\n\nProject: {label}\nAddress: {hostname}\nProject ID: {engineId}\n\nCheck that its server is running and connected to the internet. Its status is on the project page:\n\n{link}\n\nWe send this once per outage and let you know when the project is back online.",
-  "email_engine_offline_subject": "Your project {label} is offline",
-  "email_engine_online_body": "Hi,\n\nYour Promptbook project is online.\n\nProject: {label}\nAddress: {hostname}\nProject ID: {engineId}\n\nTo finish setup, open the setup link in the project's terminal. It makes you the project's owner.\n\nThe project page:\n\n{link}",
-  "email_engine_online_subject": "Your project {label} is online",
   "email_invalid": "Enter an email address like name@example.com.",
   "email_label": "Email",
   "email_invite_passkey_body": "Hi,\n\nOpen this link on the device you want to use, add a passkey, and you can join {org}. The link works once and expires in 15 minutes:\n\n{link}\n\nFor your safety, this signs out your other devices, and for 72 hours nobody can remove projects or change billing ownership on this account.\n\nIf you did not ask for this, you can ignore this email. Nothing changes.",
@@ -306,9 +298,8 @@
   "engines_new_code_limit_action": "Go to Projects",
   "engines_new_code_limit_body": "Revoke one you no longer need on Projects, then come back for a new one.",
   "engines_new_code_limit_title": "Too many unused link codes",
-  "engines_new_command_body": "Copy it now: it is shown only once and works until {time}.",
+  "engines_new_command_body": "This code is shown once and expires on {time}.",
   "engines_new_command_title": "Install command",
-  "engines_new_compose_hint": "Put the Compose file from the guide on the host, then run these in its directory.",
   "engines_new_copy": "Copy command",
   "engines_new_copy_link": "Copy address",
   "engines_new_create": "Create link code",
@@ -322,8 +313,7 @@
   "engines_new_expired_body": "Create a new one to link your project.",
   "engines_new_expired_title": "The link code expired",
   "engines_new_intro": "Run this on the server that will host Promptbook.",
-  "engines_new_link_url": "Or give this address to your project's connect command.",
-  "engines_new_move": "Moving from an existing Promptbook server? Install the new project next to it, then import your agents. Your old server keeps running until you switch.",
+  "engines_new_link_url": "Pairing address",
   "engines_new_move_docs": "Moving an existing deployment",
   "engines_new_not_allowed": "Only owners of this organization can link projects.",
   "engines_new_not_entitled_body": "Subscribe to a plan to link a project.",
@@ -332,9 +322,8 @@
   "engines_new_not_entitled_off_title": "Linking projects is not open yet",
   "engines_new_plan_body": "Projects need a plan with a card on file. Payment happens on Stripe; card details never reach Promptbook.",
   "engines_new_plan_title": "Choose a plan to link your project",
-  "engines_new_requirements": "It needs outbound HTTPS (port 443) and nothing inbound.",
   "engines_new_subscription_started": "Thank you, your subscription has started.",
-  "engines_new_tab_already_running": "Already running Promptbook",
+  "engines_new_tab_already_running": "Running project",
   "engines_new_tab_docker_compose": "Docker Compose",
   "engines_new_tab_docker_server": "Linux server with Docker",
   "engines_new_tab_new_project": "New project",
@@ -388,6 +377,7 @@
   "invite_emails_invalid": "Enter one or more email addresses.",
   "invite_emails_label": "Email addresses",
   "invite_open": "Invite people",
+  "invite_people_limit": "Your plan’s limit on people is reached; pending invitations count too. To invite someone new, upgrade the plan or ask an owner to. Everyone already here keeps access.",
   "invite_page_body": "You're invited to {org} on Promptbook.",
   "invite_page_body_unnamed": "You're invited to an organization on Promptbook.",
   "invite_page_for": "Invitation for {email}, valid until {until}.",
@@ -432,6 +422,7 @@
   "invite_title": "Invite people",
   "invite_title_engine": "Invite people to {engine}",
   "invite_to_engine": "Invite to this project",
+  "invite_to_engine_short": "Invite",
   "link_codes_actions": "Actions for the link code created {created}",
   "link_codes_body": "Each works once, until it expires. Revoke any you no longer need.",
   "link_codes_revoke": "Revoke code",
@@ -467,6 +458,7 @@
   "link_progress_owner": "Finish in the browser window that opened on the project's computer: create your passkey there. Nothing opened? Open the setup link the project's terminal shows, or run {command} on that computer for a new one (in the project folder if it already exists). This page updates when you're done.",
   "link_progress_owner_announcement": "Project online. Finish in the browser window that opened on the project's computer, or run {command} on that computer.",
   "link_progress_owner_done": "Owner set up.",
+  "link_progress_owner_handoff": "Opening your project's setup…",
   "link_progress_proxy_troubleshooting": "Troubleshoot proxies and outbound connections",
   "link_progress_ready": "Your project is ready",
   "link_progress_ready_body": "Open it and sign in with the passkey you just created for it.",
@@ -537,6 +529,7 @@
   "passkey_remove_named": "Remove {name}",
   "passkey_remove_title": "Remove this passkey?",
   "passkey_removed": "Passkey removed",
+  "passkey_reopen_prompt": "Reopen passkey prompt",
   "passkey_try_again": "Try again",
   "passkey_what_is": "A passkey stays on your device or in your password manager. It cannot be phished, and we never see it.",
   "passkeys_body": "Each passkey can sign in to this account. Keep at least two, on different devices.",
@@ -790,26 +783,15 @@
   "ui_type_to_confirm": "Type {phrase} to confirm",
   "user_menu": "Account menu",
   "user_menu_for": "Account menu for {email}",
-  "engines_new_advanced_installation": "Already running a project or another installation method",
-  "engines_new_ai_hint": "Paste the complete prompt into your local AI agent. It keeps this App pairing and leaves agenda setup to the project.",
-  "engines_new_ai_local": "This computer",
-  "engines_new_ai_server": "Existing VPS over SSH",
-  "engines_new_ai_target": "Install destination",
+  "engines_new_ai_server": "AI over SSH",
   "engines_new_checksum": "Installer SHA-256",
   "engines_new_computer_access": "Agents use this computer’s permissions, files and signed-in services. Sharing project access can let colleagues work with them indirectly. You can use a dedicated computer or VPS.",
+  "engines_new_ubuntu": "Ubuntu 24.04 x64 with systemd. Run it as root or with sudo.",
   "engines_new_copy_prompt": "Copy prompt",
   "engines_new_download_windows": "Download Windows EXE · {version}",
-  "engines_new_next_step": "The project connects to this app first. Then open the first-access link printed in the terminal (it may open automatically on this computer). In your browser, create a passkey, describe the agenda, add files and sign in to your AI tools. Keep this page open; connection progress updates automatically. Your setup is saved, so you can finish it later.",
-  "engines_new_prerequisites": "For this computer: Node.js 22.13+ in the 22 line or 24+, npm 10+ and Git. Select Ubuntu VPS for a clean supported server.",
-  "engines_new_shell": "Computer or server",
   "engines_new_tab_ai": "Install with AI",
-  "engines_new_ubuntu": "Ubuntu 24.04 x64 with systemd and root or sudo access. The bootstrap prepares dependencies and runs the project as the ordinary promptbook user.",
-  "engines_new_windows_handoff": "Finish the installer, then open a new PowerShell window and run this block to pair this project. If the installer opens its own project wizard, close it without creating anything there.",
+  "engines_new_windows_handoff": "Skip project creation in the installer, then pair the project in a new PowerShell window.",
   "engines_new_install_intro": "Choose an installation method. The project connects first; then you set up the agenda and AI tools on its page.",
-  "engines_new_open_terminal": "On macOS, open Terminal from Applications / Utilities; on Linux, open your terminal. Use the computer where your agents will run.",
-  "engines_new_open_powershell": "Open PowerShell from the Windows Start menu on the computer where your agents will run.",
-  "engines_new_open_ssh": "Connect over SSH to the server where your agents will run. Run the command in its Bash terminal.",
-  "engines_new_run_block": "Paste the entire copied block into the terminal and press Enter. Use Copy command to copy it; you do not need to create or choose a folder. Promptbook prepares it for you.",
   "nav_license": "License",
   "license_title": "License",
   "license_intro": "Licenses are bought and managed on ptbk.io. Here you see what they cover. They never stop a project.",
@@ -909,8 +891,198 @@
   "license_buy_action": "Buy on ptbk.io",
   "license_check_engine_link": "Your license doesn’t cover another project. It links and runs as usual.",
   "license_check_member_invite": "Your license doesn’t cover more people. They can still join.",
+  "website_billing_intro": "Licenses are bought, paid for and managed on ptbk.io. Here you see what yours cover.",
+  "website_billing_invoices_action": "Invoices on ptbk.io",
+  "website_billing_advisory_title": "What a license changes",
+  "website_billing_advisory_body": "Licenses are advisory. Without one, after it ends or beyond its limits, nothing is blocked: your projects keep running and everyone keeps their access.",
+  "website_billing_payments_body": "Payments and invoices are handled on ptbk.io. This app never sees your payment details.",
   "engines_new_license_missing_title": "No license covers a new project",
   "engines_new_license_limit_title": "Your license covers no more projects",
   "engines_new_license_body": "Add one on ptbk.io. The projects you have keep running.",
-  "invite_license_limit": "Your license doesn’t cover more people. Everyone already here keeps access."
+  "invite_license_limit": "Your license doesn’t cover more people. Everyone already here keeps access.",
+  "notification_org_unnamed": "your organization",
+  "notification_project_status_label": "Project offline and back online",
+  "notification_project_offline_line": "{project} is offline since {since}",
+  "notification_project_offline_subject": "Your project {project} is offline",
+  "notification_project_offline_detail": "We have not heard from it since {since}. Check that its server is running and connected to the internet. We let you know when it is back online.",
+  "notification_project_back_online_line": "{project} is back online",
+  "notification_project_back_online_subject": "Your project {project} is back online",
+  "notification_project_back_online_detail": "It was offline for {duration}, from {since} to {back}.",
+  "notification_project_online_line": "{project} is online: finish setup on its terminal",
+  "notification_project_online_subject": "Your project {project} is online",
+  "notification_project_online_detail": "To finish setup, open the setup link in the project's terminal. It makes you the project's owner. We cannot send that link: only the project can make you its owner.",
+  "notification_update_waiting_label": "Update waiting",
+  "notification_update_waiting_line": "An update is waiting in {project}",
+  "notification_update_waiting_subject": "An update is waiting for {project}",
+  "notification_join_request_label": "Someone waits to join a project",
+  "notification_join_request_line": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Someone is waiting to join {project}",
+        "countPlural=other": "{count} people are waiting to join {project}"
+      }
+    }
+  ],
+  "notification_join_request_subject": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Someone is waiting for access to {project}",
+        "countPlural=other": "{count} people are waiting for access to {project}"
+      }
+    }
+  ],
+  "notification_join_request_detail": "Waiting: {requesters}.\n\nTo let them in, open the project's Members page, ask them for the 6-digit code on their screen, type it in and approve. Only someone already on the project can approve. If you don't recognise a request, decline it there.",
+  "notification_join_request_detail_unnamed": "To let them in, open the project's Members page, ask them for the 6-digit code on their screen, type it in and approve. If you don't recognise a request, decline it there.",
+  "notification_people_change_label": "People and roles",
+  "notification_people_joined_line": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Someone new joined {org}",
+        "countPlural=other": "{count} people joined {org}"
+      }
+    }
+  ],
+  "notification_people_role_line": "Your role in {org} changed",
+  "notification_people_added_line": "You can now open {project}",
+  "notification_people_changes_line": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "A change to people in {org}",
+        "countPlural=other": "{count} changes to people in {org}"
+      }
+    }
+  ],
+  "notification_agent_waiting_label": "An agent is waiting for you",
+  "notification_agent_waiting_line": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "An agent is waiting for you in {project}",
+        "countPlural=other": "{count} agents are waiting for you in {project}"
+      }
+    }
+  ],
+  "notification_task_failed_label": "A task you started failed",
+  "notification_task_failed_line": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "A task failed in {project}",
+        "countPlural=other": "{count} tasks failed in {project}"
+      }
+    }
+  ],
+  "notification_tool_sign_in_label": "An AI tool needs signing in again",
+  "notification_tool_sign_in_line": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "An AI tool needs signing in again in {project}",
+        "countPlural=other": "{count} AI tools need signing in again in {project}"
+      }
+    }
+  ],
+  "notification_things_line": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "1 thing needs you in {place}",
+        "countPlural=other": "{count} things need you in {place}"
+      }
+    }
+  ],
+  "notification_email_open": "Open it here: {link}",
+  "notification_email_footer": "This mailbox isn't read. Manage your notifications: {settings}\n\nTurn these emails off: {unsubscribe}",
+  "notification_email_project": "Project: {project}, at {hostname}",
+  "notification_plan_limit_label": "Plan limit reached",
+  "notification_plan_limit_line": [
+    {
+      "declarations": ["input org", "input meter"],
+      "selectors": ["meter"],
+      "match": {
+        "meter=projects": "{org} reached its plan's limit for projects",
+        "meter=agents": "{org} reached its plan's limit for agents",
+        "meter=members": "{org} reached its plan's limit for project members",
+        "meter=people": "{org} reached its plan's limit for people",
+        "meter=*": "{org} reached its plan's limits"
+      }
+    }
+  ],
+  "notification_plan_limit_detail": "Nothing that runs stops. To add more, upgrade the plan on the Billing page.",
+  "notification_bell": "Notifications",
+  "notification_bell_unseen": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Notifications, 1 new",
+        "countPlural=other": "Notifications, {count} new"
+      }
+    }
+  ],
+  "notification_bell_empty": "Nothing needs you right now.",
+  "notification_bell_failed": "Notifications could not be loaded. They come back on their own.",
+  "org_switcher_unseen": "{name}, new notifications",
+  "org_switcher_others_unseen": "Another organization has new notifications",
+  "notification_settings_title": "Notification settings",
+  "notification_settings_description": "How you hear about things in this organization. Each organization keeps its own choices.",
+  "notification_settings_always": "Emails about signing in, recovery and invitations always arrive and can't be turned off.",
+  "notification_settings_failed": "Your notification settings could not be loaded.",
+  "notification_settings_saved": "\"{kind}\" saved.",
+  "notification_settings_save_failed": "\"{kind}\" could not be saved.",
+  "unsubscribe_title": "Stop these emails?",
+  "unsubscribe_body": "You will stop getting emails like the one that brought you here. You still see these notifications in the app.",
+  "unsubscribe_confirm": "Stop these emails",
+  "unsubscribe_done_title": "Emails stopped",
+  "unsubscribe_done_body": "You won't get these emails any more. You still see them in the app.",
+  "unsubscribe_settings": "Open notification settings",
+  "unsubscribe_invalid_title": "This link doesn't work",
+  "unsubscribe_invalid_body": "It may be incomplete or out of date. Sign in and choose in your notification settings which emails you get.",
+  "notification_page_description": "What needs you and what changed, newest first.",
+  "notification_filter_label": "Show",
+  "notification_filter_all": "All",
+  "notification_filter_unread": "Unread",
+  "notification_unread_marker": "Unread",
+  "notification_mark_all_read": "Mark all as read",
+  "notification_settings_button": "Settings",
+  "notification_see_all": "See all notifications",
+  "notification_day_today": "Today",
+  "notification_day_yesterday": "Yesterday",
+  "notification_empty_description": "When a project goes offline or someone asks to join, you'll see it here.",
+  "notification_empty_unread": "You're all caught up.",
+  "notification_outage_ongoing": "Ongoing for {duration}",
+  "notification_outage_lasted": "Offline for {duration}",
+  "notification_settings_legend": "Email also shows it in the app, and emails you only if you haven't seen it there first.",
+  "notification_topic_project_status": "Project status",
+  "notification_topic_people": "People and access",
+  "notification_topic_billing": "Billing",
+  "notification_topic_inside": "Inside projects",
+  "notification_topic_inside_note": "A project tells us only how many things wait for you, never what they are.",
+  "notification_channel_short_off": "Off",
+  "notification_channel_short_in_app": "In app",
+  "notification_channel_short_email": "Email",
+  "notification_channel_default_mark": "default",
+  "notification_project_status_description": "When a project stops answering, and when it is back.",
+  "notification_update_waiting_description": "A new version of a project is ready to install.",
+  "notification_join_request_description": "Someone asks to join a project you manage.",
+  "notification_people_change_description": "Someone joined the organization, or your role or access changed.",
+  "notification_plan_limit_description": "The plan has no room for another project, agent or member.",
+  "notification_agent_waiting_description": "An agent needs your answer to go on.",
+  "notification_task_failed_description": "A task you started did not finish.",
+  "notification_tool_sign_in_description": "A connected AI tool asks to be signed in again.",
+  "notification_settings_account_body": "Choose what you hear about, in the app and by email.",
+  "notification_settings_manage": "Manage",
+  "notification_channel_default_caption": "Default: {channel}"
 }

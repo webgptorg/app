@@ -47,6 +47,7 @@ import { formsGallery } from './forms/forms.gallery';
 import { avatarGallery } from './components/avatar/avatar.gallery';
 import { entityChipGallery } from './components/entity-chip/entity-chip.gallery';
 import { sectionGallery } from './components/section/section.gallery';
+import { segmentedControlGallery } from './components/segmented-control/segmented-control.gallery';
 import { statusGallery } from './components/status/status.gallery';
 import { identityGallery } from './identity.gallery';
 import { peekCardGallery } from './components/peek-card/peek-card.gallery';
@@ -92,6 +93,7 @@ export const GALLERY_ENTRIES: readonly GalleryEntry[] = [
     peekCardGallery,
     relativeTimeGallery,
     sectionGallery,
+    segmentedControlGallery,
     selectGallery,
     monogramGallery,
     skeletonGallery,

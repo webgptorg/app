@@ -80,7 +80,10 @@ function validBody(route: RouteDefinition): unknown {
         case 'approveAccessRequest':
             return { code: '123456', role: 'member' };
         case 'setDashboardRemovals':
+        case 'setDashboardAttention':
             return { enabled: true };
+        case 'markMyNotificationsSeen':
+            return { ids: ['matrix-notification'] };
         case 'answerOnboarding':
             return { promptId: 'matrix-prompt', action: 'back' };
         case 'openBrowserSignIn':
@@ -89,6 +92,10 @@ function validBody(route: RouteDefinition): unknown {
             return { formats: ['audio/wav'] };
         case 'testAgentDraft':
             return { book: 'Matrix', messages: [{ role: 'user', content: 'hello' }] };
+        case 'startAiToolSignIn':
+            return { method: 'account' };
+        case 'answerAiToolSignIn':
+            return { promptId: 'matrix-prompt', action: 'alternative', alternativeId: 'api-key' };
         default:
             return undefined;
     }

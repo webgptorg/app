@@ -7,6 +7,8 @@ import {
     LinkCode,
     MAX_REGISTRY_HOSTNAMES,
     MAX_RELAYS,
+    OwnerHandoff,
+    OwnerSetupCommitment,
     RegistrationMode,
     SetupState,
     Timestamp,
@@ -25,7 +27,9 @@ import {
     quotaSchema,
 } from '../billing';
 import { engineLabelSchema } from '../engine-label';
+import { LINK_CODE_LIMITS } from '../link-code-limits';
 import { teamNameSchema } from '../team-name';
+import { teamUsageViewSchema, usageViewSchema } from './usage';
 import { environmentSchema } from '../environment';
 import { docsAnchorSchema, installPathIdSchema, installPathLabelKeySchema } from '../install-paths';
 import { installationOptionSchema } from '../engine-installation';
@@ -79,6 +83,11 @@ export const sessionViewSchema = z.strictObject({
     billingEnabled: z.boolean(),
     /** True with billing `website` (ADR 0021): the website sells licences, and the billing screen becomes License. */
     licensing: z.boolean(),
+    /**
+     * True wherever the active organization's licence is read from the website: with `licensing`, and with
+     * `ADAPTERS.licenses` alone. License and the header show it; only `licensing` brings linking and notices.
+     */
+    licenseShown: z.boolean(),
 });
 export type SessionView = z.infer<typeof sessionViewSchema>;
 
@@ -203,7 +212,7 @@ export type LinkEligibilityView = z.infer<typeof linkEligibilityViewSchema>;
 export const pendingLinkCodesViewSchema = z.strictObject({
     linkCodes: z
         .array(z.strictObject({ linkCodeId: idSchema, createdAt: timestampSchema, expiresAt: timestampSchema }))
-        .max(100),
+        .max(LINK_CODE_LIMITS.active),
 });
 export type PendingLinkCodesView = z.infer<typeof pendingLinkCodesViewSchema>;
 
@@ -276,6 +285,8 @@ export const heartbeatViewSchema = z.strictObject({
     members: countSchema,
     /** Absent: the engine has no browser setup, or reported before it had one; read as set up. */
     setup: SetupState.optional(),
+    /** `ready` while the pairing tab may open the engine's setup page (ADR 0023); absent otherwise. */
+    ownerHandoff: OwnerHandoff.optional(),
 });
 export type HeartbeatView = z.infer<typeof heartbeatViewSchema>;
 
@@ -339,6 +350,15 @@ const redirectSchema = z.strictObject({ url: z.url({ protocol: /^https?$/ }).max
 const ceremonyErrors = ['challenge-invalid', 'webauthn-failed'] as const;
 
 const SMALL_BODY_BYTES = 1024;
+/**
+ * The pairing tab's `SHA-256` of its owner setup secret (ADR 0023), never the secret. Optional, and so is the body:
+ * a request without one issues a code as before.
+ */
+const linkCodeInput = {
+    ...NO_INPUT,
+    body: z.strictObject({ ownerSetupCommitment: OwnerSetupCommitment.optional() }).optional(),
+    maxBodyBytes: SMALL_BODY_BYTES,
+} as const;
 
 const capacitySchema = z.number().int().nonnegative().nullable();
 
@@ -410,6 +430,15 @@ export type WebsitePendingView = z.infer<typeof websitePendingViewSchema>;
 /** Why `/website-access` was reached without a pending link; the return route's only redirect parameter. */
 export const websiteAccessErrorSchema = z.enum(['expired', 'failed']);
 export type WebsiteAccessError = z.infer<typeof websiteAccessErrorSchema>;
+/**
+ * The website sends the browser back with its ticket, with an `error` slug when it could not issue one, or with nothing
+ * when the member cancelled there. Each shape is exact, so a ticket never rides along with an error.
+ */
+const websiteAccessReturnQuerySchema = z.union([
+    z.strictObject({ code: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }),
+    z.strictObject({ error: z.string().regex(/^[A-Za-z0-9_.-]{1,64}$/) }),
+    z.strictObject({}),
+]);
 /** Attestation objects with certificate chains run to a few kilobytes; base64url and JSON add a third. */
 const WEBAUTHN_BODY_BYTES = 64 * 1024;
 
@@ -451,15 +480,22 @@ const authenticationInput = {
     maxBodyBytes: WEBAUTHN_BODY_BYTES,
 } as const;
 
-/** A team as the SPA shows it (ADR 0018): its name, its engine if linked, and how many people are in it. */
+export const teamRoleViewSchema = z.enum(['admin', 'member']);
+export type TeamRoleView = z.infer<typeof teamRoleViewSchema>;
+
+/** A team as the SPA shows it (ADRs 0018, 0026): its name, its projects, and how many people are in it. */
 export const teamViewSchema = z.strictObject({
     teamId: idSchema,
     name: teamNameSchema,
-    /** Null until its engine registers; at most one in v1. */
-    engineId: EngineId.nullable(),
+    /** Its projects, oldest first; removed ones are not. */
+    engineIds: z.array(EngineId),
     memberCount: z.int().min(0),
     /** Whether the signed-in user is in it; owners and admins also see teams they are not in. */
     isMember: z.boolean(),
+    /** The signed-in user's role in it; null when they are not in it. */
+    role: teamRoleViewSchema.nullable(),
+    /** What the signed-in user may do on this team, for rendering only: the server checks every request. */
+    permissions: z.array(z.string()),
     createdAt: timestampSchema,
 });
 export type TeamView = z.infer<typeof teamViewSchema>;
@@ -480,8 +516,14 @@ export const refusedViewSchema = z.strictObject({
 });
 export type RefusedView = z.infer<typeof refusedViewSchema>;
 
-/** Someone in a team, with what the dashboard knows of their access to its engine (ADR 0018). */
-export const teamMemberViewSchema = personViewSchema.extend({ access: z.enum(['none', 'waiting', 'approved']) });
+const memberAccessViewSchema = z.enum(['none', 'waiting', 'approved']);
+export type MemberAccessView = z.infer<typeof memberAccessViewSchema>;
+
+/** Someone in a team, with their team role and what the dashboard knows of their access to each project. */
+export const teamMemberViewSchema = personViewSchema.extend({
+    teamRole: teamRoleViewSchema,
+    access: z.array(z.strictObject({ engineId: EngineId, access: memberAccessViewSchema })),
+});
 export type TeamMemberView = z.infer<typeof teamMemberViewSchema>;
 
 export const orgMemberViewSchema = personViewSchema.extend({ teamIds: z.array(idSchema) });
@@ -514,6 +556,8 @@ export const MAX_INVITE_EMAILS = 20;
 
 const teamParams = z.strictObject({ teamId: idSchema });
 const teamMemberParams = z.strictObject({ teamId: idSchema, userId: idSchema });
+const teamEngineParams = z.strictObject({ teamId: idSchema, engineId: EngineId });
+const teamLinkCodeParams = z.strictObject({ teamId: idSchema, linkCodeId: idSchema });
 const userParams = z.strictObject({ userId: idSchema });
 const inviteParams = z.strictObject({ inviteId: idSchema });
 const teamNameInput = {
@@ -898,9 +942,9 @@ export const apiRoutes = {
         auth: 'session',
         permission: 'engine.link',
         rateLimit: null,
-        input: NO_INPUT,
+        input: linkCodeInput,
         output: linkCodeViewSchema,
-        // `link-code-limit` (409): 5 unused codes at most, freed by cancelling one; `rate-limited` (429): 10 per hour.
+        // A full pending list returns 409. Exhausting the hourly issuance budget returns 429.
         errorCodes: ['not-entitled', 'engine-limit', 'link-code-limit'],
     }),
     /** The organization's codes still waiting for an engine, so an owner can see and cancel them. */
@@ -1062,7 +1106,7 @@ export const apiRoutes = {
             removing: z.array(personViewSchema),
             /** Taken out of the team, but the engine refused: they can still use it until removed there. */
             refused: z.array(refusedViewSchema),
-            /** Pending invitations that name this team. */
+            /** Pending invitations that name this team; empty for whoever may not read the organization's people. */
             invites: z.array(inviteViewSchema),
         }),
         errorCodes: [],
@@ -1077,7 +1121,7 @@ export const apiRoutes = {
         output: z.strictObject({ team: teamViewSchema }),
         errorCodes: [],
     }),
-    /** Revokes the team's engine, as `revokeEngine` does, and removes everyone from it. Needs a step-up. */
+    /** Deletes an empty team and takes everyone out; `team-has-projects` (409) while it has one. Needs a step-up. */
     deleteTeam: defineRoute({
         method: 'POST',
         path: '/api/teams/:teamId/delete',
@@ -1086,31 +1130,102 @@ export const apiRoutes = {
         rateLimit: null,
         input: { ...NO_INPUT, params: teamParams },
         output: NO_CONTENT,
-        errorCodes: [],
+        errorCodes: ['team-has-projects'],
     }),
-    /** A link code whose engine joins this team; the team must not have an engine yet. */
+    /** A link code whose project joins this team, also for its team admins; plan limits apply as to any link. */
     createTeamLinkCode: defineRoute({
         method: 'POST',
         path: '/api/teams/:teamId/link-codes',
         auth: 'session',
-        permission: 'engine.link',
+        permission: 'team.engine.link',
+        rateLimit: null,
+        input: { ...linkCodeInput, params: teamParams },
+        output: linkCodeViewSchema,
+        errorCodes: ['not-entitled', 'engine-limit', 'link-code-limit'],
+    }),
+    /** `linkEligibility` for the team's link flow. */
+    teamLinkEligibility: defineRoute({
+        method: 'GET',
+        path: '/api/teams/:teamId/link-eligibility',
+        auth: 'session',
+        permission: 'team.engine.link',
         rateLimit: null,
         input: { ...NO_INPUT, params: teamParams },
-        output: linkCodeViewSchema,
-        errorCodes: ['not-entitled', 'engine-limit', 'link-code-limit', 'team-has-engine'],
+        output: linkEligibilityViewSchema,
+        errorCodes: [],
+    }),
+    /** `getLinkCode` for a code issued for this team; any other code is `not-found`. */
+    getTeamLinkCode: defineRoute({
+        method: 'GET',
+        path: '/api/teams/:teamId/link-codes/:linkCodeId',
+        auth: 'session',
+        permission: 'team.engine.link',
+        rateLimit: null,
+        input: { ...NO_INPUT, params: teamLinkCodeParams },
+        output: linkCodeStatusViewSchema,
+        errorCodes: [],
+    }),
+    /** `cancelLinkCode` for a code issued for this team; any other code is `not-found`. */
+    cancelTeamLinkCode: defineRoute({
+        method: 'POST',
+        path: '/api/teams/:teamId/link-codes/:linkCodeId/cancel',
+        auth: 'session',
+        permission: 'team.engine.link',
+        rateLimit: null,
+        input: { ...NO_INPUT, params: teamLinkCodeParams },
+        output: NO_CONTENT,
+        errorCodes: [],
+    }),
+    /** The team's counts on ADR 0025's meters beside the organization's; no limits, prices or invoices. */
+    getTeamUsage: defineRoute({
+        method: 'GET',
+        path: '/api/teams/:teamId/usage',
+        auth: 'session',
+        permission: 'team.usage.read',
+        rateLimit: null,
+        input: { ...NO_INPUT, params: teamParams },
+        output: teamUsageViewSchema,
+        errorCodes: [],
+    }),
+    /** The organization's people not in the team, to add: user ID and email only, never roles or invitations. */
+    listTeamPeople: defineRoute({
+        method: 'GET',
+        path: '/api/teams/:teamId/people',
+        auth: 'session',
+        permission: 'team.people.pick',
+        rateLimit: null,
+        input: { ...NO_INPUT, params: teamParams },
+        output: z.strictObject({ people: z.array(z.strictObject({ userId: idSchema, email: z.string() })) }),
+        errorCodes: [],
+    }),
+    /** Appoints or demotes a team admin; `forbidden` (403) unless an owner acts on an owner. */
+    setTeamMemberRole: defineRoute({
+        method: 'POST',
+        path: '/api/teams/:teamId/members/:userId/role',
+        auth: 'session',
+        permission: 'team.roles.manage',
+        rateLimit: null,
+        input: {
+            ...NO_INPUT,
+            params: teamMemberParams,
+            body: z.strictObject({ role: teamRoleViewSchema }),
+            maxBodyBytes: SMALL_BODY_BYTES,
+        },
+        output: NO_CONTENT,
+        errorCodes: [],
     }),
     /**
-     * "Open" for someone in the team: a signed access ticket and the engine's join page to take it to. The ticket rides
-     * in the URL's fragment, so it reaches neither the relay nor a log. `not-found` without an active engine, or for
-     * someone not in the team; `unavailable` (503) when the dashboard has no member key.
+     * "Open" for someone in the team: a signed access ticket for one of its projects and that project's join page to
+     * take it to. The ticket rides in the URL's fragment, so it reaches neither the relay nor a log. `not-found` for a
+     * project not of the team or not active, or for someone not in the team; `unavailable` (503) without a member key.
      */
     createAccessTicket: defineRoute({
         method: 'POST',
-        path: '/api/teams/:teamId/access-ticket',
+        path: '/api/teams/:teamId/engines/:engineId/access-ticket',
         auth: 'session',
         permission: 'team.read',
         rateLimit: null,
-        input: { ...NO_INPUT, params: teamParams },
+        input: { ...NO_INPUT, params: teamEngineParams },
         output: z.strictObject({
             url: z.url({ protocol: /^https$/ }).max(4096),
             expiresAt: timestampSchema.nullable(),
@@ -1133,7 +1248,10 @@ export const apiRoutes = {
         output: NO_CONTENT,
         errorCodes: ['not-member'],
     }),
-    /** Queues a member revocation on the team's engine. Only an owner removes an owner (`forbidden`, 403). */
+    /**
+     * Queues a member revocation on each of the team's projects. Only an owner removes an owner, and a team admin only
+     * org members (`forbidden`, 403).
+     */
     removeTeamMember: defineRoute({
         method: 'POST',
         path: '/api/teams/:teamId/members/:userId/remove',
@@ -1224,8 +1342,9 @@ export const apiRoutes = {
         output: z.strictObject({
             results: z.array(z.strictObject({ email: z.string(), outcome: z.enum(['invited', 'added']) })),
         }),
-        // `license-limit` (403): only with `LICENSE_ENFORCEMENT` `enforce`, which no environment sets yet.
-        errorCodes: ['invalid-email', 'team-not-found', 'license-limit'],
+        // `license-limit` (403): only with `LICENSE_ENFORCEMENT` `enforce`, which no environment sets yet. `people-limit`
+        // (403): the plan's `people.max` under `overLimit: block` (ADR 0025); a plan that warns lets the invitations go.
+        errorCodes: ['invalid-email', 'team-not-found', 'license-limit', 'people-limit'],
     }),
     resendInvite: defineRoute({
         method: 'POST',
@@ -1399,7 +1518,7 @@ export const apiRoutes = {
         auth: 'public',
         permission: null,
         rateLimit: 'website-access-ip',
-        input: { ...NO_INPUT, query: z.strictObject({ code: z.string().regex(/^[A-Za-z0-9_-]{43}$/) }) },
+        input: { ...NO_INPUT, query: websiteAccessReturnQuerySchema },
         output: NO_CONTENT,
         responseType: 'redirect',
         errorCodes: [],
@@ -1432,6 +1551,16 @@ export const apiRoutes = {
         rateLimit: null,
         input: NO_INPUT,
         output: licenseViewSchema,
+        errorCodes: [],
+    }),
+    getUsage: defineRoute({
+        method: 'GET',
+        path: '/api/usage',
+        auth: 'session',
+        permission: 'usage.read',
+        rateLimit: null,
+        input: NO_INPUT,
+        output: usageViewSchema,
         errorCodes: [],
     }),
 } as const;

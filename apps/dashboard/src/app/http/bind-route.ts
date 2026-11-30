@@ -1,10 +1,12 @@
 import type { Context, Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
-import type { z } from 'zod';
+import { z } from 'zod';
 
 import type { ActiveSession } from '../../domain/auth/account';
 import { SECRET_PATTERN } from '../../domain/auth/secrets';
 import type { Authorizer, Resource } from '../../domain/authz/authorizer';
+import { teamIdSchema, type OrgId, type TeamId, type UserId } from '../../domain/ids';
+import type { TeamRole } from '../../domain/roles';
 import { DASHBOARD_POLICY, type DashboardAction } from '../../domain/authz/policy';
 import type { Logger } from '../../domain/ports/logger';
 import type { RelayActor } from '../../domain/registry/authenticate-relay';
@@ -83,6 +85,8 @@ export interface RouteBinderDeps {
     readonly rateLimiter: RateLimiter;
     readonly logger: Logger;
     resolveSession(token: string): Promise<ActiveSession | null>;
+    /** The user's role in a live team of the organization, or null; for permissions of the `team` scope. */
+    resolveTeamRole(orgId: OrgId, teamId: TeamId, userId: UserId): Promise<TeamRole | null>;
     /** The `Authorization` header as sent, or null; `defer` is the request's `waitUntil`. */
     authenticateRelay(
         authorization: string | null,
@@ -134,6 +138,14 @@ export function assertMountable(contract: RouteContract, mount: string): void {
     }
     if (contract.auth === 'session' && (contract.permission === null || !isPolicyAction(contract.permission))) {
         problems.push('session route without a policy permission');
+    }
+    if (
+        contract.permission !== null &&
+        isPolicyAction(contract.permission) &&
+        DASHBOARD_POLICY[contract.permission].scope === 'team' &&
+        !contract.path.includes('/:teamId')
+    ) {
+        problems.push('team permission without a :teamId parameter');
     }
     if (contract.auth === 'relay-token') {
         if (contract.rateLimit === null || !isRelayRateLimit(contract.rateLimit)) {
@@ -263,6 +275,10 @@ async function readBody(context: Context, contract: RouteContract): Promise<Pars
     if (body === RAW_BODY) {
         return { kind: 'ok', value: bytes };
     }
+    // No body at all is `undefined`, which only a schema that declares the body optional accepts.
+    if (bytes.byteLength === 0) {
+        return parseWith(body, undefined);
+    }
     try {
         return parseWith(body, JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(bytes)));
     } catch {
@@ -309,13 +325,29 @@ function clientIp(context: Context): string {
     return context.req.header('CF-Connecting-IP') ?? 'unknown';
 }
 
-function resourceFor(action: DashboardAction, session: ActiveSession): Resource {
+const teamParamSchema = z.object({ teamId: teamIdSchema });
+
+async function resourceFor(
+    action: DashboardAction,
+    session: ActiveSession,
+    params: unknown,
+    resolveTeamRole: RouteBinderDeps['resolveTeamRole'],
+): Promise<Resource | null> {
     const rule = DASHBOARD_POLICY[action];
     switch (rule.scope) {
         case 'self':
             return { kind: 'account', userId: session.user.id };
         case 'org':
             return { kind: 'org', orgId: session.actor.orgId };
+        case 'team': {
+            const parsed = teamParamSchema.safeParse(params);
+            if (!parsed.success) {
+                return null;
+            }
+            const { orgId, userId } = session.actor;
+            const teamRole = await resolveTeamRole(orgId, parsed.data.teamId, userId);
+            return { kind: 'team', orgId, teamId: parsed.data.teamId, teamRole };
+        }
         case 'platform':
             return { kind: 'platform' };
     }
@@ -327,6 +359,7 @@ export function createRouteBinder(deps: RouteBinderDeps): RouteBinder {
     async function authenticate(
         contract: RouteContract,
         request: RequestContext,
+        params: unknown,
     ): Promise<
         | { readonly kind: 'ok'; readonly session: ActiveSession | null }
         | { readonly kind: 'response'; readonly response: Response }
@@ -350,7 +383,11 @@ export function createRouteBinder(deps: RouteBinderDeps): RouteBinder {
             };
         }
         const action = contract.permission as DashboardAction;
-        const decision = deps.authorizer.can(session.actor, action, resourceFor(action, session));
+        const resource = await resourceFor(action, session, params, (...args) => deps.resolveTeamRole(...args));
+        if (resource === null) {
+            return { kind: 'response', response: problemResponse(404, 'not-found') };
+        }
+        const decision = deps.authorizer.can(session.actor, action, resource);
         if (decision.kind === 'allowed') {
             return { kind: 'ok', session };
         }
@@ -427,7 +464,7 @@ export function createRouteBinder(deps: RouteBinderDeps): RouteBinder {
                     return problemResponse(400, 'invalid-request');
                 }
                 const request = requestContext(context);
-                const auth = await authenticate(contract, request);
+                const auth = await authenticate(contract, request, params.value);
                 if (auth.kind === 'response') {
                     return auth.response;
                 }

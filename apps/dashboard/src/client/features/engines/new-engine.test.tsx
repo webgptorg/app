@@ -1,3 +1,4 @@
+import { ownerSetupCommitment, OwnerSetupSecret } from '@ptbk/protocol';
 import { createFormatters } from '@ptbk/ui';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -17,6 +18,7 @@ import {
     NOW,
     session,
 } from '../../testing/fixtures';
+import { createMemorySessionStorage } from '../../testing/memory-storage';
 import { renderApp } from '../../testing/render-app';
 import type { ScriptedApi } from '../../testing/scripted-api';
 import { ok, problem } from '../../testing/scripted-api';
@@ -26,13 +28,13 @@ const OWNER = session({ permissions: ['org.read', 'billing.read', 'billing.manag
 const LINK_ID = 'lllllllllllllllllllllllllq';
 const OTHER_LINK_ID = 'mmmmmmmmmmmmmmmmmmmmmmmmmq';
 const HOSTNAME = `${ENGINE_ID}.${ENGINE_DOMAIN}`;
-const TAB_NAMES = ['Linux server with Docker', 'Docker Compose', 'Already running Promptbook'];
+const TAB_NAMES = ['Linux server with Docker', 'Docker Compose', 'Running project'];
 const CHECKOUT_URL = 'https://checkout.stripe.com/c/pay/cs_test_example';
 
 const WAITING_TEXT = 'Waiting for your project to link. Run the command above; this page updates by itself.';
 const OWNER_TEXT =
     "Finish in the browser window that opened on the project's computer: create your passkey there. Nothing opened? Open the setup link the project's terminal shows, or run ptbk connect --setup-link on that computer for a new one (in the project folder if it already exists). This page updates when you're done.";
-const COMMAND_NOTE = `Copy it now: it is shown only once and works until ${createFormatters('en').formatDateTime(new Date(NOW + LINK_CODE_LIFETIME_MS))}.`;
+const COMMAND_NOTE = `This code is shown once and expires on ${createFormatters('en').formatDateTime(new Date(NOW + LINK_CODE_LIFETIME_MS))}.`;
 
 const PENDING: LinkCodeStatusView = { status: 'pending', expiresAt: NOW + LINK_CODE_LIFETIME_MS };
 const LINKED: LinkCodeStatusView = {
@@ -53,6 +55,15 @@ const SETUP_OWNER_PENDING = engineView({
     status: 'owner-pending',
     heartbeat: READY.heartbeat === null ? null : { ...READY.heartbeat, members: 0, setup: 'pending' },
 });
+/** An engine that holds this tab's commitment and serves browsers (ADR 0023). */
+const HANDOFF_READY = engineView({
+    status: 'owner-pending',
+    reachableRelays: 1,
+    heartbeat: READY.heartbeat === null ? null : { ...READY.heartbeat, members: 0, ownerHandoff: 'ready' },
+});
+const HANDOFF_TEXT = "Opening your project's setup…";
+const SECRET_KEY = `ptbk.ownerSetup.${LINK_ID}`;
+
 const SETUP_PENDING = engineView({
     status: 'setup-pending',
     heartbeat: READY.heartbeat === null ? null : { ...READY.heartbeat, setup: 'pending' },
@@ -83,6 +94,10 @@ function linking(codes: readonly LinkCodeStatusView[], engines: readonly EngineV
         api.on(apiRoutes.createLinkCode, ok(linkCode()));
         scriptProgress(api, codes, engines);
     };
+}
+
+function commandText(expected: string) {
+    return (_text: string, element: Element | null) => element?.tagName === 'CODE' && element.textContent === expected;
 }
 
 function progress(): HTMLElement {
@@ -154,7 +169,7 @@ describe('new engine page', () => {
             expect(await screen.findByRole('heading', { name: 'Choose a plan to link your project' })).toBeTruthy();
             const start = await screen.findByRole('button', { name: 'Start your 14-day trial of Standard' });
             expect(start.textContent).toBe('Start your 14-day trial');
-            expect(screen.queryByText(/bun run dev:link/)).toBeNull();
+            expect(screen.queryByText(commandText(`bun run dev:link ${CODE}`))).toBeNull();
             expect(app.api.callsTo(apiRoutes.createLinkCode)).toEqual([]);
             await expectNoAxeViolations(app.container);
             await app.user.click(start);
@@ -222,7 +237,7 @@ describe('new engine page', () => {
             expect(screen.queryByRole('heading', { name: 'Choose a plan to link your project' })).toBeNull();
             expect(app.api.callsTo(apiRoutes.createLinkCode)).toEqual([]);
             await elapse(LINK_POLL_MS);
-            expect(await screen.findByText(`bun run dev:link ${CODE}`)).toBeTruthy();
+            expect(await screen.findByText(commandText(`bun run dev:link ${CODE}`))).toBeTruthy();
             expect(await screen.findByText('Thank you, your trial has started.')).toBeTruthy();
             expect(screen.queryByText('Thank you. Your plan is starting; this takes a moment.')).toBeNull();
             expect(steps()).toEqual(['plan:done', 'install:current', 'connect:ahead', 'finish:ahead']);
@@ -239,7 +254,7 @@ describe('new engine page', () => {
 
         it('goes straight to the command, with no plan step and no billing request', async () => {
             const app = renderApp({ path: '/engines/new', session: OFF_OWNER, script: linking([PENDING]) });
-            expect(await screen.findByText(`bun run dev:link ${CODE}`)).toBeTruthy();
+            expect(await screen.findByText(commandText(`bun run dev:link ${CODE}`))).toBeTruthy();
             expect(steps()).toEqual(['install:current', 'connect:ahead', 'finish:ahead']);
             expect(screen.queryByRole('heading', { name: 'Choose a plan to link your project' })).toBeNull();
             expect(app.api.callsTo(apiRoutes.getBilling)).toEqual([]);
@@ -264,7 +279,7 @@ describe('new engine page', () => {
                 session: OFF_OWNER,
                 script: linking([PENDING]),
             });
-            expect(await screen.findByText(`bun run dev:link ${CODE}`)).toBeTruthy();
+            expect(await screen.findByText(commandText(`bun run dev:link ${CODE}`))).toBeTruthy();
             expect(screen.queryByText(/Thank you/)).toBeNull();
             expect(steps()).toEqual(['install:current', 'connect:ahead', 'finish:ahead']);
             expect(app.api.callsTo(apiRoutes.getBilling)).toEqual([]);
@@ -274,7 +289,7 @@ describe('new engine page', () => {
     describe('install command', () => {
         it('issues the code on load, once, and keeps only its ID in the URL', async () => {
             const app = renderApp({ path: '/engines/new', session: OWNER, script: linking([PENDING]) });
-            expect(await screen.findByText(`bun run dev:link ${CODE}`)).toBeTruthy();
+            expect(await screen.findByText(commandText(`bun run dev:link ${CODE}`))).toBeTruthy();
             expect(screen.getByRole('button', { name: 'Copy command' }).textContent).toBe('Copy command');
             expect(screen.getByText(COMMAND_NOTE)).toBeTruthy();
             expect(screen.getByText('Run this on the server that will host Promptbook.')).toBeTruthy();
@@ -304,19 +319,16 @@ describe('new engine page', () => {
             expect(tabs.map((tab) => tab.textContent)).toEqual(TAB_NAMES);
             expect(tabs.map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false']);
             const panel = screen.getByRole('tabpanel', { name: 'Linux server with Docker' });
-            expect(within(panel).getByText(`bun run dev:link ${CODE}`)).toBeTruthy();
-            expect(within(panel).getByText(/It needs outbound HTTPS \(port 443\) and nothing inbound\./)).toBeTruthy();
+            expect(within(panel).getByText(commandText(`bun run dev:link ${CODE}`))).toBeTruthy();
             expect(
                 within(panel)
                     .getByRole('link', { name: /^Requirements and proxies/ })
                     .getAttribute('href'),
             ).toBe(`${INSTALL_GUIDE_URL}#1-the-installer-recommended`);
-            expect(within(panel).queryByText(/Moving from an existing Promptbook server/)).toBeNull();
 
-            await app.user.click(within(list).getByRole('tab', { name: 'Already running Promptbook' }));
-            const connect = screen.getByRole('tabpanel', { name: 'Already running Promptbook' });
-            expect(within(connect).getByText(`ptbk connect --link ${CODE}`)).toBeTruthy();
-            expect(within(connect).getByText(/Moving from an existing Promptbook server\?/)).toBeTruthy();
+            await app.user.click(within(list).getByRole('tab', { name: 'Running project' }));
+            const connect = screen.getByRole('tabpanel', { name: 'Running project' });
+            expect(within(connect).getByText(commandText(`ptbk connect --link ${CODE}`))).toBeTruthy();
             expect(
                 within(connect)
                     .getByRole('link', { name: /^Moving an existing deployment/ })
@@ -329,7 +341,7 @@ describe('new engine page', () => {
         it('shows the link URL with its own copy button, outside the tabs', async () => {
             renderApp({ path: '/engines/new', session: OWNER, script: linking([PENDING]) });
             expect(await screen.findByText(LINK_URL)).toBeTruthy();
-            expect(screen.getByText("Or give this address to your project's connect command.")).toBeTruthy();
+            expect(screen.getByText('Pairing address')).toBeTruthy();
             expect(screen.getByRole('button', { name: 'Copy address' })).toBeTruthy();
             expect(within(screen.getByRole('tabpanel')).queryByText(LINK_URL)).toBeNull();
         });
@@ -344,7 +356,7 @@ describe('new engine page', () => {
                     scriptProgress(api, [PENDING], []);
                 },
             });
-            expect(await screen.findByText(`bun run dev:link ${CODE}`)).toBeTruthy();
+            expect(await screen.findByText(commandText(`bun run dev:link ${CODE}`))).toBeTruthy();
             expect(screen.queryByRole('button', { name: 'Copy address' })).toBeNull();
         });
 
@@ -364,15 +376,11 @@ describe('new engine page', () => {
             expect(code?.textContent).toBe(linkCode().installCommands[1]?.command);
             expect(code?.textContent).toContain('\n');
             await app.user.keyboard('{End}');
-            expect(screen.getByRole('tab', { name: 'Already running Promptbook' }).getAttribute('aria-selected')).toBe(
-                'true',
-            );
+            expect(screen.getByRole('tab', { name: 'Running project' }).getAttribute('aria-selected')).toBe('true');
             await app.user.keyboard('{Home}');
             expect(first.getAttribute('aria-selected')).toBe('true');
             await app.user.keyboard('{ArrowLeft}');
-            expect(screen.getByRole('tab', { name: 'Already running Promptbook' }).getAttribute('aria-selected')).toBe(
-                'true',
-            );
+            expect(screen.getByRole('tab', { name: 'Running project' }).getAttribute('aria-selected')).toBe('true');
         });
 
         it('copies the command of the selected tab', async () => {
@@ -411,13 +419,13 @@ describe('new engine page', () => {
                 },
             });
             expect((await screen.findAllByRole('tab')).map((tab) => tab.textContent)).toEqual([TAB_NAMES[0]]);
-            expect(screen.queryByText(/Put the Compose file/)).toBeNull();
             expect(app.container.textContent).not.toMatch(/engines_new_/);
+            expect(screen.queryByText(/Agents use this computer’s permissions/)).toBeNull();
         });
 
         it('keeps the security explanation behind one link that opens in a new tab, so the command stays', async () => {
             renderApp({ path: '/engines/new', session: OWNER, script: linking([PENDING]) });
-            expect(await screen.findByText(`bun run dev:link ${CODE}`)).toBeTruthy();
+            expect(await screen.findByText(commandText(`bun run dev:link ${CODE}`))).toBeTruthy();
             const trust = screen.getByRole('link', { name: 'How Promptbook protects you, in a new tab' });
             expect(trust.getAttribute('href')).toBe('/trust');
             expect(trust.getAttribute('target')).toBe('_blank');
@@ -439,7 +447,7 @@ describe('new engine page', () => {
             expect(await screen.findByText('Too many attempts. Wait a minute and try again.')).toBeTruthy();
             expect(screen.queryByRole('link', { name: 'Go to billing' })).toBeNull();
             await app.user.click(await screen.findByRole('button', { name: 'Create link code' }));
-            expect(await screen.findByText(`bun run dev:link ${CODE}`)).toBeTruthy();
+            expect(await screen.findByText(commandText(`bun run dev:link ${CODE}`))).toBeTruthy();
         });
 
         it('shows the upgrade path when issuance is refused after all', async () => {
@@ -519,7 +527,7 @@ describe('new engine page', () => {
             await elapse(LINK_POLL_MS);
             expect(await screen.findByText('Project linked.', { selector: 'p.font-medium' })).toBeTruthy();
             expect(progress().dataset['linkState']).toBe('linked');
-            expect(screen.queryByText(`bun run dev:link ${CODE}`)).toBeNull();
+            expect(screen.queryByText(commandText(`bun run dev:link ${CODE}`))).toBeNull();
             expect(screen.queryByText(/shown only once/)).toBeNull();
             expect(steps()).toEqual(['install:done', 'connect:current', 'finish:ahead']);
             expect(screen.getByText(ENGINE_ID.slice(0, 8))).toBeTruthy();
@@ -685,7 +693,7 @@ describe('new engine page', () => {
 
         it('announces state changes only, politely', async () => {
             renderApp({ path: '/engines/new', session: OWNER, script: linking([LINKED], [OWNER_PENDING]) });
-            await screen.findByText(OWNER_TEXT);
+            await screen.findByText('Project online, version 1.4.2.', { selector: 'li p' });
             const live = progress().querySelectorAll('[aria-live="polite"]');
             expect(live).toHaveLength(1);
             expect(live[0]?.textContent).toBe(
@@ -731,7 +739,7 @@ describe('new engine page', () => {
             expect(app.api.callsTo(apiRoutes.createLinkCode)).toEqual([]);
             await expectNoAxeViolations(app.container);
             await app.user.click(screen.getByRole('button', { name: 'Create a new link code' }));
-            expect(await screen.findByText(`bun run dev:link ${CODE}`)).toBeTruthy();
+            expect(await screen.findByText(commandText(`bun run dev:link ${CODE}`))).toBeTruthy();
             await waitFor(() => {
                 expect(app.history.location.search).toBe(`?link=${OTHER_LINK_ID}`);
             });
@@ -753,6 +761,107 @@ describe('new engine page', () => {
             expect(screen.queryByRole('heading', { name: 'Install command' })).toBeNull();
             expect(app.api.callsTo(apiRoutes.createLinkCode)).toEqual([]);
             expect(app.api.callsTo(apiRoutes.getLinkCode)).toEqual([{ params: { linkCodeId: LINK_ID } }]);
+        });
+
+        describe('owner setup handoff (ADR 0023)', () => {
+            it('sends only the commitment of a secret it keeps in this tab’s session storage', async () => {
+                const app = renderApp({ path: '/engines/new', session: OWNER, script: linking([PENDING]) });
+                await waitFor(() => {
+                    expect(app.history.location.search).toBe(`?link=${LINK_ID}`);
+                });
+                const secret = OwnerSetupSecret.parse(app.sessionStorage.getItem(SECRET_KEY));
+                expect([...app.sessionStorage.entries.keys()]).toEqual([SECRET_KEY]);
+                expect(app.api.callsTo(apiRoutes.createLinkCode)).toEqual([
+                    { body: { ownerSetupCommitment: await ownerSetupCommitment(secret) } },
+                ]);
+                expect(JSON.stringify(app.api.calls)).not.toContain(secret);
+                expect(app.history.location.href).not.toContain(secret);
+                expect(app.navigations).toEqual([]);
+            });
+
+            it('replaces the secret when it issues a new code in the same tab', async () => {
+                const app = renderApp({
+                    path: '/engines/new',
+                    session: OWNER,
+                    script: (api) => {
+                        eligible()(api);
+                        api.once(apiRoutes.createLinkCode, ok(linkCode()));
+                        api.on(apiRoutes.createLinkCode, ok(linkCode({ linkCodeId: OTHER_LINK_ID })));
+                        scriptProgress(api, [{ status: 'expired' }], []);
+                    },
+                });
+                const [renew] = await screen.findAllByRole('button', { name: 'Create a new link code' });
+                if (renew === undefined) throw new Error('no renew button');
+                await app.user.click(renew);
+                await waitFor(() => {
+                    expect([...app.sessionStorage.entries.keys()]).toEqual([`ptbk.ownerSetup.${OTHER_LINK_ID}`]);
+                });
+            });
+
+            it('opens the setup page once the engine is ready, deletes the secret and does it once', async () => {
+                const fake = useFakeClock();
+                const secret = OwnerSetupSecret.parse('AAECAwQFBgcICQoLDA0ODw');
+                const app = renderApp({
+                    path: `/engines/new?link=${LINK_ID}`,
+                    session: OWNER,
+                    fakeTimers: fake,
+                    sessionStorage: createMemorySessionStorage({ [SECRET_KEY]: secret }),
+                    script: (api) => {
+                        eligible()(api);
+                        scriptProgress(api, [LINKED], [OWNER_PENDING, HANDOFF_READY]);
+                    },
+                });
+                expect(await screen.findByText(OWNER_TEXT)).toBeTruthy();
+                expect(app.navigations).toEqual([]);
+                expect(app.sessionStorage.getItem(SECRET_KEY)).toBe(secret);
+
+                await elapse(LINK_POLL_MS);
+                await waitFor(() => {
+                    expect(app.navigations).toEqual([`https://${HOSTNAME}/setup#${secret}`]);
+                });
+                expect(app.sessionStorage.entries.size).toBe(0);
+                expect(screen.getByText(HANDOFF_TEXT, { selector: 'li p' })).toBeTruthy();
+                expect(screen.queryByText(OWNER_TEXT)).toBeNull();
+                expect(app.history.location.href).not.toContain(secret);
+
+                await elapse(3 * LINK_POLL_MS);
+                expect(app.navigations).toHaveLength(1);
+            });
+
+            it('keeps today’s copy and stays in a tab without the secret', async () => {
+                const fake = useFakeClock();
+                const app = renderApp({
+                    path: `/engines/new?link=${LINK_ID}`,
+                    session: OWNER,
+                    fakeTimers: fake,
+                    script: (api) => {
+                        eligible()(api);
+                        scriptProgress(api, [LINKED], [HANDOFF_READY]);
+                    },
+                });
+                expect(await screen.findByText(OWNER_TEXT)).toBeTruthy();
+                await elapse(2 * LINK_POLL_MS);
+                expect(app.navigations).toEqual([]);
+                expect(screen.queryByText(HANDOFF_TEXT)).toBeNull();
+            });
+
+            it('stays on the page while the ready engine is not reachable through a relay yet', async () => {
+                const fake = useFakeClock();
+                const app = renderApp({
+                    path: `/engines/new?link=${LINK_ID}`,
+                    session: OWNER,
+                    fakeTimers: fake,
+                    sessionStorage: createMemorySessionStorage({ [SECRET_KEY]: 'AAECAwQFBgcICQoLDA0ODw' }),
+                    script: (api) => {
+                        eligible()(api);
+                        scriptProgress(api, [LINKED], [{ ...HANDOFF_READY, reachableRelays: 0 }]);
+                    },
+                });
+                expect(await screen.findByText(OWNER_TEXT)).toBeTruthy();
+                await elapse(2 * LINK_POLL_MS);
+                expect(app.navigations).toEqual([]);
+                expect(app.sessionStorage.getItem(SECRET_KEY)).toBe('AAECAwQFBgcICQoLDA0ODw');
+            });
         });
 
         it('lets the owner name the linked engine, and the ready step opens it by that name', async () => {
@@ -796,7 +905,9 @@ describe('new engine page', () => {
                                 {
                                     teamId: 'tttttttttttttttttttttttttt',
                                     name: 'Northwind' as TeamView['name'],
-                                    engineId: ENGINE_ID as TeamView['engineId'],
+                                    engineIds: [ENGINE_ID as TeamView['engineIds'][number]],
+                                    role: 'member',
+                                    permissions: [],
                                     memberCount: 1,
                                     isMember: true,
                                     createdAt: NOW,
@@ -837,7 +948,7 @@ describe('new engine page', () => {
             });
             expect(await screen.findByText('This link code is not known here')).toBeTruthy();
             await app.user.click(screen.getByRole('button', { name: 'Create a new link code' }));
-            expect(await screen.findByText(`bun run dev:link ${CODE}`)).toBeTruthy();
+            expect(await screen.findByText(commandText(`bun run dev:link ${CODE}`))).toBeTruthy();
         });
 
         it('drops a link parameter that is not a link-code ID', async () => {
@@ -846,7 +957,7 @@ describe('new engine page', () => {
                 session: OWNER,
                 script: linking([PENDING]),
             });
-            expect(await screen.findByText(`bun run dev:link ${CODE}`)).toBeTruthy();
+            expect(await screen.findByText(commandText(`bun run dev:link ${CODE}`))).toBeTruthy();
             expect(app.api.callsTo(apiRoutes.getLinkCode)[0]).toEqual({ params: { linkCodeId: LINK_ID } });
         });
     });
