@@ -1,20 +1,16 @@
 import { Section } from '@ptbk/ui';
-import { lazy, Suspense } from 'react';
+import { Settings2 } from 'lucide-react';
 
 import { m } from '../../../paraglide/messages';
 import { useBrowser } from '../../core/browser';
+import { ButtonLink } from '../../core/link';
 import { useSession } from '../session/use-session';
 import { Page } from '../shell/page';
 import { CooldownBanner } from './cooldown-banner';
 import { PasskeysCard } from './passkeys-card';
 import { SessionsCard } from './sessions-card';
 
-/** Its own chunk: every kind's copy and the Combobox would push the account route past its budget. */
-const NotificationSettings = lazy(async () => ({
-    default: (await import('../notifications/notification-settings')).NotificationSettings,
-}));
-
-/** `/account`: the email, passkeys, sessions and notification settings of the signed-in person. */
+/** `/account`: the email, passkeys and sessions of the signed-in person, and the way to their notification settings. */
 export function AccountPage() {
     const session = useSession();
     const { now } = useBrowser();
@@ -26,9 +22,18 @@ export function AccountPage() {
             </Section>
             <PasskeysCard />
             <SessionsCard />
-            <Suspense fallback={null}>
-                <NotificationSettings />
-            </Suspense>
+            {session.activeOrg.permissions.includes('notification.read') ? (
+                <Section
+                    title={m.notification_settings_title()}
+                    description={m.notification_settings_account_body()}
+                    actions={
+                        <ButtonLink to="/notifications" search={{ settings: 1 }} size="sm">
+                            <Settings2 aria-hidden className="size-4" />
+                            {m.notification_settings_manage()}
+                        </ButtonLink>
+                    }
+                />
+            ) : null}
         </Page>
     );
 }

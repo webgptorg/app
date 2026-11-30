@@ -2,21 +2,21 @@
 
 - **Status:** accepted
 - **Date:** 2026-10-30
-- **Decisions:** [ADR 0018](../adr/0018-teams-and-member-access.md)
+- **Decisions:** [ADR 0018](../adr/0018-teams-and-member-access.md); teams v2: [ADR 0026](../adr/0026-teams-v2.md)
 - **Sources:** the architecture meeting of 2026-10-23 and Seb's answers of 2026-10-30
 - **Builds on:**
   - [ADR 0006](../adr/0006-organizations-and-roles.md);
   - the [zero-trust spec](zero-trust-spec.md), sections "Pairing and identity" and "What our platform can and cannot do".
 
-Teams let an agency, or any company, give several people access to an engine, and run several engines under one bill. Each team is a group of people sharing its own engine; teams are separated from each other completely.
+Teams let an agency, or any company, give several people access to its projects (engines), and run them under one bill. Each team is a department: a group of people sharing its own projects, run by its team admins; teams are separated from each other completely.
 
 ## Model
 
 ```
 Organization ── billing, org roles
- ├── Team ── name; at most one engine in v1
- │    ├── Engine ── the engine is the authority on who can use it
- │    └── Team members ── users of the organization
+ ├── Team ── name; any number of projects (ADR 0026)
+ │    ├── Engine … ── each engine is the authority on who can use it
+ │    └── Team members ── users of the organization, each a team `admin` or `member`
  └── Team …
 ```
 
@@ -31,20 +31,18 @@ Organization ── billing, org roles
 
 - A team belongs to one organization. Teams are flat: no teams inside teams.
 - Teams share nothing: no agents, files or people pass between them.
-- Deleting a team unlinks its engine: the relay stops routing to it and the dashboard forgets it. The engine keeps running on its machine with its data.
+- Only an empty team can be deleted (ADR 0026): its projects are removed first, each on its own page. Removing a project stops the relay routing to it; the engine keeps running on its machine with its data.
 
 **Membership**
 
 - A user can be in several teams, across organizations. Team membership is `(teamId, userId)`.
-- Being in a team lets you ask for access to its engine. Only the engine grants that access (see [Adding a person](#adding-a-person)).
+- Being in a team lets you ask for access to each of its projects, one project at a time. Only each engine grants that access (see [Adding a person](#adding-a-person)).
+- What the dashboard knows of someone's access is per project (`engine_access`): none, waiting or approved.
 
 **Engine**
 
-- A team has at most one engine in v1, enforced by a unique `engines.teamId`.
-- Members, invites, access requests and the name hang off the team, not the engine. Allowing several engines per team later means:
-  - dropping the unique constraint;
-  - changing the screens that show "the" engine.
-- Nothing else changes, because approval and revocation already work per engine.
+- A team holds any number of projects (`engines.teamId`, no longer unique since ADR 0026). Moving a project to another team is not supported.
+- Members, invites and the name hang off the team; access, tickets, approvals and revocations are per engine.
 
 **Moving a team to another organization**
 
@@ -63,9 +61,10 @@ Organization ── billing, org roles
 | Action                                                  | owner | admin | member          |
 | ------------------------------------------------------- | ----- | ----- | --------------- |
 | See the team list                                       | all\*\* | all\*\* | their teams     |
-| Open a team's engine (ask for access the first time)    | ✓     | ✓     | their teams     |
-| Create, rename or delete a team; link or unlink engines | ✓     | ✓     |                 |
+| Open a team's project (ask for access the first time)   | ✓     | ✓     | their teams     |
+| Create, rename or delete a team; link or remove projects | ✓     | ✓     |                 |
 | Invite people; add them to teams; remove them           | ✓     | ✓\*\*\* |                 |
+| Appoint or demote team admins                           | ✓     | ✓\*\*\* |                 |
 | Change org roles                                        | ✓     |       |                 |
 | Billing, delete the organization                        | ✓     |       |                 |
 | Leave a team or the organization                        | ✓\*   | ✓     | ✓               |
@@ -76,14 +75,13 @@ Organization ── billing, org roles
 
 \*\*\* Except owners: only an owner removes an owner, from a team or from the organization, since either queues a member revocation on the engine. Admins invite only admins and members.
 
-Two things from the meeting are deliberately not supported:
+**Team roles** (ADR 0026), on one team only: a team admin may add people who are already in the organization and remove org members (never an org owner or admin), link projects into the team within the plan's limits, and see the team's usage. They may not invite into the organization, change org or team roles, see billing, rename or remove projects, or create, rename or delete teams. ADR 0026 has the full table.
 
-- an admin of a single team ("that is a separate organization");
-- an org admin who sees inside every engine without having been given access there.
+Deliberately not supported: an org admin who sees inside every engine without having been given access there.
 
 **Engine roles** stay engine policy, as the contract has them: owner, admin, member and viewer.
 
-- The dashboard proposes a role with each access request: org owners and admins get `admin`, members get `member`. The person approving can change it.
+- The dashboard proposes a role with each access request: org owners and admins, and the team admins of the ticket's team, get `admin`; members get `member`. The person approving can change it.
 - Members can't manage people, so "a team member uses the engine but does not add people" holds on the engine too.
 - The meeting's "every user has the same rights on the engine" is replaced by these contract roles.
 
@@ -170,7 +168,7 @@ An org owner or admin can take someone out of a team, or out of the organization
 
 **Revoking**
 
-1. The dashboard deletes the team membership and queues a signed member revocation for that engine, `{ engineId, revocationId, dashboardUserId }`. The person's state shows "Removing…".
+1. The dashboard deletes the team membership and queues a signed member revocation for each of the team's projects, `{ engineId, revocationId, dashboardUserId }`, and forgets the person's access there. The person's state shows "Removing…".
 2. The engine picks up pending revocations from the reply to its next heartbeat (within about 60 s). For each one, it:
    - disables the member with that `dashboardUserId`;
    - deletes their passkeys and ends their sessions;
@@ -195,7 +193,7 @@ The owner switches dashboard removals off in Settings → Security ("Let the org
 
 **Changes the dashboard learns about**
 
-- When an engine admin removes someone who joined by ticket, the engine acks that ticket as `removed`, and the dashboard drops the team membership.
+- When an engine admin removes someone who joined by ticket, the engine acks that ticket as `removed`, and the dashboard resets that person's access to that project. They stay in the team and may ask that project again (ADR 0026, D-43).
 - Role changes on the engine stay on the engine.
 
 ## Contracts
@@ -289,8 +287,8 @@ Engine status emails (offline, back online, update problems) go to the org owner
 
 ## Out of scope for v1
 
-- admins of a single team, nested teams, and sharing between teams;
-- moving a team in the UI, and several engines per team (the model allows it);
+- nested teams, sharing between teams, and moving a project between teams;
+- moving a team in the UI;
 - SSO and SCIM, seat-based pricing, and per-agent sharing inside an engine;
 - dashboard key rotation;
 - syncing role changes from the engine to the dashboard.

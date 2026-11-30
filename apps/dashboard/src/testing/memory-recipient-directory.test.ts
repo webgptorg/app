@@ -6,7 +6,7 @@ import { createMemoryAuthStore } from './memory-auth-store';
 import { createMemoryHeartbeatEngineReader } from './memory-engine-status';
 import { createMemoryRecipientDirectory } from './memory-recipient-directory';
 import { createMemoryRegistrationStores } from './memory-registration-store';
-import { createMemoryTeamStore } from './memory-team-store';
+import { accessKey, createMemoryTeamStore } from './memory-team-store';
 import { describeRecipientDirectoryContract } from './recipient-directory-contract';
 
 describeRecipientDirectoryContract('memory', () => {
@@ -42,7 +42,12 @@ describeRecipientDirectoryContract('memory', () => {
                 deletedAt: null,
             });
             teams.state.engineTeams.set(engineId, teamId);
-            teams.state.members.push(...people.map(([userId, access]) => ({ teamId, userId, createdAt: 0, access })));
+            for (const [userId, access, role = 'member'] of people) {
+                teams.state.members.push({ teamId, userId, createdAt: 0, role });
+                if (access !== 'none') {
+                    teams.state.access.set(accessKey(engineId, userId), access);
+                }
+            }
             return Promise.resolve();
         },
         addLinker(orgId, engineId, userId) {

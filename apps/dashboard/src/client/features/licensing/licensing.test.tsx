@@ -514,3 +514,57 @@ describe('website link marker', () => {
         expect(afterSignUp(refusing, NOW)).toBeUndefined();
     });
 });
+
+describe('licence in the header', () => {
+    it.each([
+        ['active', licenseView({ label: 'Business' }), 'Business', null],
+        ['trial', licenseView({ status: 'trial', label: 'Business – zkušební období' }), 'Business', 'Trial'],
+        [
+            'expired',
+            licenseView({ status: 'expired', label: 'Platnost licence skončila' }),
+            'ptbk.io license',
+            'Expired',
+        ],
+    ])('names the %s plan in English and links to License', async (_, view, name, state) => {
+        renderApp({ path: '/engines', session: MANAGER, script: withLicense(view) });
+        const link = await screen.findByRole('link', { name: new RegExp(`^${name}`) });
+        expect(link.closest('header')).not.toBeNull();
+        expect(link.getAttribute('href')).toBe('/license');
+        expect(link.textContent).toBe(`${name}${state ?? ''}`);
+    });
+
+    it('shows nothing without a licence, while the website has not answered, or to a member', async () => {
+        for (const view of [
+            licenseView({ status: 'none', label: null, grants: [], coverage: null }),
+            licenseView({ state: 'unknown', status: null, grants: [], coverage: null }),
+        ]) {
+            const app = renderApp({ path: '/engines', session: MANAGER, script: withLicense(view) });
+            await waitFor(() => {
+                expect(app.api.callsTo(apiRoutes.getLicense).length > 0).toBe(true);
+            });
+            expect(screen.queryByRole('link', { name: /^(ptbk\.io license|Business)/ })).toBeNull();
+            app.unmount();
+        }
+        const member = renderApp({ path: '/engines', session: MEMBER, script: withLicense(licenseView()) });
+        expect(await screen.findByRole('navigation', { name: /main/i })).toBeTruthy();
+        expect(member.api.callsTo(apiRoutes.getLicense).length > 0).toBe(false);
+    });
+
+    it('shows the licence where it is only read (billing off), without offering to link an account', async () => {
+        const shown = session({
+            billingEnabled: false,
+            licenseShown: true,
+            permissions: ['org.read', 'team.read', 'license.read', 'engine.link'],
+        });
+        renderApp({
+            path: '/license',
+            session: shown,
+            script: withLicense(licenseView({ link: null, status: 'none', label: null, grants: [], coverage: null })),
+        });
+        expect(await screen.findByText('No license')).toBeTruthy();
+        expect(screen.getByRole('link', { name: 'License' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Link your ptbk.io account' })).toBeNull();
+        expect(screen.getByRole('link', { name: /Buy on ptbk\.io/ })).toBeTruthy();
+        expect(screen.queryByLabelText('Limits and usage')).toBeNull();
+    });
+});

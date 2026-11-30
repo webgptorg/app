@@ -2,8 +2,10 @@
 
 - **Lane:** D · **Module:** `packages/protocol`, `packages/engine-api`, `packages/conformance`, `apps/dashboard`, `apps/mock-engine`, `apps/engine-ui` · **Milestone:** M5
 - **Depends on:** D-30 (#412)
-- **Status:** proposed: waits for the decisions below (#327)
+- **Status:** in progress (docs/d-42-engine-licence-line)
 - **Spec:** ADR [0021](../../adr/0021-website-license-authority.md), [website licensing](../../design/website-licensing.md), [heartbeat](../../engine-integration/heartbeat.md), ADR [0016](../../adr/0016-engine-capabilities.md)
+
+Implementation awaits the decisions below (#327).
 
 ## Goal
 

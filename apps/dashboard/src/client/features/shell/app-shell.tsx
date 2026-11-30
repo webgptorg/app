@@ -8,6 +8,7 @@ import type { SessionView } from '../../../shared/api/routes';
 import { sessionQuery } from '../../api/queries';
 import { useApiClient } from '../../api/api-client-context';
 import { Link } from '../../core/link';
+import { LicenseIndicator } from '../licensing/license-indicator';
 import { NotificationBell } from '../notifications/notification-bell';
 import { SessionProvider } from '../session/use-session';
 import { EnvironmentBadge } from './environment-badge';
@@ -72,7 +73,8 @@ export function AppFrame({ session, children }: { readonly session: SessionView;
                                 ))}
                             </ul>
                         </nav>
-                        <div className="flex h-12 shrink-0 items-center gap-0.5">
+                        <div className="flex h-12 min-w-0 shrink items-center gap-0.5">
+                            <LicenseIndicator />
                             <HeaderLanguageSwitch />
                             <NotificationBell />
                             <UserMenu />

@@ -38,3 +38,28 @@ export const usageViewSchema = z.strictObject({
     ),
 });
 export type UsageView = z.infer<typeof usageViewSchema>;
+
+/** One team's share of ADR 0025's meters (ADR 0026): counts beside the organization's, never limits or prices. */
+export const teamUsageViewSchema = z.strictObject({
+    meters: z
+        .array(
+            z.strictObject({
+                meter: meterIdSchema,
+                team: meterCountSchema,
+                org: meterCountSchema,
+                projects: z.array(meterCountSchema.extend({ engineId: EngineId })),
+            }),
+        )
+        .length(METERS.length),
+    /** The team's values per UTC day, oldest first. */
+    history: z.array(
+        z.strictObject({
+            day: z.iso.date(),
+            meter: meterIdSchema,
+            value: countSchema,
+            unreported: countSchema,
+            peak: countSchema,
+        }),
+    ),
+});
+export type TeamUsageView = z.infer<typeof teamUsageViewSchema>;

@@ -21,7 +21,7 @@ export function useEngineTeam(
     const api = useApiClient();
     const session = useSession();
     const teams = useQuery({ ...teamsQuery(api), enabled: session.activeOrg.permissions.includes(TEAM_READ) });
-    const team = teams.data?.find((candidate) => candidate.engineId === engineId);
+    const team = teams.data?.find((candidate) => candidate.engineIds.some((id) => id === engineId));
     const isGiven = team !== undefined && team.name !== hostname && team.name !== engineId;
     return { team, givenName: isGiven ? team.name : null };
 }
