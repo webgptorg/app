@@ -24,6 +24,7 @@ import { Link } from '../../core/link';
 import { useAppMutation } from '../../core/mutations';
 import { useSession } from '../session/use-session';
 import { Crumb, Page } from '../shell/page';
+import { teamsQuery } from '../teams/team-queries';
 import { TrustLink } from '../trust/trust-link';
 import { troubleshootingLink } from './engine-guide';
 import { LINK_POLL_MS, LinkProgress, useObservedLink } from './link-progress';
@@ -523,10 +524,16 @@ function withoutCheckout({ link, team }: NewEngineSearch): NewEngineSearch {
 }
 
 function NewEngineContent(props: { readonly search: NewEngineSearch }) {
+    const api = useApiClient();
     const session = useSession();
     const canLink = session.activeOrg.permissions.includes(LINK_PERMISSION);
+    const { team: teamId } = props.search;
+    const { data: project } = useQuery({
+        ...teamsQuery(api),
+        enabled: teamId !== undefined && session.activeOrg.permissions.includes('team.read'),
+        select: (teams) => teams.find((team) => team.teamId === teamId),
+    });
     return (
-        // Only a team without an engine is linked here, so the trail leads back to the list, not to an engine.
         <Page
             title={m.engines_new_title()}
             width="narrow"
@@ -534,6 +541,13 @@ function NewEngineContent(props: { readonly search: NewEngineSearch }) {
                 <Crumb key="engines" to="/engines">
                     {m.nav_teams()}
                 </Crumb>,
+                ...(project === undefined
+                    ? []
+                    : [
+                          <Crumb key={project.teamId} to="/teams/$teamId" params={{ teamId: project.teamId }}>
+                              {project.name}
+                          </Crumb>,
+                      ]),
             ]}
         >
             {canLink && session.licensing ? (

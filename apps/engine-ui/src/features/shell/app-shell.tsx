@@ -1,11 +1,14 @@
 import { BrandLockup, BrandMark, Button, Drawer, IconButton, SkipLink, useToast } from '@ptbk/ui';
+import { useQuery } from '@tanstack/react-query';
 import { Outlet, useMatches } from '@tanstack/react-router';
 import { LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useState } from 'react';
 
 import { useBrowser } from '../../app/browser-context';
 import { cx } from '../../app/cx';
+import { useEngineApi } from '../../app/engine-api-context';
 import { m } from '../../paraglide/messages';
+import { engineInfoQueryOptions } from '../engine/engine-queries';
 import { useSetupOnly } from '../onboarding/setup-only';
 import { FeatureEventSync } from './feature-event-sync';
 import { ShellEngineSwitcher } from './shell-engine-switcher';
@@ -108,12 +111,21 @@ function FullShell() {
                 {/* Lists and tables use the screen; only very wide screens cap it, so rows stay scannable. Prose
                     keeps its own reading width (`Page`'s `width="reading"`, the chat column). */}
                 <div className={cx('mx-auto w-full max-w-page', fill && 'flex min-h-0 flex-1 flex-col')}>
+                    {!narrow && sidebar.collapsed ? <CollapsedProjectName /> : null}
                     <UiReloadSlot />
                     <LiveBrowserSlot />
                     <Outlet />
                 </div>
             </main>
         </div>
+    );
+}
+
+/** Keeps the current project in view when the sidebar shows only its switcher's icon. */
+function CollapsedProjectName() {
+    const { data: engine } = useQuery({ ...engineInfoQueryOptions(useEngineApi()), enabled: false });
+    return engine === undefined ? null : (
+        <p className="mb-1 shrink-0 text-sm font-medium text-text-muted [overflow-wrap:anywhere]">{engine.name}</p>
     );
 }
 

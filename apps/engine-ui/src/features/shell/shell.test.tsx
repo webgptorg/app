@@ -194,6 +194,7 @@ describe('app shell', () => {
 
         renderWithProviders({ path: '/settings', storage: first.storage });
         expect(await screen.findByRole('button', { name: 'Expand sidebar' })).toBeDefined();
+        expect(within(screen.getByRole('main')).getByText('Test engine')).toBeDefined();
         const nav = screen.getByRole('navigation', { name: 'Main' });
         expect(within(nav).getByRole('link', { name: 'Settings' })).toBeDefined();
     });
