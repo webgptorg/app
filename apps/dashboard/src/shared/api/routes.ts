@@ -26,7 +26,7 @@ import {
     problemStatusSchema,
     quotaSchema,
 } from '../billing';
-import { cloudOffer, providerId, DIGITALOCEAN_MONTHLY_USD } from '../vps';
+import { cloudOffer } from '../vps';
 import { engineLabelSchema } from '../engine-label';
 import { LINK_CODE_LIMITS } from '../link-code-limits';
 import { teamNameSchema } from '../team-name';
@@ -43,7 +43,7 @@ import {
     registrationResponseSchema,
 } from './webauthn';
 
-const idSchema = z.string().regex(/^[a-z2-7]{26}$/);
+export const idSchema = z.string().regex(/^[a-z2-7]{26}$/);
 const timestampSchema = z.number().int().nonnegative();
 /** 256-bit email tokens, base64url; they arrive in the link's fragment and are posted back by the SPA. */
 const emailTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
@@ -928,62 +928,6 @@ export const apiRoutes = {
         output: linkCodeViewSchema,
         // A full pending list returns 409. Exhausting the hourly issuance budget returns 429.
         errorCodes: ['not-entitled', 'engine-limit', 'link-code-limit'],
-    }),
-    getVpsLaunch: defineRoute({
-        method: 'GET',
-        path: '/api/engines/link-codes/:linkCodeId/vps',
-        auth: 'session',
-        permission: 'engine.link',
-        rateLimit: null,
-        input: { ...NO_INPUT, params: z.strictObject({ linkCodeId: idSchema }) },
-        output: z.strictObject({
-            offer: cloudOffer.nullable(),
-            reservation: z
-                .strictObject({
-                    provider: providerId,
-                    resourceId: z
-                        .string()
-                        .regex(/^[0-9]{1,16}$/)
-                        .nullable(),
-                })
-                .nullable(),
-        }),
-        errorCodes: [],
-    }),
-    authorizeVps: defineRoute({
-        method: 'POST',
-        path: '/api/engines/link-codes/:linkCodeId/vps/authorize',
-        auth: 'session',
-        permission: 'engine.link',
-        rateLimit: null,
-        input: {
-            ...NO_INPUT,
-            params: z.strictObject({ linkCodeId: idSchema }),
-            maxBodyBytes: 256,
-            body: z.strictObject({ provider: providerId }),
-        },
-        output: z.strictObject({ clientId: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/) }),
-        errorCodes: ['vps-unavailable'],
-    }),
-    launchVps: defineRoute({
-        method: 'POST',
-        path: '/api/engines/link-codes/:linkCodeId/vps',
-        auth: 'session',
-        permission: 'engine.link',
-        rateLimit: null,
-        input: {
-            ...NO_INPUT,
-            params: z.strictObject({ linkCodeId: idSchema }),
-            maxBodyBytes: 2048,
-            body: z.strictObject({
-                provider: providerId,
-                monthlyUsd: z.literal(DIGITALOCEAN_MONTHLY_USD),
-                code: z.string().min(1).max(512),
-                verifier: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
-            }),
-        },
-        output: z.strictObject({ submitted: z.literal(true) }),
-        errorCodes: ['vps-unavailable', 'provider-rejected', 'engine-limit', 'not-entitled'],
     }),
     /** The organization's codes still waiting for an engine, so an owner can see and cancel them. */
     listLinkCodes: defineRoute({

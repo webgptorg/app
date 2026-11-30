@@ -3,7 +3,7 @@ import type { Hono } from 'hono';
 import { sha256Hex } from '../../domain/auth/secrets';
 import { linkCodeIdSchema } from '../../domain/ids';
 import type { EngineCreationPolicy } from '../../domain/registration/engine-creation-policy';
-import { apiRoutes } from '../../shared/api/routes';
+import { vpsRoutes } from '../../shared/api/vps';
 import type { DashboardDeps } from '../deps';
 import type { RouteBinder } from './bind-route';
 
@@ -18,7 +18,7 @@ export function bindVpsRoutes(
             ? await deps.installReleases.current(fallback, signal)
             : undefined;
     };
-    deps.routes.bind(router, mount, apiRoutes.getVpsLaunch, async ({ input, request, session }) => {
+    deps.routes.bind(router, mount, vpsRoutes.getVpsLaunch, async ({ input, request, session }) => {
         const id = linkCodeIdSchema.parse(input.params.linkCodeId);
         const org = session.actor.orgId;
         const state = await deps.linkCodes.findState(org, id, deps.clock.nowMs());
@@ -31,7 +31,7 @@ export function bindVpsRoutes(
             : null;
         return { kind: 'ok', body: { reservation, offer } };
     });
-    deps.routes.bind(router, mount, apiRoutes.authorizeVps, async ({ input, request, session }) => {
+    deps.routes.bind(router, mount, vpsRoutes.authorizeVps, async ({ input, request, session }) => {
         const id = linkCodeIdSchema.parse(input.params.linkCodeId);
         const org = session.actor.orgId;
         const state = await deps.linkCodes.findState(org, id, deps.clock.nowMs());
@@ -46,7 +46,7 @@ export function bindVpsRoutes(
             return { kind: 'problem', status: 409, code: 'vps-unavailable' };
         return { kind: 'ok', body: { clientId: await provider.clientId(request.signal) } };
     });
-    deps.routes.bind(router, mount, apiRoutes.launchVps, async ({ input, session, request }) => {
+    deps.routes.bind(router, mount, vpsRoutes.launchVps, async ({ input, session, request }) => {
         const { orgId, userId } = session.actor;
         const id = linkCodeIdSchema.parse(input.params.linkCodeId);
         const state = await deps.linkCodes.findState(orgId, id, deps.clock.nowMs());

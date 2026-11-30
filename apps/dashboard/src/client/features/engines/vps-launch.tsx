@@ -2,7 +2,8 @@ import { Button, ExternalLink } from '@ptbk/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { m } from '../../../paraglide/messages';
-import { apiRoutes, type EngineView } from '../../../shared/api/routes';
+import type { EngineView } from '../../../shared/api/routes';
+import { vpsRoutes } from '../../../shared/api/vps';
 import type { CloudOffer, VpsProviderId } from '../../../shared/vps';
 import { VPS_PROVIDERS } from '../../../shared/vps-catalog';
 import { useApiClient } from '../../api/api-client-context';
@@ -25,7 +26,7 @@ export function VpsButtons(props: { readonly offers: readonly CloudOffer[]; read
         setBusy(true);
         try {
             const { clientId } = dataOrThrow(
-                await api.call(apiRoutes.authorizeVps, {
+                await api.call(vpsRoutes.authorizeVps, {
                     params: { linkCodeId: props.link },
                     body: { provider: offer.provider },
                 }),
@@ -76,7 +77,7 @@ export function VpsProgress({ link, provider }: { readonly link: string; readonl
     const launch = useQuery({
         queryKey: ['vps', link],
         queryFn: async ({ signal }) =>
-            dataOrThrow(await api.call(apiRoutes.getVpsLaunch, { params: { linkCodeId: link } }, signal)),
+            dataOrThrow(await api.call(vpsRoutes.getVpsLaunch, { params: { linkCodeId: link } }, signal)),
         enabled: status.data?.status === 'pending',
         refetchInterval: (q) => (q.state.data?.reservation?.resourceId === null ? 10_000 : false),
     });
@@ -132,7 +133,7 @@ function ConfirmVps({ org }: { readonly org: string }) {
         sending.current = true;
         setBusy(true);
         try {
-            const result = await api.call(apiRoutes.launchVps, {
+            const result = await api.call(vpsRoutes.launchVps, {
                 params: { linkCodeId: attempt.link },
                 body: {
                     provider: attempt.provider,
