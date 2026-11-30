@@ -127,7 +127,8 @@ export function createWebRiskApi(deps: {
     ): Promise<unknown> {
         const response = await deps.fetch(`${WEB_RISK_ORIGIN}/v1/${method}?${query.toString()}`, {
             headers: { Accept: 'application/json', 'User-Agent': deps.userAgent, 'X-Goog-Api-Key': deps.apiKey },
-            redirect: 'error',
+            // Workers reject `redirect: 'error'`; a 3xx under `manual` is simply not ok.
+            redirect: 'manual',
             signal,
         });
         if (!response.ok) {
