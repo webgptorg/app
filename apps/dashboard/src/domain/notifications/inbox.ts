@@ -55,8 +55,11 @@ export async function readInbox(deps: InboxDeps, actor: TeamActor): Promise<Inbo
         deps.teams.list(actor.orgId),
         visibleEngineIds(deps, actor),
     ]);
+    // A team lends its name to its only project; one of several projects goes by its own (ADR 0026).
     const teamNames = new Map(
-        teams.flatMap((team) => team.engineIds.map((engineId) => [engineId, team.name] as const)),
+        teams.flatMap((team) =>
+            team.engineIds.length === 1 ? team.engineIds.map((id) => [id, team.name] as const) : [],
+        ),
     );
     const byId = new Map(
         engines.filter((engine) => engine.status === 'active').map((engine) => [engine.engineId, engine]),

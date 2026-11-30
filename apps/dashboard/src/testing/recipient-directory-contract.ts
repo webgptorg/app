@@ -8,7 +8,7 @@ import type { EngineRecord } from '../domain/registration/engine-store';
 import type { HeartbeatEngineReader } from '../domain/status/heartbeat-engine-reader';
 import type { TeamRole } from '../domain/roles';
 import type { MemberAccess } from '../domain/teams/team-store';
-import { engineLabelSchema } from '../shared/engine-label';
+import { engineLabel, engineLabelSchema } from '../shared/engine-label';
 import { testAccount } from './auth-store-contract';
 import { createTestEngine, engineRecord } from './test-engine';
 
@@ -27,6 +27,8 @@ export interface RecipientDirectoryFixture {
         name: string,
         people: readonly (readonly [UserId, MemberAccess, TeamRole?])[],
     ): Promise<void>;
+    /** Binds another engine to the team `addTeam` made for `teamEngineId`: a team of several projects (ADR 0026). */
+    addToTeam(teamEngineId: EngineId, engineId: EngineId): Promise<void>;
     /** A link code `userId` made and the engine redeemed: who linked the project. */
     addLinker(orgId: OrgId, engineId: EngineId, userId: UserId): Promise<void>;
     /** An unanswered access ticket for `userId` to the engine, noticed or not, issued at `issuedAt`. */
@@ -193,6 +195,17 @@ export function describeRecipientDirectoryContract(name: string, makeFixture: ()
                 project: { label: 'Sales bot', hostname: labelled.hostname, active: false },
             });
             expect(await fixture.directory.place(org.orgId, null, signal)).toEqual({ orgName: null, project: null });
+        });
+
+        it('names a project after its team only while the team has no other project', async () => {
+            const second = engineRecord(await createTestEngine(), org.orgId);
+            await fixture.addEngine(second);
+            await fixture.addToTeam(engine.engineId, second.engineId);
+            for (const project of [engine.engineId, second.engineId]) {
+                expect((await fixture.directory.place(org.orgId, project, signal))?.project?.label).toBe(
+                    engineLabel({ engineId: project, label: null }),
+                );
+            }
         });
 
         it('lists who still waits for approval, from noticed tickets only', async () => {

@@ -22,17 +22,19 @@ import { InviteOffers } from './invite-offers';
 import { OpenTeamButton } from './open-team-button';
 import { TeamNameDialog } from './team-name-dialog';
 import { teamKeys, teamsQuery } from './team-queries';
+import { LinkProjectButton, ProjectRow } from './project-row';
 
 const MANAGE_PERMISSION = 'team.manage';
 const LINK_PERMISSION = 'engine.link';
+const TEAM_LINK_PERMISSION = 'team.engine.link';
 
 /**
- * Two lines that never fight for one: who it is (mark, name, address), then how it is (status, people). On a phone the
- * second line moves under the name instead of squeezing the address into an ellipsis.
+ * A team with one project, as teams v1 showed it: one row, the team's name over the project's address, so the many
+ * teams made one per project read as projects. Two lines that never fight for one: who it is, then how it is.
  */
-function TeamRow(props: { readonly team: TeamView; readonly engine: EngineView | undefined }) {
+function SingleProjectTeam(props: { readonly team: TeamView; readonly engine: EngineView | undefined }) {
     const { team, engine } = props;
-    const name = engineDisplayName(team, engine);
+    const name = engine === undefined ? team.name : engineDisplayName(team, engine);
     return (
         <li className="flex items-center gap-3 py-3">
             <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-4">
@@ -44,13 +46,7 @@ function TeamRow(props: { readonly team: TeamView; readonly engine: EngineView |
                     </EngineIdentity>
                 </span>
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1 ps-9 text-xs text-text-muted tabular-nums sm:ps-0">
-                    {engine === undefined ? (
-                        team.engineIds.length === 0 ? (
-                            <span>{m.team_no_engine()}</span>
-                        ) : null
-                    ) : (
-                        <EngineStatusPill engine={engine} />
-                    )}
+                    {engine === undefined ? null : <EngineStatusPill engine={engine} />}
                     <span>{m.team_people_count({ count: team.memberCount })}</span>
                 </span>
             </div>
@@ -59,7 +55,52 @@ function TeamRow(props: { readonly team: TeamView; readonly engine: EngineView |
     );
 }
 
-/** Creates a team, then goes straight to linking its engine (teams spec, "Dashboard UI"). */
+/**
+ * A team and its projects under it (ADR 0026): the team's name leads to its page, each project row is the same as on
+ * that page. A team without projects says so, with "Link a project" for whoever may.
+ */
+function TeamGroup(props: { readonly team: TeamView; readonly engines: readonly EngineView[] | undefined }) {
+    const { team } = props;
+    const [only, ...others] = team.engineIds;
+    if (only !== undefined && others.length === 0) {
+        return <SingleProjectTeam team={team} engine={props.engines?.find((engine) => engine.engineId === only)} />;
+    }
+    return (
+        <li className="flex flex-col gap-1 py-4 first:pt-0">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <h2 className="min-w-0 text-base font-semibold [overflow-wrap:anywhere]">
+                    <Link to="/teams/$teamId" params={{ teamId: team.teamId }} variant="standalone">
+                        {team.name}
+                    </Link>
+                </h2>
+                <span className="text-xs text-text-muted tabular-nums">
+                    {m.team_people_count({ count: team.memberCount })}
+                </span>
+            </div>
+            {team.engineIds.length === 0 ? (
+                <div className="flex flex-wrap items-center gap-3 py-2 text-sm text-text-muted">
+                    {m.team_no_engine_body()}
+                    {team.permissions.includes(TEAM_LINK_PERMISSION) ? (
+                        <LinkProjectButton teamId={team.teamId} primary />
+                    ) : null}
+                </div>
+            ) : (
+                <ul className="divide-y divide-hairline">
+                    {team.engineIds.map((engineId) => (
+                        <ProjectRow
+                            key={engineId}
+                            team={team}
+                            engineId={engineId}
+                            engine={props.engines?.find((engine) => engine.engineId === engineId)}
+                        />
+                    ))}
+                </ul>
+            )}
+        </li>
+    );
+}
+
+/** Creates a team, then goes straight to linking its first project (teams spec, "Dashboard UI"). */
 function NewTeamButton(props: { readonly primary: boolean }) {
     const api = useApiClient();
     const navigate = useNavigate();
@@ -105,7 +146,10 @@ function NewTeamButton(props: { readonly primary: boolean }) {
     );
 }
 
-/** `/teams`, the signed-in landing page: every team for owners and admins, a member's own teams otherwise. */
+/**
+ * `/engines`, the signed-in landing page: projects grouped by team, every team for owners and admins and a member's own
+ * teams otherwise.
+ */
 export function TeamListPage() {
     const api = useApiClient();
     const session = useSession();
@@ -113,7 +157,6 @@ export function TeamListPage() {
     const canLink = session.activeOrg.permissions.includes(LINK_PERMISSION);
     const teams = useQuery(teamsQuery(api));
     const engines = useQuery(enginesQuery(api));
-    const engineOf = (team: TeamView) => engines.data?.find((engine) => engine.engineId === team.engineIds[0]);
 
     function content() {
         if (teams.isPending) {
@@ -145,9 +188,9 @@ export function TeamListPage() {
             );
         }
         return (
-            <ul className="-mt-3 divide-y divide-hairline" aria-label={m.teams_title()}>
+            <ul className="divide-y divide-hairline" aria-label={m.teams_title()}>
                 {teams.data.map((team) => (
-                    <TeamRow key={team.teamId} team={team} engine={engineOf(team)} />
+                    <TeamGroup key={team.teamId} team={team} engines={engines.data} />
                 ))}
             </ul>
         );

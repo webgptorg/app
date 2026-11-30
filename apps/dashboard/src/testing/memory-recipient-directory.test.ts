@@ -50,6 +50,10 @@ describeRecipientDirectoryContract('memory', () => {
             }
             return Promise.resolve();
         },
+        addToTeam(teamEngineId, engineId) {
+            teams.state.engineTeams.set(engineId, teamIdSchema.parse(teamEngineId));
+            return Promise.resolve();
+        },
         addLinker(orgId, engineId, userId) {
             const id = newLinkCodeId(cryptoRandom);
             registration.state.linkCodes.set(id, {

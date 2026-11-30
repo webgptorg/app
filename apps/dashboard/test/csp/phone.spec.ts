@@ -65,17 +65,17 @@ test('sign up, subscribe, add a project and invite someone on a phone', async ({
     await expectNoSidewaysScroll(page, '/billing');
 
     await page.goto('/engines');
-    await page.getByRole('button', { name: 'New project' }).tap();
+    await page.getByRole('button', { name: 'New team' }).tap();
     // A dialog is a sheet on the bottom edge: the whole width, its actions under the thumb.
-    const create = page.getByRole('dialog', { name: 'New project' });
+    const create = page.getByRole('dialog', { name: 'New team' });
     await create.evaluate((element) =>
         Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
     );
     const sheet = await create.boundingBox();
     expect(sheet?.width).toBe(PHONE.width);
     expect(Math.round((sheet?.y ?? 0) + (sheet?.height ?? 0))).toBe(PHONE.height);
-    await create.getByLabel('Project name').fill('Acme customer support');
-    await create.getByRole('button', { name: 'Create and link a project' }).tap();
+    await create.getByLabel('Team name').fill('Acme customer support');
+    await create.getByRole('button', { name: 'Create team' }).tap();
     await expect(page).toHaveURL(/\/engines\/new\?.*link=[a-z2-7]{26}/);
     await expectNoSidewaysScroll(page, '/engines/new');
 
