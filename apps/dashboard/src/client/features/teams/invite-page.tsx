@@ -348,7 +348,7 @@ export function Joined(props: { readonly teamIds: readonly string[] }) {
         );
     }
     const engines = (teams.data ?? []).filter(
-        (team) => props.teamIds.includes(team.teamId) && team.engineId !== null && team.isMember,
+        (team) => props.teamIds.includes(team.teamId) && team.engineIds.length > 0 && team.isMember,
     );
     const [only, ...others] = engines;
     return (
@@ -374,7 +374,7 @@ export function Joined(props: { readonly teamIds: readonly string[] }) {
 }
 
 function ContinueToEngine(props: { readonly team: TeamView }) {
-    const { mutate, isPending, isError } = useOpenTeam(props.team.teamId);
+    const { mutate, isPending, isError } = useOpenTeam(props.team.teamId, props.team.engineIds[0] ?? null);
     useEffect(() => {
         const timer = setTimeout(() => {
             mutate();
@@ -425,7 +425,7 @@ function EngineChoices(props: { readonly teams: readonly TeamView[] }) {
 }
 
 function OpenEngine(props: { readonly team: TeamView }) {
-    const open = useOpenTeam(props.team.teamId);
+    const open = useOpenTeam(props.team.teamId, props.team.engineIds[0] ?? null);
     return (
         <Button
             variant="secondary"

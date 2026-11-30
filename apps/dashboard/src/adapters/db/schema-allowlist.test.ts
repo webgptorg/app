@@ -67,7 +67,9 @@ const ALLOWLIST: Readonly<Record<string, readonly string[]>> = {
     ],
     // Teams (ADR 0018): a name the organization typed, and who is in it. No engine content.
     teams: ['id', 'org_id', 'name', 'created_at', 'deleted_at'],
-    team_members: ['team_id', 'user_id', 'created_at', 'access'],
+    team_members: ['team_id', 'user_id', 'created_at', 'access', 'role'],
+    // What the engine told us of a person's access to one project (ADR 0026): a state, never anything from inside it.
+    engine_access: ['engine_id', 'user_id', 'access', 'updated_at'],
     // Access tickets the dashboard signed: which person it sent to which engine, and the engine's ack. Never the ticket.
     access_tickets: [
         'id',

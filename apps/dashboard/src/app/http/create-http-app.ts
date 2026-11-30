@@ -79,6 +79,7 @@ export function createHttpApp(deps: HttpAppDeps): HttpApp {
         rateLimiter: deps.rateLimiter,
         logger: deps.logger,
         resolveSession: (token) => accounts.resolveSession(token),
+        resolveTeamRole: (orgId, teamId, userId) => deps.teams.memberRole(orgId, teamId, userId),
         authenticateRelay: (authorization, defer) => authenticateRelay(deps, authorization, defer),
         routeTemplates,
         signatures: {

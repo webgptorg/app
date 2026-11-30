@@ -6,6 +6,7 @@ import type { OrgId, UserId } from '../domain/ids';
 import type { RecipientDirectory } from '../domain/notifications/recipient-directory';
 import type { EngineRecord } from '../domain/registration/engine-store';
 import type { HeartbeatEngineReader } from '../domain/status/heartbeat-engine-reader';
+import type { TeamRole } from '../domain/roles';
 import type { MemberAccess } from '../domain/teams/team-store';
 import { engineLabelSchema } from '../shared/engine-label';
 import { testAccount } from './auth-store-contract';
@@ -19,12 +20,12 @@ export interface RecipientDirectoryFixture {
     /** A user in `orgId` with a role the closed union may not know yet, as a later team role would be stored. */
     addMember(orgId: OrgId, user: UserRecord, role: string): Promise<void>;
     addEngine(engine: EngineRecord): Promise<void>;
-    /** A team named `name` holding the engine and these people, with their access. */
+    /** A team named `name` holding the engine and these people, with their access to it and their team role. */
     addTeam(
         orgId: OrgId,
         engineId: EngineId,
         name: string,
-        people: readonly (readonly [UserId, MemberAccess])[],
+        people: readonly (readonly [UserId, MemberAccess, TeamRole?])[],
     ): Promise<void>;
     /** A link code `userId` made and the engine redeemed: who linked the project. */
     addLinker(orgId: OrgId, engineId: EngineId, userId: UserId): Promise<void>;
@@ -113,6 +114,40 @@ export function describeRecipientDirectoryContract(name: string, makeFixture: ()
             );
             // The owner is not in the team, so the engine never approved them; the linker manages it regardless.
             expect(ids(managers)).toEqual(ids([admin, linker].map(asUser)));
+        });
+
+        it('makes a team admin with approved access a team-admin manager of their team’s projects only', async () => {
+            const teamAdmin = testAccount(`g-member-${crypto.randomUUID()}@example.test`).user;
+            const waitingAdmin = testAccount(`h-member-${crypto.randomUUID()}@example.test`).user;
+            await fixture.addMember(org.orgId, teamAdmin, 'member');
+            await fixture.addMember(org.orgId, waitingAdmin, 'member');
+            const sales = engineRecord(await createTestEngine(), org.orgId);
+            await fixture.addEngine(sales);
+            await fixture.addTeam(org.orgId, sales.engineId, 'Sales', [
+                [teamAdmin.id, 'approved', 'admin'],
+                [waitingAdmin.id, 'waiting', 'admin'],
+            ]);
+            expect(await fixture.directory.member(org.orgId, sales.engineId, teamAdmin.id, signal)).toMatchObject({
+                role: 'team-admin',
+                manager: true,
+                approved: true,
+            });
+            expect(await fixture.directory.member(org.orgId, sales.engineId, waitingAdmin.id, signal)).toMatchObject({
+                role: 'team-admin',
+                manager: false,
+            });
+            const managers = await fixture.directory.resolve(
+                org.orgId,
+                sales.engineId,
+                { kind: 'project-managers' },
+                signal,
+            );
+            expect(ids(managers)).toEqual([teamAdmin.id]);
+            expect(await fixture.directory.member(org.orgId, engine.engineId, teamAdmin.id, signal)).toBeNull();
+            expect(await fixture.directory.member(org.orgId, null, teamAdmin.id, signal)).toMatchObject({
+                role: 'member',
+                manager: false,
+            });
         });
 
         it('names org managers and single people, and only people who still see the project', async () => {

@@ -6,12 +6,11 @@ import { newOrgAuditEntryId, newTeamId, type TeamId, type UserId } from '../ids'
 import type { Clock } from '../ports/clock';
 import type { Logger } from '../ports/logger';
 import type { Random } from '../ports/random';
-import type { EngineStore } from '../registration/engine-store';
+import type { TeamRole } from '../roles';
 import type { TeamAudit, TeamPersonRecord, TeamRecord, TeamStore } from './team-store';
 
 export interface TeamDeps {
     readonly teams: TeamStore;
-    readonly engines: Pick<EngineStore, 'revoke'>;
     readonly clock: Clock;
     readonly random: Random;
     readonly logger: Logger;
@@ -45,7 +44,7 @@ export async function findVisibleTeam(
     return null;
 }
 
-/** The engines a member may see; null means every engine of the organization. */
+/** The projects a member may see, their teams' ones; null means every engine of the organization. */
 export async function visibleEngineIds(
     deps: Pick<TeamDeps, 'teams'>,
     actor: TeamActor,
@@ -58,32 +57,24 @@ export async function createTeam(deps: TeamDeps, actor: TeamActor, name: TeamNam
     const id = newTeamId(deps.random);
     await deps.teams.create({ id, orgId: actor.orgId, name, createdAt: audit.at }, actor.userId, audit);
     deps.logger.info('teams.created', { teamId: id });
-    return { id, orgId: actor.orgId, name, createdAt: audit.at, engineId: null, memberCount: 1 };
+    return { id, orgId: actor.orgId, name, createdAt: audit.at, engineIds: [], memberCount: 1 };
 }
 
 export function renameTeam(deps: TeamDeps, actor: TeamActor, teamId: TeamId, name: TeamName) {
     return deps.teams.rename(actor.orgId, teamId, name, teamAudit(deps, actor));
 }
 
-/**
- * The team's engine is revoked first, as `engine.revoke` would, so relays stop routing it; then the team goes with its
- * people. The engine keeps running on its machine with its data.
- */
+/** Only an empty team goes (ADR 0026): its projects are removed first, each on its own, so nothing is revoked here. */
 export async function deleteTeam(
     deps: TeamDeps,
     actor: TeamActor,
     teamId: TeamId,
-): Promise<{ readonly kind: 'deleted'; readonly engineId: EngineId | null } | { readonly kind: 'not-found' }> {
-    const team = await deps.teams.find(actor.orgId, teamId);
-    if (team === null) {
-        return { kind: 'not-found' };
-    }
-    if (team.engineId !== null) {
-        await deps.engines.revoke(actor.orgId, team.engineId, teamAudit(deps, actor));
-    }
+): Promise<'deleted' | 'not-found' | 'has-projects'> {
     const outcome = await deps.teams.delete(actor.orgId, teamId, teamAudit(deps, actor));
-    deps.logger.info('teams.deleted', { teamId });
-    return outcome === 'deleted' ? { kind: 'deleted', engineId: team.engineId } : { kind: 'not-found' };
+    if (outcome === 'deleted') {
+        deps.logger.info('teams.deleted', { teamId });
+    }
+    return outcome;
 }
 
 export async function listTeamMembers(
@@ -113,8 +104,25 @@ export async function mayActOn(
 }
 
 /**
- * Also the way out of a team for the actor themselves (`team.leave`). Leaving the team queues a revocation on its
- * engine, so an admin taking an owner out would be the removal `removeFromOrg` refuses, one team at a time.
+ * Org managers act on anyone but an owner (only an owner does); a team admin, who reached this through their own team,
+ * only on org members (ADR 0026): taking someone out queues revocations on every project of the team, so a team admin
+ * must not be able to lock an org manager out.
+ */
+async function mayRemoveFromTeam(
+    deps: { readonly teams: Pick<TeamStore, 'listOrgMembers'> },
+    actor: TeamActor,
+    userId: UserId,
+): Promise<boolean> {
+    if (seesAllTeams(actor) || userId === actor.userId) {
+        return mayActOn(deps, actor, userId);
+    }
+    const target = (await deps.teams.listOrgMembers(actor.orgId)).find((member) => member.userId === userId);
+    return target === undefined || target.role === 'member';
+}
+
+/**
+ * Also the way out of a team for the actor themselves (`team.leave`). Leaving the team queues a revocation on each of
+ * its projects, so an admin taking an owner out would be the removal `removeFromOrg` refuses, one team at a time.
  */
 export async function removeTeamMember(
     deps: TeamDeps,
@@ -122,8 +130,22 @@ export async function removeTeamMember(
     teamId: TeamId,
     userId: UserId,
 ): Promise<'removed' | 'not-found' | 'forbidden'> {
-    if (!(await mayActOn(deps, actor, userId))) {
+    if (!(await mayRemoveFromTeam(deps, actor, userId))) {
         return 'forbidden';
     }
     return deps.teams.removeMember(actor.orgId, teamId, userId, teamAudit(deps, actor));
+}
+
+/** Appoints or demotes a team admin (`team.roles.manage`); as everywhere, only an owner acts on an owner. */
+export async function setTeamRole(
+    deps: TeamDeps,
+    actor: TeamActor,
+    teamId: TeamId,
+    userId: UserId,
+    role: TeamRole,
+): Promise<'changed' | 'unchanged' | 'not-found' | 'forbidden'> {
+    if (!(await mayActOn(deps, actor, userId))) {
+        return 'forbidden';
+    }
+    return deps.teams.setMemberRole(actor.orgId, teamId, userId, role, teamAudit(deps, actor));
 }

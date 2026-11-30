@@ -60,6 +60,7 @@ interface Row {
 
 /** Everyone the team page lists, in one order: people in the team, then those on their way in or out. */
 function rows(
+    engineId: string | null,
     members: readonly TeamMemberView[],
     removing: readonly PersonView[],
     refused: readonly RefusedView[],
@@ -70,7 +71,7 @@ function rows(
             key: person.userId,
             email: person.email,
             role: person.role,
-            state: accessState(person.access),
+            state: accessState(person.access.find((project) => project.engineId === engineId)?.access ?? 'none'),
             userId: person.userId,
         })),
         ...invites.map((invite) => ({
@@ -231,7 +232,8 @@ function TeamMenu(props: { readonly team: TeamView }) {
                   },
               ]
             : []),
-        ...(permissions.includes(DELETE)
+        // A team with projects is refused (ADR 0026): they are removed first, each on its own page.
+        ...(permissions.includes(DELETE) && props.team.engineIds.length === 0
             ? [
                   { kind: 'separator' as const, id: 'sep' },
                   {
@@ -275,7 +277,7 @@ function TeamMenu(props: { readonly team: TeamView }) {
                     ? { error: ceremonyFailureMessage(remove.error.failure, 'authenticate') }
                     : {})}
                 title={m.team_delete_title({ name: props.team.name })}
-                description={props.team.engineId === null ? m.team_delete_body_no_engine() : m.team_delete_body()}
+                description={m.team_delete_body_no_engine()}
                 confirmLabel={m.team_delete()}
                 tone="danger"
                 confirmPhrase={props.team.name}
@@ -326,13 +328,14 @@ export function TeamPage(props: { readonly teamId: string }) {
         );
     }
     const view = team.data.team;
-    const engine = engines.data?.find((candidate) => candidate.engineId === view.engineId);
+    const [engineId = null] = view.engineIds;
+    const engine = engines.data?.find((candidate) => candidate.engineId === engineId);
     const name = engineDisplayName(view, engine);
-    const people = rows(team.data.members, team.data.removing, team.data.refused, team.data.invites);
+    const people = rows(engineId, team.data.members, team.data.removing, team.data.refused, team.data.invites);
     return (
         <Page
             title={name}
-            leading={<EngineMark engineId={view.engineId} name={name} size="md" />}
+            leading={<EngineMark engineId={engineId} name={name} size="md" />}
             breadcrumbs={[
                 <Crumb key="engines" to="/engines">
                     {m.nav_teams()}
@@ -345,7 +348,7 @@ export function TeamPage(props: { readonly teamId: string }) {
                 </>
             }
             description={
-                view.engineId === null ? undefined : (
+                engineId === null ? undefined : (
                     <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         {engine === undefined ? null : <EngineStatusPill engine={engine} />}
                         {engine === undefined || engine.hostname === name ? null : (
@@ -353,7 +356,7 @@ export function TeamPage(props: { readonly teamId: string }) {
                         )}
                         <ButtonLink
                             to="/engines/$engineId"
-                            params={{ engineId: view.engineId }}
+                            params={{ engineId }}
                             variant="ghost"
                             size="sm"
                             className="-ms-2"
@@ -365,7 +368,7 @@ export function TeamPage(props: { readonly teamId: string }) {
                 )
             }
         >
-            {view.engineId === null ? (
+            {engineId === null ? (
                 <Banner tone="info">
                     <span className="flex flex-wrap items-center gap-3">
                         {m.team_no_engine_body()}
@@ -380,7 +383,7 @@ export function TeamPage(props: { readonly teamId: string }) {
             <Section
                 title={m.team_people_title()}
                 count={people.length}
-                {...(view.engineId === null ? {} : { description: m.team_access_note() })}
+                {...(engineId === null ? {} : { description: m.team_access_note() })}
                 {...(permissions.includes(INVITE)
                     ? {
                           actions: (
@@ -392,7 +395,7 @@ export function TeamPage(props: { readonly teamId: string }) {
                                   }}
                               >
                                   <UserPlus aria-hidden className="size-4" />
-                                  {view.engineId === null ? m.invite_open() : m.invite_to_engine()}
+                                  {engineId === null ? m.invite_open() : m.invite_to_engine()}
                               </Button>
                           ),
                       }
@@ -416,7 +419,7 @@ export function TeamPage(props: { readonly teamId: string }) {
             <InviteDialog
                 open={inviting}
                 teamIds={[view.teamId]}
-                {...(view.engineId === null ? {} : { engineName: name })}
+                {...(engineId === null ? {} : { engineName: name })}
                 onClose={() => {
                     setInviting(false);
                 }}

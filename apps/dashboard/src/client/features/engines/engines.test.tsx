@@ -487,7 +487,9 @@ describe('engine name', () => {
     const teamWith = (name: string): TeamView => ({
         teamId: 'tttttttttttttttttttttttttt',
         name: name as TeamView['name'],
-        engineId: ENGINE_ID as TeamView['engineId'],
+        engineIds: [ENGINE_ID as TeamView['engineIds'][number]],
+        role: 'member',
+        permissions: [],
         memberCount: 1,
         isMember: true,
         createdAt: NOW,
@@ -507,7 +509,7 @@ describe('engine name', () => {
     });
 
     it('invites people to the engine from its page, with its team ticked and the others still offered', async () => {
-        const other: TeamView = { ...teamWith('Contoso'), teamId: 'uuuuuuuuuuuuuuuuuuuuuuuuuu', engineId: null };
+        const other: TeamView = { ...teamWith('Contoso'), teamId: 'uuuuuuuuuuuuuuuuuuuuuuuuuu', engineIds: [] };
         const app = renderApp({
             path: `/engines/${ENGINE_ID}`,
             session: session({ permissions: ['engine.read', 'team.read', 'org.members.manage'] }),
@@ -1006,7 +1008,9 @@ describe('unfinished setup', () => {
                             {
                                 teamId: 'tttttttttttttttttttttttttt',
                                 name: 'Northwind' as TeamView['name'],
-                                engineId: ENGINE_ID as TeamView['engineId'],
+                                engineIds: [ENGINE_ID as TeamView['engineIds'][number]],
+                                role: 'member',
+                                permissions: [],
                                 memberCount: 1,
                                 isMember: true,
                                 createdAt: NOW,

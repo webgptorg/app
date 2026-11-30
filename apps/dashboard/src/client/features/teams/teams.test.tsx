@@ -42,7 +42,9 @@ function team(overrides: Partial<TeamView> = {}): TeamView {
     return {
         teamId: TEAM_ID,
         name: 'Northwind' as TeamView['name'],
-        engineId: ENGINE_ID as TeamView['engineId'],
+        engineIds: [ENGINE_ID as TeamView['engineIds'][number]],
+        role: 'member',
+        permissions: [],
         memberCount: 3,
         isMember: true,
         createdAt: NOW,
@@ -62,9 +64,21 @@ function teamPage(api: ScriptedApi) {
         ok({
             team: team(),
             members: [
-                { ...person('ann@example.test', 'member', 'a1aaaaaaaaaaaaaaaaaaaaaaaa'), access: 'approved' as const },
-                { ...person('bob@example.test', 'member', 'b1bbbbbbbbbbbbbbbbbbbbbbbb'), access: 'waiting' as const },
-                { ...person('ada@example.test', 'owner', 'aaaaaaaaaaaaaaaaaaaaaaaaaa'), access: 'none' as const },
+                {
+                    ...person('ann@example.test', 'member', 'a1aaaaaaaaaaaaaaaaaaaaaaaa'),
+                    teamRole: 'member' as const,
+                    access: [{ engineId: ENGINE_ID as TeamView['engineIds'][number], access: 'approved' as const }],
+                },
+                {
+                    ...person('bob@example.test', 'member', 'b1bbbbbbbbbbbbbbbbbbbbbbbb'),
+                    teamRole: 'member' as const,
+                    access: [{ engineId: ENGINE_ID as TeamView['engineIds'][number], access: 'waiting' as const }],
+                },
+                {
+                    ...person('ada@example.test', 'owner', 'aaaaaaaaaaaaaaaaaaaaaaaaaa'),
+                    teamRole: 'member' as const,
+                    access: [{ engineId: ENGINE_ID as TeamView['engineIds'][number], access: 'none' as const }],
+                },
             ],
             removing: [person('cy@example.test', 'member', 'c1cccccccccccccccccccccccc')],
             refused: [
@@ -99,7 +113,7 @@ describe('teams list', () => {
                             team({
                                 teamId: OTHER_TEAM,
                                 name: 'Contoso' as TeamView['name'],
-                                engineId: null,
+                                engineIds: [],
                                 isMember: false,
                             }),
                         ],
@@ -214,7 +228,7 @@ describe('teams list', () => {
             path: '/teams',
             session: ADMIN,
             script: (api) => {
-                api.on(apiRoutes.createTeam, ok({ team: team({ engineId: null, memberCount: 1 }) }));
+                api.on(apiRoutes.createTeam, ok({ team: team({ engineIds: [], memberCount: 1 }) }));
                 api.on(
                     apiRoutes.linkEligibility,
                     ok({
@@ -377,11 +391,23 @@ describe('team page', () => {
                         members: [
                             {
                                 ...person('bob@example.test', 'member', 'b1bbbbbbbbbbbbbbbbbbbbbbbb'),
-                                access: 'approved' as const,
+                                teamRole: 'member' as const,
+                                access: [
+                                    {
+                                        engineId: ENGINE_ID as TeamView['engineIds'][number],
+                                        access: 'approved' as const,
+                                    },
+                                ],
                             },
                             {
                                 ...person('eve@example.test', 'owner', 'e1eeeeeeeeeeeeeeeeeeeeeeee'),
-                                access: 'approved' as const,
+                                teamRole: 'member' as const,
+                                access: [
+                                    {
+                                        engineId: ENGINE_ID as TeamView['engineIds'][number],
+                                        access: 'approved' as const,
+                                    },
+                                ],
                             },
                         ],
                         removing: [],
@@ -402,7 +428,15 @@ describe('team page', () => {
             session: { ...ADMIN, steppedUpUntil: NOW + 60_000 },
             script: (api) => {
                 teamPage(api);
-                api.on(apiRoutes.renameTeam, ok({ team: team({ name: 'Northwind EU' as TeamView['name'] }) }));
+                // Only an empty team can be deleted (ADR 0026).
+                api.on(
+                    apiRoutes.getTeam,
+                    ok({ team: team({ engineIds: [] }), members: [], removing: [], refused: [], invites: [] }),
+                );
+                api.on(
+                    apiRoutes.renameTeam,
+                    ok({ team: team({ name: 'Northwind EU' as TeamView['name'], engineIds: [] }) }),
+                );
                 api.on(apiRoutes.deleteTeam, ok(undefined));
             },
         });
@@ -427,6 +461,17 @@ describe('team page', () => {
         expect(await screen.findByText('Northwind deleted')).toBeTruthy();
     });
 
+    it('offers no delete while the team still has a project', async () => {
+        const app = renderApp({
+            path: `/teams/${TEAM_ID}`,
+            session: { ...ADMIN, steppedUpUntil: NOW + 60_000 },
+            script: teamPage,
+        });
+        await app.user.click(await screen.findByRole('button', { name: 'Actions for Northwind' }));
+        expect(screen.getByRole('menuitem', { name: 'Rename' })).toBeTruthy();
+        expect(screen.queryByRole('menuitem', { name: 'Delete project' })).toBeNull();
+    });
+
     it('offers to link an engine to a team without one, and says when a team is gone', async () => {
         const app = renderApp({
             path: `/teams/${TEAM_ID}`,
@@ -434,7 +479,7 @@ describe('team page', () => {
             script: (api) => {
                 api.on(
                     apiRoutes.getTeam,
-                    ok({ team: team({ engineId: null }), members: [], removing: [], refused: [], invites: [] }),
+                    ok({ team: team({ engineIds: [] }), members: [], removing: [], refused: [], invites: [] }),
                 );
             },
         });
@@ -586,7 +631,9 @@ describe('invitation page', () => {
             },
             { timeout: CONTINUE_DELAY_MS + 2000 },
         );
-        expect(app.api.callsTo(apiRoutes.createAccessTicket)).toEqual([{ params: { teamId: TEAM_ID } }]);
+        expect(app.api.callsTo(apiRoutes.createAccessTicket)).toEqual([
+            { params: { teamId: TEAM_ID, engineId: ENGINE_ID } },
+        ]);
     });
 
     it('signs an existing account in and joins, and lists several engines to open', async () => {
@@ -688,7 +735,7 @@ describe('invitation page', () => {
                 preview(api);
                 api.on(apiRoutes.acceptInvite, ok({ orgId: ORG_ID, teamIds: [TEAM_ID] }));
                 api.on(apiRoutes.setActiveOrg, ok(MEMBER));
-                joinedWith([team({ engineId: null })])(api);
+                joinedWith([team({ engineIds: [] })])(api);
             },
         });
         await app.user.click(await screen.findByRole('button', { name: 'Join Acme' }));

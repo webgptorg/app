@@ -36,7 +36,7 @@ function TeamRow(props: { readonly team: TeamView; readonly engine: EngineView |
         <li className="flex items-center gap-3 py-3">
             <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-4">
                 <span className="min-w-0 flex-1">
-                    <EngineIdentity engineId={team.engineId} name={name} hostname={engine?.hostname}>
+                    <EngineIdentity engineId={team.engineIds[0] ?? null} name={name} hostname={engine?.hostname}>
                         <Link to="/teams/$teamId" params={{ teamId: team.teamId }} variant="standalone">
                             {name}
                         </Link>
@@ -44,7 +44,7 @@ function TeamRow(props: { readonly team: TeamView; readonly engine: EngineView |
                 </span>
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1 ps-9 text-xs text-text-muted tabular-nums sm:ps-0">
                     {engine === undefined ? (
-                        team.engineId === null ? (
+                        team.engineIds.length === 0 ? (
                             <span>{m.team_no_engine()}</span>
                         ) : null
                     ) : (
@@ -107,7 +107,7 @@ export function TeamListPage() {
     const canLink = session.activeOrg.permissions.includes(LINK_PERMISSION);
     const teams = useQuery(teamsQuery(api));
     const engines = useQuery(enginesQuery(api));
-    const engineOf = (team: TeamView) => engines.data?.find((engine) => engine.engineId === team.engineId);
+    const engineOf = (team: TeamView) => engines.data?.find((engine) => engine.engineId === team.engineIds[0]);
 
     function content() {
         if (teams.isPending) {

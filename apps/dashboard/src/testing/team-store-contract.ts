@@ -13,6 +13,7 @@ import {
     type TeamId,
     type UserId,
 } from '../domain/ids';
+import type { EngineStore } from '../domain/registration/engine-store';
 import type { LinkCodeStore } from '../domain/registration/link-code-store';
 import type { OrgRole } from '../domain/roles';
 import type { InviteRecord, TeamAudit, TeamStore } from '../domain/teams/team-store';
@@ -26,6 +27,7 @@ const DAY = 24 * 60 * 60 * 1000;
 export interface TeamStoreFixture {
     readonly teams: TeamStore;
     readonly linkCodes: LinkCodeStore;
+    readonly engines: Pick<EngineStore, 'revoke'>;
     /** A personal organization with its owner. */
     addAccount(account: ReturnType<typeof testAccount>): Promise<void>;
     addMember(orgId: OrgId, user: UserRecord, role: OrgRole): Promise<void>;
@@ -70,7 +72,7 @@ export function describeTeamStoreContract(suite: string, makeFixture: () => Team
         }
 
         /** Registers an engine through a link code, then binds it as registration does. */
-        async function engineFor(teamId: TeamId | null, orgId = owner.orgId): Promise<EngineId> {
+        async function engineFor(teamId: TeamId | null, orgId = owner.orgId, linker = owner.userId): Promise<EngineId> {
             const engine = await createTestEngine();
             const id = newLinkCodeId(cryptoRandom);
             const codeHash = toBase64Url(cryptoRandom.bytes(32));
@@ -78,17 +80,17 @@ export function describeTeamStoreContract(suite: string, makeFixture: () => Team
                 id,
                 codeHash,
                 orgId,
-                createdByUserId: owner.userId,
+                createdByUserId: linker,
                 createdAt: NOW,
                 expiresAt: NOW + DAY,
                 ownerSetupCommitment: null,
             });
             if (teamId !== null) {
-                expect(await fixture.teams.attachLinkCode(orgId, id, teamId, NOW)).toBe('attached');
+                expect(await fixture.teams.attachLinkCode(orgId, id, teamId)).toBe('attached');
             }
-            expect(await fixture.linkCodes.redeemForNewEngine(codeHash, engineRecord(engine, orgId), null)).toBe(
-                'redeemed',
-            );
+            tick += 1;
+            const record = { ...engineRecord(engine, orgId), createdAt: tick };
+            expect(await fixture.linkCodes.redeemForNewEngine(codeHash, record, null)).toBe('redeemed');
             await fixture.teams.bindNewEngine(engine.engineId, {
                 teamId: newTeamId(cryptoRandom),
                 name: name('engine.example.test'),
@@ -116,9 +118,9 @@ export function describeTeamStoreContract(suite: string, makeFixture: () => Team
             const a = await team('Client A');
             const b = await team('Client B');
             await team('Elsewhere', other.orgId, other.userId);
-            expect((await fixture.teams.list(owner.orgId)).map((t) => [t.name, t.memberCount, t.engineId])).toEqual([
-                ['Client A', 1, null],
-                ['Client B', 1, null],
+            expect((await fixture.teams.list(owner.orgId)).map((t) => [t.name, t.memberCount, t.engineIds])).toEqual([
+                ['Client A', 1, []],
+                ['Client B', 1, []],
             ]);
             expect(await fixture.teams.find(other.orgId, a)).toBeNull();
             expect(await fixture.teams.addMember(owner.orgId, b, member.id, entry(owner.userId))).toBe('added');
@@ -143,10 +145,14 @@ export function describeTeamStoreContract(suite: string, makeFixture: () => Team
             expect(await fixture.teams.addMember(owner.orgId, a, other.userId, entry(owner.userId))).toBe('not-member');
             expect(await fixture.teams.addMember(other.orgId, a, other.userId, entry(other.userId))).toBe('not-found');
             expect(
-                (await fixture.teams.listMembers(owner.orgId, a)).map((person) => [person.email, person.role]),
+                (await fixture.teams.listMembers(owner.orgId, a)).map((person) => [
+                    person.email,
+                    person.role,
+                    person.teamRole,
+                ]),
             ).toEqual([
-                [member.email, 'member'],
-                [owner.user.email, 'owner'],
+                [member.email, 'member', 'member'],
+                [owner.user.email, 'owner', 'member'],
             ]);
             expect(await fixture.teams.listMembers(other.orgId, a)).toEqual([]);
         });
@@ -156,11 +162,11 @@ export function describeTeamStoreContract(suite: string, makeFixture: () => Team
             await fixture.teams.addMember(owner.orgId, a, member.id, entry(owner.userId));
             const named = await engineFor(a);
             const own = await engineFor(null);
-            expect((await fixture.teams.find(owner.orgId, a))?.engineId).toBe(named);
+            expect((await fixture.teams.find(owner.orgId, a))?.engineIds).toEqual([named]);
             const teams = await fixture.teams.list(owner.orgId);
-            expect(teams.map((t) => [t.name, t.engineId, t.memberCount])).toEqual([
-                ['Client A', named, 2],
-                ['engine.example.test', own, 1],
+            expect(teams.map((t) => [t.name, t.engineIds, t.memberCount])).toEqual([
+                ['Client A', [named], 2],
+                ['engine.example.test', [own], 1],
             ]);
             expect([...(await fixture.teams.engineIdsForUser(owner.orgId, member.id))]).toEqual([named]);
             expect((await fixture.teams.engineIdsForUser(owner.orgId, owner.userId)).size).toBe(2);
@@ -168,10 +174,11 @@ export function describeTeamStoreContract(suite: string, makeFixture: () => Team
             expect(await fixture.teams.list(owner.orgId)).toHaveLength(2);
         });
 
-        it('attaches a link code only to a team of the organization without an engine', async () => {
+        it('attaches a link code to a live team of the organization, also one that has projects', async () => {
             const a = await team();
             await engineFor(a);
-            const empty = await team('Empty');
+            const gone = await team('Gone');
+            await fixture.teams.delete(owner.orgId, gone, entry(owner.userId));
             const code = { id: newLinkCodeId(cryptoRandom), codeHash: toBase64Url(cryptoRandom.bytes(32)) };
             await fixture.linkCodes.insert({
                 ...code,
@@ -181,15 +188,17 @@ export function describeTeamStoreContract(suite: string, makeFixture: () => Team
                 expiresAt: NOW + DAY,
                 ownerSetupCommitment: null,
             });
-            expect(await fixture.teams.attachLinkCode(owner.orgId, code.id, a, NOW)).toBe('not-found');
-            expect(await fixture.teams.attachLinkCode(other.orgId, code.id, empty, NOW)).toBe('not-found');
-            expect(await fixture.teams.attachLinkCode(owner.orgId, newLinkCodeId(cryptoRandom), empty, NOW)).toBe(
-                'not-found',
-            );
-            expect(await fixture.teams.attachLinkCode(owner.orgId, code.id, empty, NOW)).toBe('attached');
+            expect(await fixture.teams.attachLinkCode(owner.orgId, code.id, gone)).toBe('not-found');
+            expect(await fixture.teams.attachLinkCode(other.orgId, code.id, a)).toBe('not-found');
+            expect(await fixture.teams.attachLinkCode(owner.orgId, newLinkCodeId(cryptoRandom), a)).toBe('not-found');
+            expect(await fixture.teams.isTeamLinkCode(owner.orgId, a, code.id)).toBe(false);
+            expect(await fixture.teams.attachLinkCode(owner.orgId, code.id, a)).toBe('attached');
+            expect(await fixture.teams.isTeamLinkCode(owner.orgId, a, code.id)).toBe(true);
+            expect(await fixture.teams.isTeamLinkCode(owner.orgId, gone, code.id)).toBe(false);
+            expect(await fixture.teams.isTeamLinkCode(other.orgId, a, code.id)).toBe(false);
         });
 
-        it('ends the team’s earlier pending code when a new one is attached, and no other team’s', async () => {
+        it('keeps the team’s earlier pending codes when a new one is attached: a team links several projects', async () => {
             const a = await team();
             const b = await team('Other');
             async function code(teamId: TeamId) {
@@ -204,17 +213,15 @@ export function describeTeamStoreContract(suite: string, makeFixture: () => Team
                     expiresAt: NOW + DAY,
                     ownerSetupCommitment: OwnerSetupCommitment.parse(toBase64Url(cryptoRandom.bytes(32))),
                 });
-                expect(await fixture.teams.attachLinkCode(owner.orgId, id, teamId, NOW + 1)).toBe('attached');
+                expect(await fixture.teams.attachLinkCode(owner.orgId, id, teamId)).toBe('attached');
                 return { id, codeHash };
             }
             const first = await code(a);
             const elsewhere = await code(b);
             const second = await code(a);
-            expect(await fixture.linkCodes.findState(owner.orgId, first.id, NOW + 1)).toEqual({ kind: 'expired' });
-            expect(await fixture.linkCodes.findRedeemable(first.codeHash, NOW + 1)).toBeNull();
-            expect(await fixture.storedCommitment(first.codeHash)).toBeNull();
+            expect(await fixture.storedCommitment(first.codeHash)).not.toBeNull();
             expect(await fixture.storedCommitment(second.codeHash)).not.toBeNull();
-            for (const kept of [second, elsewhere]) {
+            for (const kept of [first, second, elsewhere]) {
                 expect((await fixture.linkCodes.findRedeemable(kept.codeHash, NOW + 1))?.orgId).toBe(owner.orgId);
             }
         });
@@ -232,16 +239,122 @@ export function describeTeamStoreContract(suite: string, makeFixture: () => Team
             expect(await fixture.revocations(owner.orgId)).toEqual([{ engineId, userId: member.id }]);
         });
 
-        it('deletes a team: it disappears, its people leave and its engine hears of each', async () => {
+        it('deletes only a team without projects: it disappears and its people leave', async () => {
             const a = await team();
             const engineId = await engineFor(a);
             await fixture.teams.addMember(owner.orgId, a, member.id, entry(owner.userId));
+            expect(await fixture.teams.delete(owner.orgId, a, entry(owner.userId))).toBe('has-projects');
+            expect(await fixture.teams.find(owner.orgId, a)).not.toBeNull();
+            expect(await fixture.teams.isMember(owner.orgId, a, member.id)).toBe(true);
+
+            // A removed project is no project: the team is empty now.
+            await fixture.engines.revoke(owner.orgId, engineId, entry(owner.userId));
             expect(await fixture.teams.delete(owner.orgId, a, entry(owner.userId))).toBe('deleted');
             expect(await fixture.teams.find(owner.orgId, a)).toBeNull();
             expect(await fixture.teams.list(owner.orgId)).toEqual([]);
             expect(await fixture.teams.delete(owner.orgId, a, entry(owner.userId))).toBe('not-found');
-            expect((await fixture.revocations(owner.orgId)).map((r) => r.engineId)).toEqual([engineId, engineId]);
+            expect(await fixture.revocations(owner.orgId)).toEqual([]);
             expect(await fixture.teams.engineIdsForUser(owner.orgId, member.id)).toEqual(new Set());
+            expect((await fixture.auditActions(owner.orgId)).filter((action) => action === 'team.delete')).toHaveLength(
+                1,
+            );
+        });
+
+        it('holds several projects, oldest first, and leaves out removed ones', async () => {
+            const a = await team();
+            const first = await engineFor(a);
+            const second = await engineFor(a);
+            const third = await engineFor(a);
+            expect((await fixture.teams.find(owner.orgId, a))?.engineIds).toEqual([first, second, third]);
+            await fixture.engines.revoke(owner.orgId, second, entry(owner.userId));
+            expect((await fixture.teams.find(owner.orgId, a))?.engineIds).toEqual([first, third]);
+            expect((await fixture.teams.list(owner.orgId)).map((t) => t.engineIds)).toEqual([[first, third]]);
+            expect((await fixture.teams.listMembers(owner.orgId, a))[0]?.access.map((p) => p.engineId)).toEqual([
+                first,
+                third,
+            ]);
+        });
+
+        it('appoints and demotes team admins, only for people in a live team of the organization', async () => {
+            const a = await team();
+            await fixture.teams.addMember(owner.orgId, a, member.id, entry(owner.userId));
+            expect(await fixture.teams.memberRole(owner.orgId, a, member.id)).toBe('member');
+            expect(await fixture.teams.setMemberRole(owner.orgId, a, member.id, 'admin', entry(owner.userId))).toBe(
+                'changed',
+            );
+            expect(await fixture.teams.setMemberRole(owner.orgId, a, member.id, 'admin', entry(owner.userId))).toBe(
+                'unchanged',
+            );
+            expect(await fixture.teams.memberRole(owner.orgId, a, member.id)).toBe('admin');
+            expect(
+                (await fixture.teams.listMembers(owner.orgId, a)).find((p) => p.userId === member.id)?.teamRole,
+            ).toBe('admin');
+            expect(await fixture.teams.memberRole(other.orgId, a, member.id)).toBeNull();
+            expect(await fixture.teams.setMemberRole(other.orgId, a, member.id, 'member', entry(other.userId))).toBe(
+                'not-found',
+            );
+            const outsider = testAccount().user;
+            await fixture.addMember(owner.orgId, outsider, 'member');
+            expect(await fixture.teams.memberRole(owner.orgId, a, outsider.id)).toBeNull();
+            expect(await fixture.teams.setMemberRole(owner.orgId, a, outsider.id, 'admin', entry(owner.userId))).toBe(
+                'not-found',
+            );
+            expect(await fixture.teams.setMemberRole(owner.orgId, a, member.id, 'member', entry(owner.userId))).toBe(
+                'changed',
+            );
+            expect(await fixture.auditActions(owner.orgId)).toEqual([
+                'team.create',
+                'team.member.add',
+                'team.member.role',
+                'team.member.role',
+            ]);
+        });
+
+        it('queues a revocation on every project of the team, none on a removed one, and forgets the access', async () => {
+            const a = await team();
+            const first = await engineFor(a);
+            const removed = await engineFor(a);
+            const second = await engineFor(a);
+            await fixture.engines.revoke(owner.orgId, removed, entry(owner.userId));
+            await fixture.teams.addMember(owner.orgId, a, member.id, entry(owner.userId));
+            const issued = await ticket(a, first, member.id);
+            await fixture.teams.applyTicketAck(first, issued, 'approved', NOW + 1);
+            await ticket(a, second, member.id);
+            expect(await fixture.teams.removeMember(owner.orgId, a, member.id, entry(owner.userId))).toBe('removed');
+            const byEngine = (rows: readonly { readonly engineId: string }[]) => rows.map((row) => row.engineId).sort();
+            expect(byEngine(await fixture.revocations(owner.orgId))).toEqual(
+                byEngine([{ engineId: first }, { engineId: second }]),
+            );
+            await fixture.teams.addMember(owner.orgId, a, member.id, entry(owner.userId));
+            expect(await accessOf(a, member.id)).toEqual([
+                { engineId: first, access: 'none' },
+                { engineId: second, access: 'none' },
+            ]);
+        });
+
+        it('forgets someone’s access to the organization’s projects when they leave it', async () => {
+            const a = await team();
+            const engineId = await engineFor(a);
+            const leaving = testAccount().user;
+            await fixture.addMember(owner.orgId, leaving, 'member');
+            await fixture.teams.addMember(owner.orgId, a, leaving.id, entry(owner.userId));
+            const issued = await ticket(a, engineId, leaving.id);
+            await fixture.teams.applyTicketAck(engineId, issued, 'approved', NOW + 1);
+            await fixture.teams.removeFromOrg(owner.orgId, leaving.id, entry(owner.userId));
+            const back = invite({ teamIds: [a], email: leaving.email });
+            await fixture.teams.insertInvite(back, entry(owner.userId));
+            await fixture.teams.acceptInvite(back.tokenHash, leaving.id, { id: entry(leaving.id).id, at: NOW + 2 });
+            expect(await accessOf(a, leaving.id)).toEqual([{ engineId, access: 'none' }]);
+        });
+
+        it('records the linker of a project as approved on it, also when they are not in its team', async () => {
+            const a = await team();
+            const admin = testAccount().user;
+            await fixture.addMember(owner.orgId, admin, 'admin');
+            const engineId = await engineFor(a, owner.orgId, admin.id);
+            expect(await fixture.teams.isMember(owner.orgId, a, admin.id)).toBe(false);
+            await fixture.teams.addMember(owner.orgId, a, admin.id, entry(owner.userId));
+            expect(await accessOf(a, admin.id)).toEqual([{ engineId, access: 'approved' }]);
         });
 
         it('changes roles but never leaves the organization without an owner', async () => {
@@ -420,20 +533,28 @@ export function describeTeamStoreContract(suite: string, makeFixture: () => Team
                 ?.access;
         }
 
-        it('follows a member’s access through tickets and the engine’s acks', async () => {
+        async function accessTo(teamId: TeamId, engineId: EngineId, userId: UserId) {
+            return (await accessOf(teamId, userId))?.find((project) => project.engineId === engineId)?.access;
+        }
+
+        it('follows a member’s access to each project through tickets and the engine’s acks', async () => {
             const a = await team();
             const engineId = await engineFor(a);
+            const sibling = await engineFor(a);
             await fixture.teams.addMember(owner.orgId, a, member.id, entry(owner.userId));
-            expect(await accessOf(a, member.id)).toBe('none');
+            expect(await accessOf(a, member.id)).toEqual([
+                { engineId, access: 'none' },
+                { engineId: sibling, access: 'none' },
+            ]);
 
             const declined = await ticket(a, engineId, member.id);
-            expect(await accessOf(a, member.id)).toBe('waiting');
+            expect(await accessTo(a, engineId, member.id)).toBe('waiting');
             expect(await fixture.teams.applyTicketAck(engineId, declined, 'declined', NOW + 1)).toMatchObject({
                 teamId: a,
                 userId: member.id,
                 email: member.email,
             });
-            expect(await accessOf(a, member.id)).toBe('none');
+            expect(await accessTo(a, engineId, member.id)).toBe('none');
             expect(await fixture.teams.applyTicketAck(engineId, declined, 'approved', NOW + 2)).toBeNull();
 
             const approved = await ticket(a, engineId, member.id);
@@ -444,12 +565,16 @@ export function describeTeamStoreContract(suite: string, makeFixture: () => Team
                 teamName: 'Client A',
                 locale: 'cs',
             });
-            expect(await accessOf(a, member.id)).toBe('approved');
+            expect(await accessTo(a, engineId, member.id)).toBe('approved');
             await ticket(a, engineId, member.id);
-            expect(await accessOf(a, member.id)).toBe('approved');
+            expect(await accessTo(a, engineId, member.id)).toBe('approved');
 
+            expect(await accessTo(a, sibling, member.id)).toBe('none');
+
+            // Removed on the engine: that project's access resets, and they stay in the team (ADR 0026).
             expect(await fixture.teams.applyTicketAck(engineId, approved, 'removed', NOW + 4)).not.toBeNull();
-            expect(await fixture.teams.isMember(owner.orgId, a, member.id)).toBe(false);
+            expect(await fixture.teams.isMember(owner.orgId, a, member.id)).toBe(true);
+            expect(await accessTo(a, engineId, member.id)).toBe('none');
             expect(await fixture.teams.applyTicketAck(engineId, approved, 'removed', NOW + 5)).toBeNull();
             expect(await fixture.revocations(owner.orgId)).toEqual([]);
         });
