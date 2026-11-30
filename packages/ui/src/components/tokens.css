@@ -33,6 +33,7 @@
 @import './peek-card/peek-card.css';
 @import './relative-time/relative-time.css';
 @import './section/section.css';
+@import './segmented-control/segmented-control.css';
 @import './select/select.css';
 @import './monogram/monogram.css';
 @import './skeleton/skeleton.css';
