@@ -19,7 +19,7 @@ export async function exchangeWebsiteTicket(input: {
 }): Promise<WebsiteIdentity | null> {
     if (!/^[A-Za-z0-9_-]{43}$/.test(input.code) || !/^[A-Za-z0-9_-]{43}$/.test(input.challenge)) return null;
     try {
-        const response = await input.fetch(`${input.websiteOrigin}/api/promptbook-billing/app/exchange`, {
+        const response = await input.fetch(`${input.websiteOrigin}/api/v1/identity/exchange`, {
             method: 'POST',
             redirect: 'error',
             cache: 'no-store',

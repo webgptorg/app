@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 
 import { testAccount } from '../../testing/auth-store-contract';
+import { licenseFromSnapshot } from '../../testing/licensing-fixtures';
 import {
     CONTRACT_WEBSITE_ORIGIN,
     describeWebsiteLicensingStoreContract,
@@ -10,7 +11,7 @@ import {
 import { createDatabase } from './client';
 import { createD1AuthStore } from './d1-auth-store';
 import { createD1WebsiteLicensingStore } from './d1-website-licensing-store';
-import { orgAuditLog, websiteLicenseSnapshots } from './schema';
+import { memberships, orgAuditLog, users, websiteLicenseSnapshots } from './schema';
 
 const clock = { nowMs: () => 1_800_000_000_000 };
 
@@ -39,22 +40,18 @@ it('drops a stored licence that no longer validates, such as a manage link off t
     const account = testAccount();
     await createD1AuthStore(db).accounts.createAccount(account);
     const subject = crypto.randomUUID();
-    const license = {
-        snapshot: {
-            version: 1 as const,
-            subject,
-            generatedAt: '2026-11-13T00:00:00.000Z',
-            refreshAfterSeconds: 900,
-            enforcement: 'advisory' as const,
-            manageUrl: `${CONTRACT_WEBSITE_ORIGIN}/cs/pricing/predplatne`,
-            grants: [],
-        },
-        status: null,
-        label: null,
-    };
+    const license = licenseFromSnapshot({
+        version: 1,
+        subject,
+        generatedAt: '2026-11-13T00:00:00.000Z',
+        refreshAfterSeconds: 900,
+        enforcement: 'advisory',
+        manageUrl: `${CONTRACT_WEBSITE_ORIGIN}/cs/pricing/predplatne`,
+        grants: [],
+    });
     await createD1WebsiteLicensingStore(db, { websiteOrigin: CONTRACT_WEBSITE_ORIGIN, clock }).saveLicense(
         account.orgId,
-        license,
+        { account: subject, license },
     );
     const row = await db
         .select()
@@ -73,4 +70,24 @@ it('drops a stored licence that no longer validates, such as a manage link off t
             account.orgId,
         ),
     ).toBeNull();
+});
+
+it('asks the website only about owners whose address the App verified', async () => {
+    const db = createDatabase(env.DB);
+    const owner = testAccount('Owner@Example.test');
+    await createD1AuthStore(db).accounts.createAccount(owner);
+    const join = async (email: string, role: string, verified: boolean) => {
+        const other = testAccount(email);
+        await createD1AuthStore(db).accounts.createAccount(other);
+        await db
+            .update(users)
+            .set({ emailVerifiedAt: verified ? 1 : null })
+            .where(eq(users.id, other.userId));
+        await db.insert(memberships).values({ orgId: owner.orgId, userId: other.userId, role, createdAt: 1 });
+    };
+    await join('unverified-owner@example.test', 'owner', false);
+    await join('admin@example.test', 'admin', true);
+    await join('co-owner@example.test', 'owner', true);
+    const store = createD1WebsiteLicensingStore(db, { websiteOrigin: CONTRACT_WEBSITE_ORIGIN, clock });
+    expect(await store.ownerEmails(owner.orgId)).toEqual(['Owner@Example.test', 'co-owner@example.test']);
 });

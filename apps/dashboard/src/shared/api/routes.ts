@@ -83,6 +83,11 @@ export const sessionViewSchema = z.strictObject({
     billingEnabled: z.boolean(),
     /** True with billing `website` (ADR 0021): the website sells licences, and the billing screen becomes License. */
     licensing: z.boolean(),
+    /**
+     * True wherever the active organization's licence is read from the website: with `licensing`, and with
+     * `ADAPTERS.licenses` alone. License and the header show it; only `licensing` brings linking and notices.
+     */
+    licenseShown: z.boolean(),
 });
 export type SessionView = z.infer<typeof sessionViewSchema>;
 

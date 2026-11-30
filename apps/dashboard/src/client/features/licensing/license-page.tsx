@@ -18,6 +18,9 @@ import type { LicenseView } from '../../../shared/api/routes';
 import { useApiClient } from '../../api/api-client-context';
 import { licenseQuery } from '../../api/queries';
 import { useBrowser } from '../../core/browser';
+import { useLocale } from '../../i18n/locale';
+import { useSession } from '../session/use-session';
+import { localizedLabel } from './license-name';
 
 type Grant = LicenseView['grants'][number];
 type Capabilities = Grant['capabilities'];
@@ -91,14 +94,15 @@ const STATUS: Readonly<
     unreachable: { tone: 'neutral', label: () => m.license_status_unreachable() },
 };
 
+/** "Not checked" only where the website could be asked and hasn't answered; with nobody to ask there is no licence. */
 function statusKey(license: LicenseView): keyof typeof STATUS | 'none' {
-    if (license.link === null) return 'none';
-    return license.status ?? 'unreachable';
+    if (license.status !== null) return license.status;
+    return license.notice === 'unlinked' ? 'none' : 'unreachable';
 }
 
-/** The website's plan name; without one, a plain name for what is active. */
-function planName(license: LicenseView): string {
-    if (license.label !== null) return license.label;
+/** The website's plan name where it reads in this language; otherwise a plain name for what is active. */
+function planName(license: LicenseView, label: string | null): string {
+    if (label !== null) return label;
     const active = license.grants.filter((grant) => grant.active).length;
     if (active > 1) return m.license_plan_many({ count: active });
     return active === 1 ? m.license_plan_generic() : m.license_plan_none();
@@ -180,16 +184,26 @@ function Limits(props: { readonly coverage: NonNullable<LicenseView['coverage']>
  * ended licence is information, never an alarm, and nothing here blocks anything. `actions` replaces the default
  * manage or buy link, for a page that brings its own links to the website.
  */
-export function LicenseStatusSection(props: { readonly license: LicenseView; readonly actions?: ReactNode }) {
+export function LicenseStatusSection(props: {
+    readonly license: LicenseView;
+    readonly actions?: ReactNode;
+    /** Whether a ptbk.io account can be linked here (billing `website`); without, the owners' addresses find it. */
+    readonly linkable?: boolean;
+}) {
     const { navigate } = useBrowser();
     const formatters = useFormatters();
+    const { locale } = useLocale();
     const { license } = props;
     const key = statusKey(license);
     const status = key === 'none' ? null : STATUS[key];
     const term = termLine(license, (date) => formatters.formatDate(date));
-    const unlinked = license.link === null;
+    const unlinked = (props.linkable ?? true) && license.link === null && key === 'none';
     const title =
-        key === 'none' ? m.license_plan_none() : key === 'unreachable' ? m.license_plan_generic() : planName(license);
+        key === 'none'
+            ? m.license_plan_none()
+            : key === 'unreachable'
+              ? m.license_plan_generic()
+              : planName(license, localizedLabel(license.label, locale));
     return (
         <Section
             title={m.license_status_title()}
@@ -256,6 +270,7 @@ function AccountSection(props: { readonly link: NonNullable<LicenseView['link']>
 
 /** `/license` with billing `website` (ADR 0021): what the website's licences cover. Advisory only, never a gate. */
 export function LicensePage() {
+    const session = useSession();
     const api = useApiClient();
     const license = useQuery(licenseQuery(api));
 
@@ -286,7 +301,7 @@ export function LicensePage() {
                         {m.license_stale_body()}
                     </Banner>
                 ) : null}
-                <LicenseStatusSection license={view} />
+                <LicenseStatusSection license={view} linkable={session.licensing} />
                 {view.link === null ? null : <AccountSection link={view.link} checkedAt={view.checkedAt} />}
                 {view.state === 'unknown' || view.grants.length === 0 ? null : (
                     <Section title={m.license_grants_title()} count={active}>

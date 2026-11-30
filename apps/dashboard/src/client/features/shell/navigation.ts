@@ -20,8 +20,8 @@ export interface NavEntry {
     readonly requires: NavRequirement;
     /** Shown only while the dashboard charges (`billingEnabled`). */
     readonly billingOnly?: true;
-    /** Shown only with billing `website` (`licensing`), where it takes billing's place. */
-    readonly licensingOnly?: true;
+    /** Shown only where licences are read (`licenseShown`); with billing `website` it takes billing's place. */
+    readonly licenseOnly?: true;
 }
 
 /** The shell's navigation; later screens (admin tools) add their entries here. */
@@ -55,7 +55,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
         label: () => m.nav_license(),
         icon: BadgeCheck,
         requires: { permission: 'license.read' },
-        licensingOnly: true,
+        licenseOnly: true,
     },
     {
         id: 'account',
@@ -81,6 +81,6 @@ export function visibleNavEntries(session: SessionView): readonly NavEntry[] {
         (entry) =>
             isAllowed(entry.requires, session) &&
             (entry.billingOnly !== true || session.billingEnabled) &&
-            (entry.licensingOnly !== true || session.licensing),
+            (entry.licenseOnly !== true || session.licenseShown),
     );
 }
