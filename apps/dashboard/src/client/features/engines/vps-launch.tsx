@@ -62,24 +62,47 @@ function readyToOpen(engine: EngineView | undefined) {
     );
 }
 
+const VPS_PAIRING_TIMEOUT_MS = 20 * 60_000;
+
 export function VpsProgress({ link, provider }: { readonly link: string; readonly provider: VpsProviderId }) {
     const api = useApiClient();
+    const { now } = useBrowser();
+    const launch = useQuery({
+        queryKey: ['vps', link],
+        queryFn: async ({ signal }) =>
+            dataOrThrow(await api.call(vpsRoutes.getVpsLaunch, { params: { linkCodeId: link } }, signal)),
+        refetchInterval: (q) => {
+            const reservation = q.state.data?.reservation;
+            return reservation?.resourceId === null && now() < reservation.startedAt + VPS_PAIRING_TIMEOUT_MS
+                ? 10_000
+                : false;
+        },
+    });
+    const reservation = launch.data?.reservation;
+    const deadline = reservation ? reservation.startedAt + VPS_PAIRING_TIMEOUT_MS : undefined;
+    const [expiredDeadline, setExpiredDeadline] = useState<number | null>(null);
+    useEffect(() => {
+        if (deadline === undefined) return;
+        const timeout = setTimeout(
+            () => {
+                setExpiredDeadline(deadline);
+            },
+            Math.max(0, deadline - now()),
+        );
+        return () => {
+            clearTimeout(timeout);
+        };
+    }, [deadline, now]);
+    const timedOut = deadline !== undefined && deadline === expiredDeadline;
     const status = useQuery({
         ...linkCodeQuery(api, link),
-        refetchInterval: (q) => (q.state.data?.status === 'pending' ? LINK_POLL_MS : false),
+        refetchInterval: (q) => (q.state.data?.status === 'pending' && !timedOut ? LINK_POLL_MS : false),
     });
     const linked = status.data?.status === 'linked' ? status.data : null;
     const engine = useQuery({
         ...engineQuery(api, linked?.engineId ?? ''),
         enabled: linked !== null,
         refetchInterval: (q) => (readyToOpen(q.state.data) ? false : LINK_POLL_MS),
-    });
-    const launch = useQuery({
-        queryKey: ['vps', link],
-        queryFn: async ({ signal }) =>
-            dataOrThrow(await api.call(vpsRoutes.getVpsLaunch, { params: { linkCodeId: link } }, signal)),
-        enabled: status.data?.status === 'pending',
-        refetchInterval: (q) => (q.state.data?.reservation?.resourceId === null ? 10_000 : false),
     });
     if (linked && readyToOpen(engine.data))
         return (
@@ -94,13 +117,17 @@ export function VpsProgress({ link, provider }: { readonly link: string; readonl
             </div>
         );
     const unavailable = status.data?.status === 'expired' || status.isError || launch.isError;
-    if (launch.data?.offer) return <VpsButtons link={link} offers={[launch.data.offer]} />;
-    const resource = launch.data?.reservation?.resourceId;
+    if (!unavailable && status.data?.status === 'pending' && launch.data?.offer) {
+        return <VpsButtons link={link} offers={[launch.data.offer]} />;
+    }
+    const stalled = linked === null && timedOut;
+    const resource = reservation?.resourceId;
     const consoleUrl = VPS_PROVIDERS[provider].resourcesUrl;
     return (
         <div className="flex flex-col items-start gap-3">
-            <p role="status">{unavailable ? m.vps_expired() : m.vps_wait()}</p>
+            <p role="status">{stalled ? m.vps_not_connected() : unavailable ? m.vps_expired() : m.vps_wait()}</p>
             <ExternalLink href={resource ? consoleUrl + '/' + resource : consoleUrl}>{m.vps_manage()}</ExternalLink>
+            {stalled || unavailable ? <Link to="/engines/new">{m.vps_new_pairing()}</Link> : null}
         </div>
     );
 }
@@ -121,7 +148,7 @@ function ConfirmVps({ org }: { readonly org: string }) {
         }
     });
     const [busy, setBusy] = useState(false);
-    const [error, setError] = useState<'declined' | 'unconfirmed' | null>(null);
+    const [error, setError] = useState<'declined' | 'reauthorize' | 'unconfirmed' | null>(null);
     const sending = useRef(false);
     useEffect(() => {
         // Replace the OAuth URL after the grant was captured, including on denial or mismatch.
@@ -147,7 +174,12 @@ function ConfirmVps({ org }: { readonly org: string }) {
                 navigate(progress);
                 return;
             }
-            setError(result.kind === 'problem' && result.code === 'provider-rejected' ? 'declined' : 'unconfirmed');
+            if (result.kind === 'problem' && result.code === 'vps-authorization-expired') {
+                clearVps(window.sessionStorage);
+                setError('reauthorize');
+            } else {
+                setError(result.kind === 'problem' && result.code === 'provider-rejected' ? 'declined' : 'unconfirmed');
+            }
         } catch {
             setError('unconfirmed');
         } finally {
@@ -167,7 +199,13 @@ function ConfirmVps({ org }: { readonly org: string }) {
             ) : (
                 <div className="flex flex-col items-start gap-3">
                     <p role="alert">
-                        {error === 'declined' ? m.vps_declined() : error ? m.vps_failed() : m.vps_cancelled()}
+                        {error === 'declined'
+                            ? m.vps_declined()
+                            : error === 'reauthorize'
+                              ? m.vps_authorization_expired()
+                              : error
+                                ? m.vps_failed()
+                                : m.vps_cancelled()}
                     </p>
                     {error === 'declined' && attempt ? (
                         <ExternalLink href={VPS_PROVIDERS[attempt.provider].billingUrl}>{m.vps_billing()}</ExternalLink>

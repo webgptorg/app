@@ -148,6 +148,13 @@
       "when": 1795878127180,
       "tag": "0020_vps_launch_reservation",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1796032456324,
+      "tag": "0021_vps_reservation_start",
+      "breakpoints": true
     }
   ]
 }

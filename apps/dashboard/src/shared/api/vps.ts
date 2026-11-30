@@ -17,6 +17,7 @@ export const vpsRoutes = {
             reservation: z
                 .strictObject({
                     provider: providerId,
+                    startedAt: z.number().int().nonnegative(),
                     resourceId: z
                         .string()
                         .regex(/^[0-9]{1,16}$/)
@@ -59,6 +60,12 @@ export const vpsRoutes = {
             }),
         },
         output: z.strictObject({ submitted: z.literal(true) }),
-        errorCodes: ['vps-unavailable', 'provider-rejected', 'engine-limit', 'not-entitled'],
+        errorCodes: [
+            'vps-unavailable',
+            'provider-rejected',
+            'vps-authorization-expired',
+            'engine-limit',
+            'not-entitled',
+        ],
     }),
 };

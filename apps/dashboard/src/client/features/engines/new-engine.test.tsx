@@ -4,6 +4,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { apiRoutes, type EngineView, type LinkCodeStatusView, type TeamView } from '../../../shared/api/routes';
+import { vpsRoutes } from '../../../shared/api/vps';
 import { expectNoAxeViolations } from '../../testing/axe';
 import {
     billingView,
@@ -43,6 +44,33 @@ const LINKED: LinkCodeStatusView = {
     engineId: ENGINE_ID as EngineView['engineId'],
     hostname: HOSTNAME as EngineView['hostname'],
 };
+
+it.each(['123', null])(
+    'offers a new pairing when a DigitalOcean reservation stalls (Droplet %s)',
+    async (resourceId) => {
+        renderApp({
+            path: '/engines/new?link=' + LINK_ID + '&vps=digitalocean',
+            session: OWNER,
+            script(api) {
+                eligible()(api);
+                api.on(apiRoutes.getLinkCode, ok(PENDING));
+                api.on(
+                    vpsRoutes.getVpsLaunch,
+                    ok({
+                        offer: null,
+                        reservation: { provider: 'digitalocean', resourceId, startedAt: NOW - 21 * 60_000 },
+                    }),
+                );
+            },
+        });
+        expect(await screen.findByText(/server did not connect in time/i)).toBeTruthy();
+        const manage = screen.getByRole('link', { name: /View Droplet on DigitalOcean/ });
+        expect(manage.getAttribute('href')).toBe(
+            'https://cloud.digitalocean.com/droplets' + (resourceId ? '/' + resourceId : ''),
+        );
+        expect(screen.getByRole('link', { name: 'Start a new pairing' }).getAttribute('href')).toBe('/engines/new');
+    },
+);
 
 const READY = engineView();
 const NO_HEARTBEAT = engineView({ status: 'never-seen', lastSeenAt: null, heartbeat: null });

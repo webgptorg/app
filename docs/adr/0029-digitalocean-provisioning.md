@@ -25,4 +25,6 @@ DigitalOcean receives the one-time pairing code and a digest binding the commiss
 
 Reviewers must decide whether the dashboard may hold this grant or whether provisioning should move to one of the alternatives. The proposal applies only to the DigitalOcean launch option.
 
-Before merge, run the PR on staging with an authorized test team and the VPS reservation migration applied. Record the revision, outcome and cleanup in the PR. Starting in a fresh browser session, confirm the price, create one Droplet and reload while it pairs. Check that only one Droplet exists, that a different user or team cannot enroll, and that the commissioning user can enroll a passkey and reopen the project without a terminal. Delete the test Droplet in DigitalOcean and confirm removal.
+After 20 minutes without pairing, the dashboard stops waiting, preserves the DigitalOcean management link and offers a fresh pairing. The old reservation remains recorded so an ambiguous response cannot lead to a repeat charge.
+
+Before merge, run the PR on staging with an authorized test team and the VPS reservation migrations applied. Record the revision, outcome and cleanup in the PR. Starting in a fresh browser session, confirm the price, create one Droplet and reload while it pairs. Check that only one Droplet exists, that a different user or team cannot enroll, and that the commissioning user can enroll a passkey and reopen the project without a terminal. Delete the test Droplet in DigitalOcean and confirm removal.

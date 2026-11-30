@@ -11,10 +11,10 @@ import {
     type EngineStore,
 } from '../domain/registration/engine-store';
 import { LINK_CODE_LIMITS } from '../shared/link-code-limits';
-import type { LinkCodeRecord, LinkCodeStore } from '../domain/registration/link-code-store';
+import type { LinkCodeRecord, LinkCodeStore, VpsLaunchStatus } from '../domain/registration/link-code-store';
 
 export interface StoredLinkCode extends LinkCodeRecord {
-    readonly launch?: { provider: 'digitalocean'; resourceId: string | null } | null;
+    readonly launch?: VpsLaunchStatus | null;
     readonly usedAt: number | null;
     readonly engineId: EngineId | null;
 }
@@ -97,7 +97,7 @@ export function createMemoryRegistrationStores(deps: {
                 ...code,
                 codeHash: input.codeHash,
                 ownerSetupCommitment: null,
-                launch: { provider: input.provider, resourceId: null },
+                launch: { provider: input.provider, resourceId: null, startedAt: input.now },
             });
             return Promise.resolve(true);
         },
@@ -106,7 +106,7 @@ export function createMemoryRegistrationStores(deps: {
             if (code?.id === input.id && code.orgId === input.orgId)
                 state.linkCodes.set(input.codeHash, {
                     ...code,
-                    launch: resourceId === null ? null : { provider: input.provider, resourceId },
+                    launch: resourceId === null ? null : { provider: input.provider, resourceId, startedAt: input.now },
                 });
             return Promise.resolve();
         },
@@ -137,8 +137,13 @@ export function createMemoryRegistrationStores(deps: {
             state.linkCodes.set(code.codeHash, { ...code, expiresAt: now, ownerSetupCommitment: null });
             return Promise.resolve('cancelled');
         },
-        findState(orgId, id, now) {
-            const code = codes().find((candidate) => candidate.id === id && candidate.orgId === orgId);
+        findState(orgId, id, now, issuer) {
+            const code = codes().find(
+                (candidate) =>
+                    candidate.id === id &&
+                    candidate.orgId === orgId &&
+                    (issuer === undefined || candidate.createdByUserId === issuer),
+            );
             if (code === undefined) {
                 return Promise.resolve(null);
             }

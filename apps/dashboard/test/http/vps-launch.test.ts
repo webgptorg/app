@@ -1,21 +1,27 @@
 import { describe, expect, it, vi } from 'vitest';
 import { digitalOceanProvider } from '../../src/adapters/registration/digitalocean';
+import { sha256Hex } from '../../src/domain/auth/secrets';
+import { linkCodeIdSchema, orgIdSchema, userIdSchema } from '../../src/domain/ids';
 import { signUp } from '../../src/testing/auth-flows';
 import { createAuthHarness } from '../../src/testing/auth-harness';
+import { TEST_OFF_PLAN } from '../../src/testing/billing-fixtures';
 import { createMemoryAuthStore } from '../../src/testing/memory-auth-store';
 import { TEST_ENGINE_INSTALLATION } from '../../src/testing/install-fixtures';
-import type { LinkCodeView } from '../../src/shared/api/routes';
+import { createTestEngine, engineRecord } from '../../src/testing/test-engine';
+import { sessionViewSchema, type LinkCodeView } from '../../src/shared/api/routes';
 import { DIGITALOCEAN } from '../../src/shared/vps-catalog';
 
-async function fixture(scenario: 'ok' | 'price' | 'rejected' | 'unknown' | 'old') {
+async function fixture(scenario: 'ok' | 'price' | 'rejected' | 'unknown' | 'old' | 'no-grant', maxEngines = 3) {
     const token = crypto.randomUUID(),
         user = crypto.randomUUID(),
         team = crypto.randomUUID();
     const creations: { name: string; user_data: string; region: string; size: string }[] = [];
     const send = vi.fn<typeof fetch>(async (input, init) => {
         const url = input instanceof Request ? input.url : input.toString();
-        if (url.endsWith('/token'))
+        if (url.endsWith('/token')) {
+            if (scenario === 'no-grant') return new Response(null, { status: 401 });
             return Response.json({ access_token: token, info: { uuid: user, team_uuid: team } });
+        }
         expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ' + token);
         if (url.includes('/sizes?'))
             return Response.json({
@@ -43,9 +49,11 @@ async function fixture(scenario: 'ok' | 'price' | 'rejected' | 'unknown' | 'old'
         return Response.json({ droplet: { id: 123 } }, { status: 202 });
     });
     const provider = digitalOceanProvider(send, 'https://app.ptbk.test', () => Promise.resolve('public-client'));
+    const store = createMemoryAuthStore();
     const harness = createAuthHarness({
-        store: createMemoryAuthStore(),
+        store,
         billing: 'off',
+        offPlan: { ...TEST_OFF_PLAN, quotas: { ...TEST_OFF_PLAN.quotas, 'engines.max': maxEngines } },
         engineInstallation: {
             ...TEST_ENGINE_INSTALLATION,
             ...(scenario === 'old' ? {} : { digitalOceanOwner: true as const }),
@@ -53,17 +61,24 @@ async function fixture(scenario: 'ok' | 'price' | 'rejected' | 'unknown' | 'old'
         vpsProviders: { digitalocean: provider },
     });
     const browser = harness.browser();
-    await signUp(harness, browser);
+    const { verify } = await signUp(harness, browser);
+    const org = orgIdSchema.parse(sessionViewSchema.parse(verify.body).activeOrg.id);
     const view = (await browser.request('POST', '/api/engines/link-codes')).body as LinkCodeView;
     const path = '/api/engines/link-codes/' + view.linkCodeId + '/vps';
-    const submit = () =>
-        browser.request('POST', path, {
+    const submit = (from = browser) =>
+        from.request('POST', path, {
             code: 'fixture-code',
             verifier: 'a'.repeat(43),
             provider: 'digitalocean',
             monthlyUsd: 24,
         });
-    return { browser, path, submit, creations, view };
+    const redeem = async (code: LinkCodeView) =>
+        harness.deps.linkCodes.redeemForNewEngine(
+            await sha256Hex(code.linkCode),
+            engineRecord(await createTestEngine(), org),
+            null,
+        );
+    return { browser, path, submit, creations, view, harness, store, org, send, redeem };
 }
 
 describe('DigitalOcean launch', () => {
@@ -79,7 +94,7 @@ describe('DigitalOcean launch', () => {
         expect(f.creations).toHaveLength(1);
         expect(f.creations[0]?.user_data).not.toContain(f.view.linkCode);
         expect((await f.browser.request('GET', f.path)).body).toMatchObject({
-            reservation: { provider: 'digitalocean', resourceId: '123' },
+            reservation: { provider: 'digitalocean', resourceId: '123', startedAt: f.harness.clock.nowMs() },
         });
     });
     it('retains the reservation when a create response is lost', async () => {
@@ -103,4 +118,65 @@ describe('DigitalOcean launch', () => {
         expect((await f.submit()).status).toBe(409);
         expect((await f.browser.request('GET', f.path)).body).toMatchObject({ reservation: null });
     });
+    it('asks for a fresh authorization after a failed token exchange, without creating a Droplet', async () => {
+        const f = await fixture('no-grant');
+        const response = await f.submit();
+        expect(response.status).toBe(403);
+        expect(response.body).toMatchObject({ code: 'vps-authorization-expired' });
+        expect(f.send).toHaveBeenCalledTimes(1);
+        expect(f.creations).toHaveLength(0);
+        expect((await f.browser.request('GET', f.path)).body).toMatchObject({ reservation: null });
+    });
+    it('does not call DigitalOcean when the organization has reached its project limit', async () => {
+        const f = await fixture('ok', 1);
+        const issue = await f.browser.request('POST', '/api/engines/link-codes');
+        expect(issue.status).toBe(200);
+        expect(await f.redeem(issue.body as LinkCodeView)).toBe('redeemed');
+        const response = await f.submit();
+        expect(response.status).toBe(403);
+        expect(response.body).toMatchObject({ code: 'engine-limit' });
+        expect(f.send).not.toHaveBeenCalled();
+    });
+    it('keeps the offer and authorization private to the person who issued the code', async () => {
+        const f = await fixture('ok');
+        const other = f.harness.browser();
+        const { verify } = await signUp(f.harness, other);
+        const attempt = async () => {
+            expect((await other.request('GET', f.path)).status).toBe(404);
+            expect((await other.request('POST', f.path + '/authorize', { provider: 'digitalocean' })).status).toBe(404);
+            expect((await f.submit(other)).status).toBe(404);
+        };
+        await attempt();
+        f.store.state.memberships.push({
+            orgId: f.org,
+            userId: userIdSchema.parse(sessionViewSchema.parse(verify.body).user.id),
+            role: 'owner',
+            createdAt: f.harness.clock.nowMs(),
+        });
+        expect((await other.request('POST', '/api/session/active-org', { orgId: f.org })).status).toBe(200);
+        await attempt();
+        expect(f.send).not.toHaveBeenCalled();
+    });
+    it.each(['used', 'expired'] as const)(
+        'refuses pairing codes that are %s without calling the provider',
+        async (state) => {
+            const f = await fixture('ok');
+            if (state === 'used') {
+                expect(await f.redeem(f.view)).toBe('redeemed');
+            } else {
+                expect(
+                    await f.harness.deps.linkCodes.cancel(
+                        f.org,
+                        linkCodeIdSchema.parse(f.view.linkCodeId),
+                        f.harness.clock.nowMs(),
+                    ),
+                ).toBe('cancelled');
+            }
+            expect((await f.browser.request('POST', f.path + '/authorize', { provider: 'digitalocean' })).status).toBe(
+                409,
+            );
+            expect((await f.submit()).status).toBe(409);
+            expect(f.send).not.toHaveBeenCalled();
+        },
+    );
 });

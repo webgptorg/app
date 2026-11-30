@@ -20,12 +20,15 @@ export function bindVpsRoutes(
     };
     deps.routes.bind(router, mount, vpsRoutes.getVpsLaunch, async ({ input, request, session }) => {
         const id = linkCodeIdSchema.parse(input.params.linkCodeId);
-        const org = session.actor.orgId;
-        const state = await deps.linkCodes.findState(org, id, deps.clock.nowMs());
+        const { orgId: org, userId } = session.actor;
+        const state = await deps.linkCodes.findState(org, id, deps.clock.nowMs(), userId);
         if (!state) return { kind: 'problem', status: 404, code: 'not-found' };
         const reservation = await deps.linkCodes.vpsStatus(org, id);
         const available =
-            !reservation && state.kind === 'pending' && (await releaseFor(request.signal))?.digitalOceanOwner;
+            !reservation &&
+            deps.vpsProviders?.digitalocean !== undefined &&
+            state.kind === 'pending' &&
+            (await releaseFor(request.signal))?.digitalOceanOwner;
         const offer = available
             ? { provider: 'digitalocean' as const, referralUrl: deps.config.digitalOcean?.referralUrl }
             : null;
@@ -33,8 +36,8 @@ export function bindVpsRoutes(
     });
     deps.routes.bind(router, mount, vpsRoutes.authorizeVps, async ({ input, request, session }) => {
         const id = linkCodeIdSchema.parse(input.params.linkCodeId);
-        const org = session.actor.orgId;
-        const state = await deps.linkCodes.findState(org, id, deps.clock.nowMs());
+        const { orgId: org, userId } = session.actor;
+        const state = await deps.linkCodes.findState(org, id, deps.clock.nowMs(), userId);
         if (!state) return { kind: 'problem', status: 404, code: 'not-found' };
         const provider = deps.vpsProviders?.[input.body.provider];
         if (
@@ -49,7 +52,7 @@ export function bindVpsRoutes(
     deps.routes.bind(router, mount, vpsRoutes.launchVps, async ({ input, session, request }) => {
         const { orgId, userId } = session.actor;
         const id = linkCodeIdSchema.parse(input.params.linkCodeId);
-        const state = await deps.linkCodes.findState(orgId, id, deps.clock.nowMs());
+        const state = await deps.linkCodes.findState(orgId, id, deps.clock.nowMs(), userId);
         if (!state) return { kind: 'problem', status: 404, code: 'not-found' };
         const submitted = { kind: 'ok', body: { submitted: true } } as const;
         if (await deps.linkCodes.vpsStatus(orgId, id)) return submitted;
@@ -60,7 +63,7 @@ export function bindVpsRoutes(
         const release = await releaseFor(request.signal);
         if (!provider || !release?.digitalOceanOwner) return { kind: 'problem', status: 409, code: 'vps-unavailable' };
         const grant = await provider.authorize(input.body.code, input.body.verifier, request.signal).catch(() => null);
-        if (!grant) return { kind: 'problem', status: 403, code: 'provider-rejected' };
+        if (!grant) return { kind: 'problem', status: 403, code: 'vps-authorization-expired' };
         try {
             if (!(await provider.checkPrice(grant, request.signal)))
                 return { kind: 'problem', status: 409, code: 'vps-unavailable' };

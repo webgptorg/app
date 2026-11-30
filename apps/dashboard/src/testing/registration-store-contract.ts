@@ -115,13 +115,14 @@ export function describeRegistrationStoreContract(name: string, makeFixture: () 
             });
             expect(await fixture.linkCodes.vpsStatus(orgB, code.id)).toBeNull();
             await fixture.linkCodes.finishVps(claim, null);
-            const retry = { ...claim, codeHash: 'b'.repeat(64) };
+            const retry = { ...claim, codeHash: 'b'.repeat(64), now: NOW + 1 };
             expect(await fixture.linkCodes.reserveVps(retry)).toBe(true);
             await fixture.linkCodes.finishVps(retry, '123');
             await fixture.linkCodes.finishVps(claim, null);
             expect(await fixture.linkCodes.vpsStatus(orgA, code.id)).toEqual({
                 provider: 'digitalocean',
                 resourceId: '123',
+                startedAt: NOW + 1,
             });
         });
 

@@ -189,6 +189,7 @@ export const linkCodes = sqliteTable(
         // A reservation precedes any billable create. Its absence permits a new attempt.
         vpsProvider: text('vps_provider', { enum: ['digitalocean'] }),
         vpsResourceId: text('vps_resource_id'),
+        vpsStartedAt: integer('vps_started_at'),
         // Random, not derived from the code: what the link page polls the code's state by (D-10). Null only for codes
         // issued before it existed, which expired within 30 minutes of the migration.
         id: text('id').unique(),

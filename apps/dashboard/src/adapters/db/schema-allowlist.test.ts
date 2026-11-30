@@ -68,6 +68,7 @@ const ALLOWLIST: Readonly<Record<string, readonly string[]>> = {
         'owner_setup_commitment',
         'vps_provider',
         'vps_resource_id',
+        'vps_started_at',
     ],
     // Teams (ADR 0018): a name the organization typed, and who is in it. No engine content.
     teams: ['id', 'org_id', 'name', 'created_at', 'deleted_at'],

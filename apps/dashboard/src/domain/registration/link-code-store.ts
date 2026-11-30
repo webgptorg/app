@@ -52,6 +52,12 @@ export interface PendingLinkCode {
 /** `conflict`: the code or the engine changed since it was read; nothing was written. */
 export type Redemption = 'redeemed' | 'conflict';
 
+export interface VpsLaunchStatus {
+    readonly provider: 'digitalocean';
+    readonly resourceId: string | null;
+    readonly startedAt: number;
+}
+
 export interface VpsReservation {
     readonly orgId: OrgId;
     readonly userId: UserId;
@@ -73,7 +79,7 @@ export interface LinkCodeStore {
     reserveVps(input: VpsReservation): Promise<boolean>;
     /** Null releases a definitely rejected create. Ambiguous writes keep their reservation. */
     finishVps(input: VpsReservation, resourceId: string | null): Promise<void>;
-    vpsStatus(orgId: OrgId, id: LinkCodeId): Promise<{ provider: 'digitalocean'; resourceId: string | null } | null>;
+    vpsStatus(orgId: OrgId, id: LinkCodeId): Promise<VpsLaunchStatus | null>;
     /** Checks both organization quotas and inserts the code in one transaction. */
     insert(record: LinkCodeRecord): Promise<LinkCodeInsertOutcome>;
     /** The organization's codes still redeemable at `now`, newest first. */
@@ -83,8 +89,8 @@ export interface LinkCodeStore {
      * registration can win it. `not-found` for a used, expired or unknown code, or one of another organization.
      */
     cancel(orgId: OrgId, id: LinkCodeId, now: number): Promise<'cancelled' | 'not-found'>;
-    /** Null for a code of another organization, exactly as for one that does not exist. */
-    findState(orgId: OrgId, id: LinkCodeId, now: number): Promise<LinkCodeState | null>;
+    /** Returns null for unknown or other organizations’ codes. Paid launch also requires the issuer. */
+    findState(orgId: OrgId, id: LinkCodeId, now: number, issuer?: UserId): Promise<LinkCodeState | null>;
     /** A redeemable code's organization and commitment: how registration learns the organization. */
     findRedeemable(codeHash: string, now: number): Promise<RedeemableLinkCode | null>;
     /** Consumes the code only if the engine is new and its organization still has capacity. */
