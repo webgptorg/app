@@ -1,7 +1,7 @@
 import vectors from '@ptbk/protocol/fingerprint-vectors.json';
 import { EngineId } from '@ptbk/protocol';
 import { buttonClassName } from '@ptbk/ui';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { apiRoutes, type EngineView, type TeamView } from '../../../shared/api/routes';
@@ -906,6 +906,24 @@ describe('revoke', () => {
         await app.user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
         expect(screen.queryByRole('dialog')).toBeNull();
         expect(app.api.callsTo(apiRoutes.stepUpVerify)).toHaveLength(0);
+        expect(app.api.callsTo(apiRoutes.revokeEngine)).toHaveLength(0);
+    });
+
+    it('does not revoke after the person cancels while the server verifies the passkey', async () => {
+        const app = revokable();
+        const verification = Promise.withResolvers<ReturnType<typeof ok<{ steppedUpUntil: number }>>>();
+        app.api.on(apiRoutes.stepUpVerify, () => verification.promise);
+        const dialog = await confirmIn(app, 'Revoke with passkey');
+        await waitFor(() => {
+            expect(app.api.callsTo(apiRoutes.stepUpVerify)).toHaveLength(1);
+        });
+
+        await app.user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+        expect(screen.queryByRole('dialog')).toBeNull();
+        await act(async () => {
+            verification.resolve(ok({ steppedUpUntil: NOW + 300_000 }));
+            await verification.promise;
+        });
         expect(app.api.callsTo(apiRoutes.revokeEngine)).toHaveLength(0);
     });
 
