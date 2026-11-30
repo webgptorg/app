@@ -117,9 +117,16 @@ describe('notification bell', () => {
         expect(project.getAttribute('rel')).toBe('noopener noreferrer');
         const request = screen.getAllByRole('link', { name: /^Open/ }).at(-1);
         expect(request?.getAttribute('href')).toBe(`https://${ENGINE_ID}.${ENGINE_DOMAIN}/members`);
-        expect(screen.getByRole('link', { name: 'Notification settings' }).getAttribute('href')).toBe(
-            '/account#notifications',
-        );
+        expect(screen.getByRole('link', { name: 'See all notifications' }).getAttribute('href')).toBe('/notifications');
+        expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('href')).toBe('/notifications?settings=1');
+    });
+
+    it('goes to the notifications page and closes', async () => {
+        const app = renderApp({ path: '/', session: signedIn(), script: scriptInbox([OFFLINE]) });
+        await app.user.click(await screen.findByRole('button', { name: /^Notifications/ }));
+        await app.user.click(screen.getByRole('link', { name: 'See all notifications' }));
+        expect(await screen.findByRole('heading', { name: 'Notifications', level: 1 })).toBeTruthy();
+        expect(screen.getByRole('button', { name: /^Notifications/ }).getAttribute('aria-expanded')).toBe('false');
     });
 
     it('marks what it showed as seen when opened, and the dot goes', async () => {

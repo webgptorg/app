@@ -6,7 +6,6 @@ import { notificationRoutes } from '../../../shared/api/notification-routes';
 import { useApiClient } from '../../api/api-client-context';
 import { Link } from '../../core/link';
 import { useFragmentToken } from '../auth/use-fragment-token';
-import { NOTIFICATION_SETTINGS_ANCHOR } from './notification-settings';
 
 const TITLE = 'text-2xl font-semibold tracking-display';
 
@@ -65,7 +64,7 @@ function Outcome(props: { readonly title: string; readonly body: string }) {
             <h1 className={TITLE}>{props.title}</h1>
             <p className="text-text-muted">{props.body}</p>
             {/* Signed out, the account area signs in first and comes back here. */}
-            <Link to="/account" hash={NOTIFICATION_SETTINGS_ANCHOR} variant="standalone" className="font-medium">
+            <Link to="/notifications" search={{ settings: 1 }} variant="standalone" className="font-medium">
                 {m.unsubscribe_settings()}
             </Link>
         </div>

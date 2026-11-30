@@ -24,7 +24,7 @@ describe('unsubscribe page', () => {
         expect(screen.getByText("You won't get these emails any more. You still see them in the app.")).toBeTruthy();
         expect(app.api.callsTo(notificationRoutes.unsubscribe)).toEqual([{ query: { token: TOKEN } }]);
         expect(screen.getByRole('link', { name: 'Open notification settings' }).getAttribute('href')).toBe(
-            '/account#notifications',
+            '/notifications?settings=1',
         );
     });
 

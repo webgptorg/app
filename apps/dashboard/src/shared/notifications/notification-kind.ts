@@ -183,5 +183,8 @@ export const MINUTE_MS = 60_000;
 export const HOUR_MS = 60 * MINUTE_MS;
 export const DAY_MS = 24 * HOUR_MS;
 
+/** The SPA's notifications page with its settings panel open, where every notification email's settings link goes. */
+export const NOTIFICATION_SETTINGS_PATH = '/notifications?settings=1';
+
 /** ADR 0027: email only if a notification is still unseen 15 minutes after it opened. */
 export const UNSEEN_EMAIL_DELAY_MS = 15 * MINUTE_MS;

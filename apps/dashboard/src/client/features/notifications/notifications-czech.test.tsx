@@ -45,11 +45,12 @@ describe('notifications for a Czech browser', () => {
         const panel = within(screen.getByRole('dialog', { name: 'Upozornění' }));
         expect(panel.getByText('V projektu Sales bot na vás čekají 3 agenti')).toBeTruthy();
         expect(panel.getByText('Sales bot je znovu online')).toBeTruthy();
-        expect(panel.getByRole('link', { name: 'Nastavení upozornění' })).toBeTruthy();
-        const settings = within(await screen.findByRole('region', { name: 'Nastavení upozornění' }));
-        expect((await settings.findByRole('combobox', { name: 'Čekající aktualizace' })).textContent).toBe(
-            'V aplikaci (výchozí)',
-        );
+        expect(panel.getByRole('link', { name: 'Zobrazit všechna upozornění' })).toBeTruthy();
+        await app.user.click(panel.getByRole('link', { name: 'Nastavení' }));
+        const settings = within(await screen.findByRole('dialog', { name: 'Nastavení upozornění' }));
+        const update = await settings.findByRole('radiogroup', { name: 'Čekající aktualizace' });
+        expect(within(update).getByRole('radio', { name: 'V aplikaci (výchozí)' })).toHaveProperty('checked', true);
+        expect(settings.getByRole('heading', { name: 'Stav projektů' })).toBeTruthy();
         await expectNoAxeViolations(app.container);
     });
 

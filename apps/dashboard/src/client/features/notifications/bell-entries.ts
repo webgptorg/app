@@ -10,10 +10,10 @@ import type {
 } from '../../../shared/notifications/notification-kind';
 import { anyKind, isEngineKind, parseVariant } from '../../../shared/notifications/registry';
 
-/** Where a line's Open goes: the dashboard's own pages, or the project's registered hostname, never an item in it. */
 /** The dashboard pages a kind may link to, as its copy declares them. */
 type NotificationDashboardPath = Extract<NotificationLink, { readonly to: 'dashboard' }>['path'];
 
+/** Where a line's Open goes: the dashboard's own pages, or the project's registered hostname, never an item in it. */
 export type BellTarget =
     | { readonly to: 'engine-page'; readonly engineId: string }
     | { readonly to: 'dashboard'; readonly path: NotificationDashboardPath }
@@ -28,7 +28,7 @@ export interface BellEntry {
 
 type Project = NonNullable<NotificationView['project']>;
 
-function targetOf(row: NotificationView): BellTarget {
+export function targetOf(row: NotificationView): BellTarget {
     const link = anyKind(row.kind).copy.link(itemOf(row));
     const { project } = row;
     switch (link.to) {
@@ -48,7 +48,7 @@ function projectTarget(project: Project, path: '/' | '/members'): BellTarget {
 }
 
 /** Only what a kind's copy may read, and a variant of the row's own kind or none: rows are parsed, never trusted. */
-function itemOf(row: NotificationView): NotificationItem {
+export function itemOf(row: NotificationView): NotificationItem {
     return {
         count: row.count,
         variant: parseVariant(row.kind, row.variant),
@@ -57,7 +57,12 @@ function itemOf(row: NotificationView): NotificationItem {
     };
 }
 
-function placeOf(row: NotificationView, orgName: string | null): NotificationPlace {
+/** A line may start with a placeholder such as "your organization"; on its own it starts as a sentence does. */
+export function sentence(text: string, locale: 'en' | 'cs'): string {
+    return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
+}
+
+export function placeOf(row: NotificationView, orgName: string | null): NotificationPlace {
     return {
         orgName,
         project: row.project === null ? null : { label: row.project.label, hostname: row.project.hostname },
@@ -92,7 +97,10 @@ export function bellEntries(
     return slots.flatMap((slot): BellEntry[] => {
         if ('row' in slot) {
             const { row } = slot;
-            const line = anyKind(row.kind).copy.line(itemOf(row), placeOf(row, orgName), context);
+            const line = sentence(
+                anyKind(row.kind).copy.line(itemOf(row), placeOf(row, orgName), context),
+                context.locale,
+            );
             return [{ key: row.id, line, unseen: !row.seen, target: targetOf(row) }];
         }
         const group = projects.get(slot.engineId);
