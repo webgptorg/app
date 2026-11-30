@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "16fc50af-699c-474c-aafd-06c13e7cbcb4",
+  "id": "6664919c-925b-48da-badc-5b92ad1b4093",
   "prevId": "3a199fda-9698-4b71-ba0c-b686296fbc53",
   "tables": {
     "access_tickets": {
@@ -373,6 +373,52 @@
         }
       }
     },
+    "engine_access": {
+      "name": "engine_access",
+      "columns": {
+        "engine_id": {
+          "name": "engine_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "access": {
+          "name": "access",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "engine_access_engine_id_user_id_pk": {
+          "columns": [
+            "engine_id",
+            "user_id"
+          ],
+          "name": "engine_access_engine_id_user_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "engine_hostnames": {
       "name": "engine_hostnames",
       "columns": {
@@ -570,17 +616,17 @@
           ],
           "isUnique": true
         },
-        "engines_team_id_unique": {
-          "name": "engines_team_id_unique",
-          "columns": [
-            "team_id"
-          ],
-          "isUnique": true
-        },
         "engines_org_id_idx": {
           "name": "engines_org_id_idx",
           "columns": [
             "org_id"
+          ],
+          "isUnique": false
+        },
+        "engines_team_id_idx": {
+          "name": "engines_team_id_idx",
+          "columns": [
+            "team_id"
           ],
           "isUnique": false
         }
@@ -797,20 +843,6 @@
         },
         "owner_setup_commitment": {
           "name": "owner_setup_commitment",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "vps_provider": {
-          "name": "vps_provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "vps_resource_id": {
-          "name": "vps_resource_id",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -1985,6 +2017,14 @@
           "notNull": true,
           "autoincrement": false,
           "default": "'none'"
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'member'"
         }
       },
       "indexes": {
@@ -2887,30 +2927,6 @@
           "isUnique": false
         }
       },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "vps_oauth_clients": {
-      "name": "vps_oauth_clients",
-      "columns": {
-        "callback": {
-          "name": "callback",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "client_id": {
-          "name": "client_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},

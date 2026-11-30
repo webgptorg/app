@@ -10,6 +10,7 @@ import type { SessionView, TeamView } from '../../../shared/api/routes';
 import { useApiClient } from '../../api/api-client-context';
 import { dataOrThrow, problemCode, queryKeys, sessionQuery } from '../../api/queries';
 import { useBrowser } from '../../core/browser';
+import { usePasskeyPrompt } from '../passkeys/use-passkey-prompt';
 import { ButtonLink, Link } from '../../core/link';
 import { useAppMutation } from '../../core/mutations';
 import type { FragmentToken } from '../auth/fragment-token';
@@ -159,9 +160,10 @@ function JoinCeremony(props: {
     const api = useApiClient();
     const { passkeys } = useBrowser();
     const mode = props.preview.hasAccount ? 'sign-in' : 'new-account';
+    const { waitForPrompt, reopen } = usePasskeyPrompt();
     const ceremony = useCallback(
-        () => joinFromInvite({ api, passkeys }, mode, props.token),
-        [api, passkeys, mode, props.token],
+        () => joinFromInvite({ api, passkeys, waitForPrompt }, mode, props.token),
+        [api, passkeys, waitForPrompt, mode, props.token],
     );
     const { state, start } = useCeremony(ceremony, props.onJoined);
     const code = state.kind === 'failed' && state.failure.kind === 'api' ? state.failure.code : null;
@@ -210,13 +212,20 @@ function JoinCeremony(props: {
                         : ceremonyFailureMessage(state.failure, mode === 'new-account' ? 'register' : 'authenticate')}
                 </Banner>
             ) : null}
-            <Button variant="primary" size="lg" loading={state.kind === 'running'} onClick={start}>
+            <Button
+                variant="primary"
+                size="lg"
+                loading={state.kind === 'running' && reopen === null}
+                onClick={reopen ?? start}
+            >
                 <KeyRound aria-hidden className="size-4" />
-                {state.kind === 'failed'
-                    ? m.passkey_try_again()
-                    : mode === 'new-account'
-                      ? joinLabel(props.preview)
-                      : m.invite_join_sign_in()}
+                {reopen !== null
+                    ? m.passkey_reopen_prompt()
+                    : state.kind === 'failed'
+                      ? m.passkey_try_again()
+                      : mode === 'new-account'
+                        ? joinLabel(props.preview)
+                        : m.invite_join_sign_in()}
             </Button>
             {mode === 'new-account' ? (
                 <p className="text-sm text-text-muted">{m.invite_join_passkey_hint()}</p>
@@ -348,7 +357,7 @@ export function Joined(props: { readonly teamIds: readonly string[] }) {
         );
     }
     const engines = (teams.data ?? []).filter(
-        (team) => props.teamIds.includes(team.teamId) && team.engineId !== null && team.isMember,
+        (team) => props.teamIds.includes(team.teamId) && team.engineIds.length > 0 && team.isMember,
     );
     const [only, ...others] = engines;
     return (
@@ -374,7 +383,7 @@ export function Joined(props: { readonly teamIds: readonly string[] }) {
 }
 
 function ContinueToEngine(props: { readonly team: TeamView }) {
-    const { mutate, isPending, isError } = useOpenTeam(props.team.teamId);
+    const { mutate, isPending, isError } = useOpenTeam(props.team.teamId, props.team.engineIds[0] ?? null);
     useEffect(() => {
         const timer = setTimeout(() => {
             mutate();
@@ -425,7 +434,7 @@ function EngineChoices(props: { readonly teams: readonly TeamView[] }) {
 }
 
 function OpenEngine(props: { readonly team: TeamView }) {
-    const open = useOpenTeam(props.team.teamId);
+    const open = useOpenTeam(props.team.teamId, props.team.engineIds[0] ?? null);
     return (
         <Button
             variant="secondary"

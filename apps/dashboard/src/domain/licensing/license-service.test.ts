@@ -34,6 +34,7 @@ function setup(mode: LicenseEnforcement, engines: number, linked = true) {
         engines: { countActive: () => Promise.resolve(engines) },
         teams: { listOrgMembers: () => Promise.resolve([{} as never, {} as never]) },
         clock: { nowMs: () => NOW },
+        logger: { info: () => undefined, warn: () => undefined, error: () => undefined },
     });
     return { service, website };
 }

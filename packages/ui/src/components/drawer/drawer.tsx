@@ -8,16 +8,21 @@ import { useModalDialog } from '../../internal/use-modal-dialog';
 import { IconButton } from '../icon-button/icon-button';
 
 export type DrawerSide = 'start' | 'end';
+/** `sm` for navigation, `md` for a settings panel whose rows put a control beside their label. */
+export type DrawerSize = 'sm' | 'md';
 
 export interface DrawerProps {
     readonly open: boolean;
     readonly onClose: () => void;
     readonly title: string;
     readonly side?: DrawerSide;
+    readonly size?: DrawerSize;
     readonly children?: ReactNode;
     readonly footer?: ReactNode;
     readonly initialFocusRef?: RefObject<HTMLElement | null>;
 }
+
+const SIZE_CLASSES: Readonly<Record<DrawerSize, string>> = { sm: 'max-w-sm', md: 'max-w-lg' };
 
 const SIDE_CLASSES: Readonly<Record<DrawerSide, string>> = {
     start: 'me-auto ms-0 border-e motion-safe:animate-[ptbk-drawer-enter-start_var(--motion-enter)_var(--ease-enter)]',
@@ -25,7 +30,16 @@ const SIDE_CLASSES: Readonly<Record<DrawerSide, string>> = {
 };
 
 /** A side sheet on the native `<dialog>`, with the same focus rules as `Dialog`; the shell's mobile navigation. */
-export function Drawer({ open, onClose, title, side = 'end', children, footer, initialFocusRef }: DrawerProps) {
+export function Drawer({
+    open,
+    onClose,
+    title,
+    side = 'end',
+    size = 'sm',
+    children,
+    footer,
+    initialFocusRef,
+}: DrawerProps) {
     const messages = useUiMessages();
     const titleId = useId();
     const dialogRef = useModalDialog({ open, onClose, initialFocusRef });
@@ -36,7 +50,8 @@ export function Drawer({ open, onClose, title, side = 'end', children, footer, i
             data-side={side}
             aria-labelledby={titleId}
             className={cx(
-                'my-0 h-dvh max-h-dvh w-[calc(100%-var(--spacing)*12)] max-w-sm overflow-auto p-0',
+                'my-0 h-dvh max-h-dvh w-[calc(100%-var(--spacing)*12)] overflow-auto p-0',
+                SIZE_CLASSES[size],
                 'border-(--drawer-border) bg-(--drawer-bg) text-(--drawer-text) shadow-(--drawer-shadow)',
                 SIDE_CLASSES[side],
             )}

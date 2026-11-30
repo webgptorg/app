@@ -11,14 +11,29 @@ import {
     type DirectoryMember,
     type DirectoryPerson,
 } from '../../domain/notifications/recipient-rules';
-import { orgRoleSchema } from '../../domain/roles';
+import { orgRoleSchema, teamRoleSchema, type TeamRole } from '../../domain/roles';
 import { projectName } from '../../shared/engine-label';
 import { z } from 'zod';
 
 import type { Database } from './client';
-import { accessTickets, engines, linkCodes, memberships, organizations, teamMembers, teams, users } from './schema';
+import {
+    accessTickets,
+    engineAccess,
+    engines,
+    linkCodes,
+    memberships,
+    organizations,
+    teamMembers,
+    teams,
+    users,
+} from './schema';
 
 const memberAccessSchema = z.enum(['none', 'waiting', 'approved']);
+
+interface TeamPlace {
+    readonly role: TeamRole;
+    readonly access: string | null;
+}
 
 /** An email lists at most this many waiting people; the Members page lists them all. */
 const MAX_REQUESTERS = 20;
@@ -42,7 +57,7 @@ export function createD1RecipientDirectory(db: Database): RecipientDirectory {
             .where(eq(memberships.orgId, orgId))
             .orderBy(asc(users.email))
             .all();
-        let team = new Map<string, string>();
+        let team = new Map<string, TeamPlace>();
         let linker: string | null = null;
         if (engineId !== null) {
             const engine = await db
@@ -55,11 +70,17 @@ export function createD1RecipientDirectory(db: Database): RecipientDirectory {
             }
             if (engine.teamId !== null) {
                 const rows = await db
-                    .select({ userId: teamMembers.userId, access: teamMembers.access })
+                    .select({ userId: teamMembers.userId, role: teamMembers.role, access: engineAccess.access })
                     .from(teamMembers)
+                    .leftJoin(
+                        engineAccess,
+                        and(eq(engineAccess.engineId, engineId), eq(engineAccess.userId, teamMembers.userId)),
+                    )
                     .where(eq(teamMembers.teamId, engine.teamId))
                     .all();
-                team = new Map(rows.map((row) => [row.userId, row.access]));
+                team = new Map(
+                    rows.map((row) => [row.userId, { role: teamRoleSchema.parse(row.role), access: row.access }]),
+                );
             }
             const link = await db
                 .select({ userId: linkCodes.createdByUserId })
@@ -72,7 +93,7 @@ export function createD1RecipientDirectory(db: Database): RecipientDirectory {
         return directoryPeople(
             members.flatMap((member): DirectoryMember[] => {
                 const role = orgRoleSchema.safeParse(member.role);
-                const access = team.get(member.userId);
+                const place = team.get(member.userId);
                 return role.success
                     ? [
                           {
@@ -81,7 +102,9 @@ export function createD1RecipientDirectory(db: Database): RecipientDirectory {
                               emailVerified: member.emailVerifiedAt !== null,
                               locale: localeSchema.catch('en').parse(member.locale),
                               orgRole: role.data,
-                              access: access === undefined ? undefined : memberAccessSchema.parse(access),
+                              teamRole: place?.role,
+                              access:
+                                  place === undefined ? undefined : memberAccessSchema.parse(place.access ?? 'none'),
                           },
                       ]
                     : [];

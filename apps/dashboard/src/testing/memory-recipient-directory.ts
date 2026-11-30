@@ -12,7 +12,7 @@ import {
 import { projectName } from '../shared/engine-label';
 import type { MemoryAuthState } from './memory-auth-store';
 import type { MemoryRegistrationState } from './memory-registration-store';
-import type { MemoryTeamState } from './memory-team-store';
+import { accessKey, type MemoryTeamState } from './memory-team-store';
 
 /** The D1 directory's reads over the in-memory accounts, teams and engines, as the D1 tables share one database. */
 export function createMemoryRecipientDirectory(deps: {
@@ -46,7 +46,11 @@ export function createMemoryRecipientDirectory(deps: {
                               emailVerified: user.emailVerifiedAt !== null,
                               locale: user.locale,
                               orgRole: role.data,
-                              access: teamId === undefined ? undefined : member?.access,
+                              teamRole: member?.role,
+                              access:
+                                  member === undefined || engineId === null
+                                      ? undefined
+                                      : (deps.teams.access.get(accessKey(engineId, member.userId)) ?? 'none'),
                           },
                       ];
             })

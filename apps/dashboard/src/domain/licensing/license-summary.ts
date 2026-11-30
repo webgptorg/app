@@ -126,9 +126,9 @@ export function summarizeLicense(input: {
             notice: input.linked ? null : 'unlinked',
         };
     }
-    const { snapshot } = read.license;
-    const grants = snapshot.grants.map((grant) => ({ ...grant, active: isActive(grant, now) }));
-    const { status, term } = licenseStatus(grants, read.license.status, now);
+    const { license } = read;
+    const grants = (license.snapshot?.grants ?? []).map((grant) => ({ ...grant, active: isActive(grant, now) }));
+    const { status, term } = licenseStatus(grants, license.status, now);
     const active = grants.filter((grant) => grant.active);
     const coverage = licenseCoverage(engineUsages(usage), active, now);
     const covered = Object.keys(coverage.assignments).length;
@@ -141,10 +141,11 @@ export function summarizeLicense(input: {
     return {
         state: read.kind,
         status,
-        label: read.license.label,
+        // The website labels "no licence" too; that is a state, not a plan name.
+        label: status === 'none' ? null : license.label,
         term,
-        checkedAt: snapshot.generatedAt,
-        manageUrl: snapshot.manageUrl,
+        checkedAt: license.generatedAt,
+        manageUrl: license.manageUrl,
         grants,
         coverage: {
             engines: {

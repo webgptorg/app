@@ -94,9 +94,9 @@ export interface DashboardDeps {
     /** What the meters count and their daily history (ADR 0025). */
     readonly metering: MeteringStore;
     /**
-     * With billing `website` only (ADR 0021): the link to a website account and the last licence read, and the two
-     * website APIs the App calls server to server, each behind its port. Null otherwise, and then no licensing route is
-     * mounted and no licence is checked.
+     * Wherever licences are read (`config.licenses`, ADR 0021): the link to a website account and the last licence
+     * read, and the two website APIs the App calls server to server, each behind its port. Null otherwise, and then no
+     * licensing route is mounted and no licence is checked.
      */
     readonly licensing: {
         readonly store: WebsiteLicensingStore;

@@ -54,7 +54,7 @@ const noKey: MemberKeySource = () => Promise.resolve(null);
 describe('member access without a member key', () => {
     it('issues no ticket and holds revocations back', async () => {
         const { deps, actor, teamId, engine, teams } = await setup(noKey);
-        expect(await issueAccessTicket(deps, actor, teamId)).toEqual({ kind: 'unavailable' });
+        expect(await issueAccessTicket(deps, actor, teamId, engine.engineId)).toEqual({ kind: 'unavailable' });
         teams.state.revocations.push({
             id: 'revocation-00000001',
             engineId: engine.engineId,
@@ -99,8 +99,8 @@ describe('member access without a member key', () => {
 
 describe('issueAccessTicket', () => {
     it('refuses a suspended engine', async () => {
-        const { deps, actor, teamId } = await setup(noKey, 'suspended');
-        expect(await issueAccessTicket(deps, actor, teamId)).toEqual({ kind: 'not-found' });
+        const { deps, actor, teamId, engine } = await setup(noKey, 'suspended');
+        expect(await issueAccessTicket(deps, actor, teamId, engine.engineId)).toEqual({ kind: 'not-found' });
     });
 });
 

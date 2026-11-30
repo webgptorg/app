@@ -4,6 +4,7 @@ import {
     DAY_MS,
     HOUR_MS,
     MINUTE_MS,
+    NOTIFICATION_SETTINGS_PATH,
     type NotificationChannel,
     type NotificationLink,
     type Reach,
@@ -245,7 +246,7 @@ async function composeEmail(
         },
         items,
         requesters,
-        settingsLink: `${deps.dashboardOrigin}/account#notifications`,
+        settingsLink: `${deps.dashboardOrigin}${NOTIFICATION_SETTINGS_PATH}`,
         unsubscribe: {
             page: `${deps.dashboardOrigin}/unsubscribe#${encodeURIComponent(token)}`,
             oneClick: `${deps.dashboardOrigin}/email/unsubscribe?token=${encodeURIComponent(token)}`,

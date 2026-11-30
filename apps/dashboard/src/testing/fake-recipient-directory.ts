@@ -20,6 +20,8 @@ export interface FakePerson {
     readonly locale?: Locale;
     /** Their access per project whose team they are in. */
     readonly projects?: Readonly<Record<string, MemberAccess>>;
+    /** The projects whose team they are a team admin of. */
+    readonly adminOf?: readonly string[];
 }
 
 export interface FakeRecipientDirectory extends RecipientDirectory {
@@ -59,6 +61,12 @@ export function createFakeRecipientDirectory(): FakeRecipientDirectory {
             emailVerified: person.emailVerified ?? true,
             locale: person.locale ?? 'en',
             orgRole: person.orgRole,
+            teamRole:
+                engineId === null || person.projects?.[engineId] === undefined
+                    ? undefined
+                    : person.adminOf?.includes(engineId) === true
+                      ? 'admin'
+                      : 'member',
             access: engineId === null ? undefined : person.projects?.[engineId],
         }));
         return directoryPeople(members, project === undefined ? null : { linkerUserId: project.linker });

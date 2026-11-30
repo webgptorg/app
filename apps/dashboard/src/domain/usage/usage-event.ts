@@ -21,6 +21,7 @@ export const USAGE_EVENT_PROPS = {
     'engine.first_heartbeat': z.strictObject({ setup: z.enum([...SetupState.options, 'unreported']) }),
     /** The heartbeat's `setup` went from `pending` to `done` (onboarding@1). */
     'engine.setup_completed': none,
+    // `team-deleted` only in rows from before ADR 0026, when deleting a team revoked its one engine.
     'engine.removed': z.strictObject({ via: z.enum(['revoked', 'team-deleted']) }),
     /** One per invitation emailed; people already in the organization are added without one. */
     'invite.sent': z.strictObject({ role: orgRoleSchema, teams: z.int().min(0).max(100) }),

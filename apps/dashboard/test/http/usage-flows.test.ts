@@ -95,7 +95,7 @@ describe('usage events over HTTP (ADR 0022)', () => {
         ]);
     });
 
-    it('records invitations sent and accepted, access asked for and answered, and a team’s engine removed', async () => {
+    it('records invitations sent and accepted, and access asked for and answered', async () => {
         const harness = harnessOn();
         const owner = await subscribed(harness);
         const team = (
@@ -137,7 +137,10 @@ describe('usage events over HTTP (ADR 0022)', () => {
             200,
         );
 
-        const opened = await existing.browser.request('POST', `/api/teams/${team.teamId}/access-ticket`);
+        const opened = await existing.browser.request(
+            'POST',
+            `/api/teams/${team.teamId}/engines/${engine.engineId}/access-ticket`,
+        );
         expect(opened.status).toBe(200);
 
         const events = recorded(harness);
@@ -201,7 +204,14 @@ describe('usage events over HTTP (ADR 0022)', () => {
         ]);
 
         await answerTheOnlyTicket(harness, engine, 'declined');
-        expect((await existing.browser.request('POST', `/api/teams/${team.teamId}/access-ticket`)).status).toBe(200);
+        expect(
+            (
+                await existing.browser.request(
+                    'POST',
+                    `/api/teams/${team.teamId}/engines/${engine.engineId}/access-ticket`,
+                )
+            ).status,
+        ).toBe(200);
         await answerTheOnlyTicket(harness, engine, 'approved');
         expect(
             recorded(harness).filter((row) => row.event.startsWith('access.') && row.event !== 'access.requested'),
@@ -222,15 +232,9 @@ describe('usage events over HTTP (ADR 0022)', () => {
             },
         ]);
 
+        // A team with projects is no longer deleted (ADR 0026): its projects are removed first, each recorded as such.
         await stepUp(owner.browser);
-        expect((await owner.browser.request('POST', `/api/teams/${team.teamId}/delete`)).status).toBe(204);
-        expect(recorded(harness).at(-1)).toEqual({
-            event: 'engine.removed',
-            orgId: owner.orgId,
-            userId: owner.userId,
-            engineId: engine.engineId,
-            props: { via: 'team-deleted' },
-        });
+        expect((await owner.browser.request('POST', `/api/teams/${team.teamId}/delete`)).status).toBe(409);
     });
 
     it('answers every request as usual when no event can be written', async () => {

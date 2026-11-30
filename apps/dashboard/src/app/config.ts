@@ -89,6 +89,11 @@ const adaptersSchema = z.strictObject({
     /** `off` (dev and staging): nobody is charged and every organization holds `BILLING_OFF_PLAN`; no Stripe at all. */
     billing: z.enum(['stripe', 'fake', 'off', 'website']),
     rateLimit: z.enum(['workers', 'memory']),
+    /**
+     * `website`: read each organization's licence from the website and show it (ADR 0021), without changing billing.
+     * Implied by billing `website`; allowed with billing `off` too, so staging shows licences while it charges nobody.
+     */
+    licenses: z.enum(['website', 'off']).optional(),
 });
 
 const originSchema = z.url({ protocol: /^https?$/ }).transform((value, ctx) => {
@@ -373,11 +378,39 @@ const varsSchema = z
             });
         }
         if (vars.ADAPTERS.billing === 'website') {
-            for (const name of ['WEBSITE_HANDOFF_URL', 'PROMPTBOOK_APP_LICENSE_SECRET'] as const) {
-                if (vars[name] === undefined) {
-                    ctx.addIssue({ code: 'custom', path: [name], message: 'required by the website billing adapter' });
-                }
+            if (vars.WEBSITE_HANDOFF_URL === undefined) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['WEBSITE_HANDOFF_URL'],
+                    message: 'required by the website billing adapter',
+                });
             }
+            if (vars.ADAPTERS.licenses === 'off') {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['ADAPTERS', 'licenses'],
+                    message: 'the website billing adapter reads licences',
+                });
+            }
+        }
+        // Stripe and the website would both claim to be what an organization pays for.
+        if (
+            vars.ADAPTERS.licenses === 'website' &&
+            vars.ADAPTERS.billing !== 'off' &&
+            vars.ADAPTERS.billing !== 'website'
+        ) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['ADAPTERS', 'licenses'],
+                message: 'only with billing off or website',
+            });
+        }
+        if (licensesAdapter(vars.ADAPTERS) === 'website' && vars.PROMPTBOOK_APP_LICENSE_SECRET === undefined) {
+            ctx.addIssue({
+                code: 'custom',
+                path: ['PROMPTBOOK_APP_LICENSE_SECRET'],
+                message: 'required to read licences from the website',
+            });
         }
         // Refinements run on fields that already failed, which have their own issue.
         const websiteOrigin = websiteOriginSchema.safeParse(vars.WEBSITE_ORIGIN ?? DEFAULT_WEBSITE_ORIGIN);
@@ -445,6 +478,17 @@ const varsSchema = z
 
 export type AdapterSelection = z.infer<typeof adaptersSchema>;
 
+function licensesAdapter(adapters: AdapterSelection): 'website' | 'off' {
+    return adapters.licenses ?? (adapters.billing === 'website' ? 'website' : 'off');
+}
+
+/** The website's licence API, server to server (ADR 0021); null where licences are not read. */
+export interface LicensesConfig {
+    readonly websiteOrigin: string;
+    /** Secret: the website's App credential; server to server only. */
+    readonly secret: string;
+}
+
 /**
  * `adapters.billing` with what it needs: `off` grants one fixed plan and has no catalogue; otherwise the catalogue's
  * plans are sold through the provider.
@@ -452,11 +496,8 @@ export type AdapterSelection = z.infer<typeof adaptersSchema>;
 export type BillingConfig =
     | {
           readonly adapter: 'website';
-          readonly websiteOrigin: string;
           /** Where the handoff starts on the website; the App adds `challenge`. */
           readonly handoffUrl: string;
-          /** Secret: the website's App credential; server to server only. */
-          readonly licenseSecret: string;
           readonly enforcement: LicenseEnforcement;
       }
     | { readonly adapter: 'off'; readonly grant: PlanEntitlements }
@@ -494,6 +535,8 @@ export interface DashboardConfig {
     /** The member key's Ed25519 seed (ADR 0018); null leaves tickets unavailable and revocations queued. */
     readonly memberKeySeed: Uint8Array<ArrayBuffer> | null;
     readonly billing: BillingConfig;
+    /** Always set with billing `website`; with billing `off` when `ADAPTERS.licenses` is `website`. */
+    readonly licenses: LicensesConfig | null;
     readonly heartbeat: HeartbeatTiming;
     readonly linkCodeTtlMs: number;
     /** Secret; present whenever `adapters.billing` is `stripe`; may be put ahead of switching from `off`, unused. */
@@ -576,15 +619,22 @@ function billingConfig(parsed: z.infer<typeof varsSchema>): BillingConfig {
     if (adapter === 'website') {
         return Object.freeze({
             adapter,
-            websiteOrigin: parsed.WEBSITE_ORIGIN ?? DEFAULT_WEBSITE_ORIGIN,
             handoffUrl: parsed.WEBSITE_HANDOFF_URL as string,
-            licenseSecret: parsed.PROMPTBOOK_APP_LICENSE_SECRET as string,
             enforcement: parsed.LICENSE_ENFORCEMENT ?? 'advisory',
         });
     }
     return adapter === 'off'
         ? Object.freeze({ adapter, grant: createPlanEntitlements(parsed.BILLING_OFF_PLAN as PlanEntitlementsVar) })
         : Object.freeze({ adapter, plans: createPlanCatalogue(parsed.BILLING_PLANS as PlanCatalogueVar) });
+}
+
+function licensesConfig(parsed: z.infer<typeof varsSchema>): LicensesConfig | null {
+    return licensesAdapter(parsed.ADAPTERS) === 'website'
+        ? Object.freeze({
+              websiteOrigin: parsed.WEBSITE_ORIGIN ?? DEFAULT_WEBSITE_ORIGIN,
+              secret: parsed.PROMPTBOOK_APP_LICENSE_SECRET as string,
+          })
+        : null;
 }
 
 type PlanEntitlementsVar = z.output<typeof planEntitlementsSchema>;
@@ -628,6 +678,7 @@ export function parseConfig(env: object): DashboardConfig {
         rateLimitHmacKey: fromBase64Url(parsed.RATE_LIMIT_HMAC_KEY),
         memberKeySeed: parsed.MEMBER_KEY === undefined ? null : fromBase64Url(parsed.MEMBER_KEY),
         billing: billingConfig(parsed),
+        licenses: licensesConfig(parsed),
         heartbeat: Object.freeze({ ...(parsed.HEARTBEAT ?? heartbeatSchema.parse({})) }),
         linkCodeTtlMs: parsed.LINK_CODE_TTL_S === undefined ? LINK_CODE_TTL_MS : parsed.LINK_CODE_TTL_S * 1000,
         stripeSecretKey: parsed.STRIPE_SECRET_KEY ?? null,

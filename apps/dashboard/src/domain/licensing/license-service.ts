@@ -1,5 +1,6 @@
 import type { OrgId } from '../ids';
 import type { Clock } from '../ports/clock';
+import type { Logger } from '../ports/logger';
 import type { EngineStore } from '../registration/engine-store';
 import type { TeamStore } from '../teams/team-store';
 import {
@@ -37,18 +38,26 @@ export function createLicenseService(deps: {
     readonly engines: Pick<EngineStore, 'countActive'>;
     readonly teams: Pick<TeamStore, 'listOrgMembers'>;
     readonly clock: Clock;
+    readonly logger: Logger;
 }) {
-    const reader = createLicenseReader({ api: deps.api, store: deps.store, nowMs: () => deps.clock.nowMs() });
+    const reader = createLicenseReader({
+        api: deps.api,
+        store: deps.store,
+        nowMs: () => deps.clock.nowMs(),
+        logger: deps.logger,
+    });
 
     async function inputs(orgId: OrgId, signal: AbortSignal) {
-        const [link, engines, people] = await Promise.all([
+        const [link, read, engines, people] = await Promise.all([
             deps.store.linkForOrg(orgId),
+            reader.read(orgId, signal),
             deps.engines.countActive(orgId),
             deps.teams.listOrgMembers(orgId),
         ]);
-        const read: LicenseRead = link === null ? { kind: 'unknown' } : await reader.read(orgId, signal);
         const usage: OrgLicenseUsage = { engines, people: people.length };
-        return { link, linked: link !== null, read, usage, now: deps.clock.nowMs() };
+        // Linked means the website can be asked: a linked subject, or an owner's verified address.
+        const known: LicenseRead = read ?? { kind: 'unknown' };
+        return { link, linked: read !== null, read: known, usage, now: deps.clock.nowMs() };
     }
 
     const gate: LicenseGate = {

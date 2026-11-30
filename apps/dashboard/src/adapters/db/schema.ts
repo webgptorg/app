@@ -236,14 +236,15 @@ export const engines = sqliteTable(
         // from the engine. Its length and characters are checked by `engineLabelSchema`; a CHECK here would rebuild
         // the table.
         label: text('label'),
-        // The engine's team (ADR 0018). Unique while a team has at most one engine; dropping the index allows more.
-        // Null only between registration and binding, which run back to back.
-        teamId: text('team_id').unique(),
+        // The engine's team (ADR 0018); a team holds several (ADR 0026). Null only between registration and binding,
+        // which run back to back.
+        teamId: text('team_id'),
     },
     (t) => [
         check('engines_status_check', sql`${t.status} in ('active', 'suspended')`),
         check('engines_mode_check', sql`${t.mode} in ('tunnel', 'direct')`),
         index('engines_org_id_idx').on(t.orgId),
+        index('engines_team_id_idx').on(t.teamId),
     ],
 );
 
@@ -275,13 +276,30 @@ export const teamMembers = sqliteTable(
             .notNull()
             .references(() => users.id),
         createdAt: integer('created_at').notNull(),
-        // What the dashboard knows of their access to the team's engine, from tickets and the engine's acks: `none`
-        // until they open it, `waiting` once a ticket went out, `approved` once the engine acked it approved.
+        // Unused since ADR 0026 moved access per project to `engine_access`; dropped by a later contract migration.
         access: text('access', { enum: ['none', 'waiting', 'approved'] })
             .notNull()
             .default('none'),
+        // `admin` or `member` of this team (ADR 0026), parsed by `teamRoleSchema`; a CHECK would rebuild the table.
+        role: text('role').notNull().default('member'),
     },
     (t) => [primaryKey({ columns: [t.teamId, t.userId] }), index('team_members_user_id_idx').on(t.userId)],
+);
+
+/**
+ * What the dashboard knows of a person's access to one project (ADR 0026), from its tickets and the engine's acks:
+ * `waiting` once a ticket went out, `approved` once the engine acked it approved; no row is `none`. The engine stays
+ * the authority.
+ */
+export const engineAccess = sqliteTable(
+    'engine_access',
+    {
+        engineId: text('engine_id').notNull(),
+        userId: text('user_id').notNull(),
+        access: text('access').notNull(),
+        updatedAt: integer('updated_at').notNull(),
+    },
+    (t) => [primaryKey({ columns: [t.engineId, t.userId] })],
 );
 
 /**
@@ -603,6 +621,7 @@ export const websiteLicenseSnapshots = sqliteTable('website_license_snapshots', 
     orgId: text('org_id')
         .primaryKey()
         .references(() => organizations.id),
+    /** The account it was read for: the linked subject, or `owners:` and a SHA-256 of the owners' addresses. */
     subject: text('subject').notNull(),
     snapshot: text('snapshot').notNull(),
     fetchedAt: integer('fetched_at').notNull(),
