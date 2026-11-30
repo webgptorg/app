@@ -64,13 +64,13 @@ function NewTeamButton(props: { readonly primary: boolean }) {
     const api = useApiClient();
     const navigate = useNavigate();
     const { now } = useBrowser();
-    const [placeholder, setPlaceholder] = useState<string>();
+    const [suggestion, setSuggestion] = useState<string>();
     const create = useAppMutation({
         mutationFn: async (name: TeamName) =>
             dataOrThrow(await api.call(apiRoutes.createTeam, { body: { name } })).team,
         invalidates: [teamKeys.all],
         onSuccess: async (team) => {
-            setPlaceholder(undefined);
+            setSuggestion(undefined);
             await navigate({ to: '/engines/new', search: { team: team.teamId } });
         },
     });
@@ -82,15 +82,15 @@ function NewTeamButton(props: { readonly primary: boolean }) {
                     const date = new Date(now());
                     const month = String(date.getMonth() + 1).padStart(2, '0');
                     const day = String(date.getDate()).padStart(2, '0');
-                    setPlaceholder(`project-${String(date.getFullYear())}-${month}-${day}`);
+                    setSuggestion(`project-${String(date.getFullYear())}-${month}-${day}`);
                 }}
             >
                 <Plus aria-hidden className="size-4" />
                 {m.teams_new()}
             </Button>
             <TeamNameDialog
-                open={placeholder !== undefined}
-                placeholder={placeholder}
+                open={suggestion !== undefined}
+                {...(suggestion === undefined ? {} : { initial: suggestion, suggested: true })}
                 title={m.teams_new_title()}
                 submitLabel={m.teams_new_submit()}
                 pending={create.isPending}
@@ -98,7 +98,7 @@ function NewTeamButton(props: { readonly primary: boolean }) {
                     create.mutate(name);
                 }}
                 onClose={() => {
-                    setPlaceholder(undefined);
+                    setSuggestion(undefined);
                 }}
             />
         </>

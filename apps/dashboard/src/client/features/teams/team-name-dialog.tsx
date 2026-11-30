@@ -10,7 +10,8 @@ export function TeamNameDialog(props: {
     readonly title: string;
     readonly submitLabel: string;
     readonly initial?: string;
-    readonly placeholder?: string | undefined;
+    /** A suggested name rather than the current one: selected, so typing replaces it and Enter keeps it. */
+    readonly suggested?: boolean;
     readonly pending: boolean;
     readonly onSubmit: (name: TeamName) => void;
     readonly onClose: () => void;
@@ -51,8 +52,10 @@ function NameForm(props: Parameters<typeof TeamNameDialog>[0]) {
                         {...control}
                         ref={input}
                         value={typed}
-                        placeholder={props.placeholder}
                         autoComplete="off"
+                        onFocus={(event) => {
+                            if (props.suggested === true) event.currentTarget.select();
+                        }}
                         onChange={(event) => {
                             setTyped(event.target.value);
                         }}

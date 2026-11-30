@@ -228,18 +228,14 @@ describe('teams list', () => {
         expect(await screen.findByRole('heading', { name: 'No projects yet' })).toBeTruthy();
         await app.user.click(screen.getByRole('button', { name: 'New project' }));
         const name = screen.getByLabelText<HTMLInputElement>('Project name');
-        expect(name.placeholder).toMatch(/^project-2026-10-(19|20|21)$/);
-        expect(name.value).toBe('');
-        await app.user.click(screen.getByRole('button', { name: 'Create and link a project' }));
-        expect(await screen.findByText(/Use letters, digits/)).toBeTruthy();
-        expect(app.api.callsTo(apiRoutes.createTeam)).toEqual([]);
-        await app.user.type(name, 'Northwind');
+        expect(name.value).toMatch(/^project-2026-10-(19|20|21)$/);
+        const suggested = name.value;
         await app.user.click(screen.getByRole('button', { name: 'Create and link a project' }));
         await waitFor(() => {
             expect(app.history.location.pathname).toBe('/engines/new');
         });
         expect(app.history.location.search).toContain(`team=${TEAM_ID}`);
-        expect(app.api.callsTo(apiRoutes.createTeam)).toEqual([{ body: { name: 'Northwind' } }]);
+        expect(app.api.callsTo(apiRoutes.createTeam)).toEqual([{ body: { name: suggested } }]);
         expect(await screen.findByRole('heading', { name: 'Link a project', level: 1 })).toBeTruthy();
     });
 
