@@ -1,3 +1,4 @@
+import { licenseFromSnapshot } from '../../testing/licensing-fixtures';
 import { describe, expect, it } from 'vitest';
 
 import type { LicenseGrant, LicenseSnapshot, WebsiteLicense, WebsiteLicenseStatus } from './license-contract';
@@ -44,7 +45,7 @@ function license(
     grants: readonly LicenseGrant[],
     website: { readonly status?: WebsiteLicenseStatus; readonly label?: string } = {},
 ): WebsiteLicense {
-    return { snapshot: snapshot(grants), status: website.status ?? null, label: website.label ?? null };
+    return licenseFromSnapshot(snapshot(grants), website);
 }
 
 const current = (grants: readonly LicenseGrant[], website?: Parameters<typeof license>[1]) =>

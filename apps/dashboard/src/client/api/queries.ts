@@ -178,6 +178,8 @@ export function licenseQuery(client: ApiClient) {
     return queryOptions({
         queryKey: queryKeys.license,
         queryFn: async ({ signal }) => dataOrThrow(await client.call(apiRoutes.getLicense, {}, signal)),
+        // The header asks on every page; the server holds the website's answer far longer than this anyway.
+        staleTime: 60_000,
     });
 }
 

@@ -1,3 +1,4 @@
+import { licenseFromSnapshot } from '../../testing/licensing-fixtures';
 import { describe, expect, it } from 'vitest';
 
 import { checkLicense, type LicenseEnforcement } from './license-checks';
@@ -25,19 +26,15 @@ function grant(validUntil: string | null = null, engineProjects: number | null =
 function read(kind: 'current' | 'stale', grants: readonly LicenseGrant[]): LicenseRead {
     return {
         kind,
-        license: {
-            snapshot: {
-                version: 1,
-                subject: '4408b4d6-6005-4b77-97eb-fdd67847ee92',
-                generatedAt: new Date(now - 60_000).toISOString(),
-                refreshAfterSeconds: 900,
-                enforcement: 'advisory',
-                manageUrl: 'https://www.ptbk.io/cs/pricing/predplatne',
-                grants: [...grants],
-            },
-            status: null,
-            label: null,
-        },
+        license: licenseFromSnapshot({
+            version: 1,
+            subject: '4408b4d6-6005-4b77-97eb-fdd67847ee92',
+            generatedAt: new Date(now - 60_000).toISOString(),
+            refreshAfterSeconds: 900,
+            enforcement: 'advisory',
+            manageUrl: 'https://www.ptbk.io/cs/pricing/predplatne',
+            grants: [...grants],
+        }),
     };
 }
 

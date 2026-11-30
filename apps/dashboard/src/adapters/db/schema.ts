@@ -593,6 +593,7 @@ export const websiteLicenseSnapshots = sqliteTable('website_license_snapshots', 
     orgId: text('org_id')
         .primaryKey()
         .references(() => organizations.id),
+    /** The account it was read for: the linked subject, or `owners:` and a SHA-256 of the owners' addresses. */
     subject: text('subject').notNull(),
     snapshot: text('snapshot').notNull(),
     fetchedAt: integer('fetched_at').notNull(),

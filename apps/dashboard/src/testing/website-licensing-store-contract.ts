@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { cryptoRandom } from '../adapters/crypto-random';
 import { newOrgAuditEntryId, type OrgId, type UserId } from '../domain/ids';
-import type { WebsiteLicense } from '../domain/licensing/license-contract';
+import type { StoredLicense, WebsiteLicense } from '../domain/licensing/license-contract';
+import { licenseFromSnapshot } from './licensing-fixtures';
 import type { WebsiteLicensingStore } from '../domain/licensing/website-licensing-store';
 
 const NOW = 1_800_000_000_000;
@@ -20,9 +21,9 @@ function subject(): string {
     return crypto.randomUUID();
 }
 
-function licenseFor(forSubject: string): WebsiteLicense {
-    return {
-        snapshot: {
+function licenseFor(forSubject: string): StoredLicense {
+    const license = licenseFromSnapshot(
+        {
             version: 1,
             subject: forSubject,
             generatedAt: '2026-11-13T00:00:00.000Z',
@@ -31,9 +32,9 @@ function licenseFor(forSubject: string): WebsiteLicense {
             manageUrl: `${CONTRACT_WEBSITE_ORIGIN}/cs/pricing/predplatne`,
             grants: [],
         },
-        status: 'none',
-        label: 'Bez aktivní licence',
-    };
+        { status: 'none', label: 'Bez aktivní licence' },
+    );
+    return { account: forSubject, license };
 }
 
 /** One suite, run against the D1 and the in-memory store. */
@@ -126,17 +127,19 @@ export function describeWebsiteLicensingStoreContract(
             expect(await fixture.linkAudit(first.orgId)).toEqual([linked]);
         });
 
+        it('lists the owner’s verified address, the website’s key for an unlinked organization', async () => {
+            const { orgId, email } = await fixture.addOrg();
+            expect(await fixture.store.ownerEmails(orgId)).toEqual([email]);
+        });
+
         it('keeps the last licence read per organization, replacing the previous one', async () => {
             const { orgId } = await fixture.addOrg();
             expect(await fixture.store.readLicense(orgId)).toBeNull();
             const first = licenseFor(subject());
             await fixture.store.saveLicense(orgId, first);
             expect(await fixture.store.readLicense(orgId)).toEqual(first);
-            const second: WebsiteLicense = {
-                snapshot: { ...first.snapshot, refreshAfterSeconds: 60 },
-                status: null,
-                label: null,
-            };
+            const unknownAddress: WebsiteLicense = { ...first.license, snapshot: null };
+            const second: StoredLicense = { account: 'owners:digest', license: unknownAddress };
             await fixture.store.saveLicense(orgId, second);
             expect(await fixture.store.readLicense(orgId)).toEqual(second);
         });

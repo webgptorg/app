@@ -93,15 +93,17 @@ export function createHttpApp(deps: HttpAppDeps): HttpApp {
     });
     const { licensing } = deps;
     const licenses =
-        licensing === null || deps.config.billing.adapter !== 'website'
+        licensing === null || deps.config.licenses === null
             ? null
             : createLicenseService({
-                  mode: deps.config.billing.enforcement,
+                  // `enforce` needs billing `website` (config.ts); a licence shown alone only ever informs.
+                  mode: deps.config.billing.adapter === 'website' ? deps.config.billing.enforcement : 'advisory',
                   api: licensing.licenses,
                   store: licensing.store,
                   engines: deps.engines,
                   teams: deps.teams,
                   clock: deps.clock,
+                  logger: deps.logger,
               });
     const licenseGate = licenses?.gate ?? OPEN_LICENSE_GATE;
     const policy = createEngineCreationPolicy({ ...deps, licenseGate, onLimit: planLimitNotifier(deps) });
