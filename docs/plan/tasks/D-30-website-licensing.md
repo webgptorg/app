@@ -2,7 +2,7 @@
 
 - **Lane:** D · **Module:** `apps/dashboard` · **Milestone:** M3
 - **Depends on:** D-07
-- **Status:** in progress (#345; the website's organization-linking endpoint plugs in next)
+- **Status:** in progress (feat/d-30-licence-header: licence by owner email, shown in the header)
 
 ## Goal
 
