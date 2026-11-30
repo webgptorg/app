@@ -79,7 +79,10 @@ It carries an **engine fingerprint**: a visual pattern and a short code derived 
 
 Same design system, simpler: sign-up and sign-in with passkeys, engines list with live status and fingerprints, add engine (link code and install command), billing (Stripe), account. It links into engines; it never shows engine content.
 
-- **Notifications** (ADR 0027): a bell in the header with a dot while something is unseen. Its panel (a sheet on the bottom edge on phones) lists the active organization's open notifications, one line each from the kind's own copy, with Open; a project's engine counts are one line ("2 things need you in Marketing site") that opens the project. Opening it marks them seen. The org switcher dots other organizations with something unseen. Account settings has one row per kind (off, in the app, in the app and by email, the role's default marked), per organization. An email's unsubscribe link asks before it stops anything.
+- **Notifications** (ADR 0027): a bell in the header with a dot while something is unseen. Its panel (a sheet on the bottom edge on phones) lists the active organization's open notifications, one line each from the kind's own copy, with Open; a project's engine counts are one line ("2 things need you in Marketing site") that opens the project. Opening it marks them seen. Its footer leads to the page and the settings. The org switcher dots other organizations with something unseen.
+  - `/notifications` (U-30) lists them by day (Today, Yesterday, then dates). Each row has an icon in its tone (danger: offline, plan limit; warning: something waits; success: online again; neutral: people), the line with the project as a chip, how long an outage lasted, and the relative time with the exact one on hover. Unread rows have a dot and more weight. Following a row or "Mark all as read" marks them seen; looking does not. All / Unread is a segmented control.
+  - "Notification settings" is a side panel (`/notifications?settings=1`, where emails and Account settings link), grouped by topic, one row per kind with an Off / In app / Email control and the role's default marked, per organization.
+  - An email's unsubscribe link asks before it stops anything.
 
 ## Visual identity
 

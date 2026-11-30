@@ -70,10 +70,11 @@ function scriptInbox(rows: readonly NotificationView[], otherOrgsWithUnseen: rea
     };
 }
 
-function rowOf(line: string) {
-    const item = screen.getByText(line).closest('li');
-    if (item === null) throw new Error(`no row for ${line}`);
-    return within(item);
+/** A row's link, by the line it shows; the project's label in it is a chip of its own. */
+function rowLink(line: string) {
+    const item = screen.getAllByRole('listitem').find((candidate) => candidate.textContent.includes(line));
+    if (item === undefined) throw new Error(`no row for ${line}`);
+    return within(item).getByRole('link');
 }
 
 const TIME = new Intl.DateTimeFormat('en', { hour: 'numeric', minute: '2-digit' }).format(NOW - 78 * 60_000);
@@ -89,14 +90,15 @@ describe('notification bell', () => {
         expect(bell.querySelector('span[aria-hidden="true"].rounded-pill')).not.toBeNull();
         await app.user.click(bell);
         const panel = within(screen.getByRole('dialog', { name: 'Notifications' }));
-        const lines = panel.getAllByRole('listitem').map((item) => item.querySelector('p')?.textContent);
-        // One line per project for what its engine counts, in the place its first row had.
+        const lines = (await panel.findAllByRole('listitem')).map((item) => item.textContent);
+        // One line per project for what its engine counts, in the place its first row had, each with its time.
         expect(lines).toEqual([
-            `Sales bot is offline since ${TIME}`,
-            '3 things need you in Marketing site',
-            '2 people joined Acme',
+            expect.stringMatching(new RegExp(`Sales bot is offline since ${TIME}1 hour ago`)),
+            expect.stringMatching(/3 things need you in Marketing site1 hour ago/),
+            expect.stringContaining('2 people joined Acme'),
             expect.stringContaining('Sales bot'),
         ]);
+        expect(panel.queryByRole('link', { name: /^Open/ })).toBeNull();
         await expectNoAxeViolations(app.container);
     });
 
@@ -107,19 +109,25 @@ describe('notification bell', () => {
             script: scriptInbox([OFFLINE, AGENTS, JOINED, REQUEST]),
         });
         await app.user.click(await screen.findByRole('button', { name: /^Notifications/ }));
-        expect(
-            rowOf(`Sales bot is offline since ${TIME}`).getByRole('link', { name: 'Open' }).getAttribute('href'),
-        ).toBe(`/engines/${ENGINE_ID}`);
-        expect(rowOf('2 people joined Acme').getByRole('link', { name: 'Open' }).getAttribute('href')).toBe('/people');
-        const project = rowOf('2 agents are waiting for you in Marketing site').getByRole('link', { name: /^Open/ });
+        expect(rowLink(`Sales bot is offline since ${TIME}`).getAttribute('href')).toBe(`/engines/${ENGINE_ID}`);
+        expect(rowLink('2 people joined Acme').getAttribute('href')).toBe('/people');
+        const project = rowLink('2 agents are waiting for you in Marketing site');
         expect(project.getAttribute('href')).toBe(`https://${MARKETING.hostname}/`);
         expect(project.getAttribute('target')).toBe('_blank');
         expect(project.getAttribute('rel')).toBe('noopener noreferrer');
-        const request = screen.getAllByRole('link', { name: /^Open/ }).at(-1);
-        expect(request?.getAttribute('href')).toBe(`https://${ENGINE_ID}.${ENGINE_DOMAIN}/members`);
-        expect(screen.getByRole('link', { name: 'Notification settings' }).getAttribute('href')).toBe(
-            '/account#notifications',
+        expect(rowLink('Someone is waiting to join Sales bot').getAttribute('href')).toBe(
+            `https://${ENGINE_ID}.${ENGINE_DOMAIN}/members`,
         );
+        expect(screen.getByRole('link', { name: 'See all notifications' }).getAttribute('href')).toBe('/notifications');
+        expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('href')).toBe('/notifications?settings=1');
+    });
+
+    it('goes to the notifications page and closes', async () => {
+        const app = renderApp({ path: '/', session: signedIn(), script: scriptInbox([OFFLINE]) });
+        await app.user.click(await screen.findByRole('button', { name: /^Notifications/ }));
+        await app.user.click(screen.getByRole('link', { name: 'See all notifications' }));
+        expect(await screen.findByRole('heading', { name: 'Notifications', level: 1 })).toBeTruthy();
+        expect(screen.getByRole('button', { name: /^Notifications/ }).getAttribute('aria-expanded')).toBe('false');
     });
 
     it('marks what it showed as seen when opened, and the dot goes', async () => {

@@ -146,7 +146,7 @@ export type { DialogProps, DialogSize } from './components/dialog/dialog';
 export { ConfirmDialog } from './components/confirm-dialog/confirm-dialog';
 export type { ConfirmDialogProps } from './components/confirm-dialog/confirm-dialog';
 export { Drawer } from './components/drawer/drawer';
-export type { DrawerProps, DrawerSide } from './components/drawer/drawer';
+export type { DrawerProps, DrawerSide, DrawerSize } from './components/drawer/drawer';
 export { CommandPalette } from './components/command-palette/command-palette';
 export type {
     CommandPaletteGroup,
@@ -164,6 +164,8 @@ export type {
     MenuSeparatorEntry,
     MenuTriggerProps,
 } from './components/menu/menu';
+export { SegmentedControl } from './components/segmented-control/segmented-control';
+export type { SegmentedControlProps, SegmentedOption } from './components/segmented-control/segmented-control';
 export { Tabs } from './components/tabs/tabs';
 export type { TabDefinition, TabsProps, TabTriggerProps } from './components/tabs/tabs';
 export { Toaster } from './components/toaster/toaster';

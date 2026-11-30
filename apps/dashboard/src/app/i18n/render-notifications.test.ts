@@ -15,7 +15,7 @@ function message(items: readonly NotificationEmailItem[], locale: 'en' | 'cs' = 
         place: { orgName: 'Acme', project: { label: 'Marketing site', hostname: HOST } },
         items,
         requesters: ['jana@example.test'],
-        settingsLink: 'https://app.ptbk.test/account#notifications',
+        settingsLink: 'https://app.ptbk.test/notifications?settings=1',
         unsubscribe: {
             page: 'https://app.ptbk.test/unsubscribe#tok',
             oneClick: 'https://app.ptbk.test/email/unsubscribe?token=tok',
@@ -40,7 +40,7 @@ describe('renderEmail: notifications', () => {
         const { subject, text, headers } = renderEmail(message([item(c.kind, c.variant, c.count)], c.locale));
         expect(subject.trim()).not.toBe('');
         expect(text).toContain(`https://${HOST}/`);
-        expect(text).toContain('https://app.ptbk.test/account#notifications');
+        expect(text).toContain('https://app.ptbk.test/notifications?settings=1');
         expect(text).toContain('https://app.ptbk.test/unsubscribe#tok');
         expect(text).not.toMatch(/undefined|null|NaN|\{[a-zA-Z]+\}/);
         expect(headers).toEqual({
