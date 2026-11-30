@@ -57,7 +57,7 @@ node scripts/smoke-test.ts --origin https://app.ptbk.io --environment staging
 
 `deploy-dashboard.yml`, once `DASHBOARD_CI_DEPLOY` is `true`, on a push to `main` that touches `apps/dashboard`, `packages/protocol`, `packages/ui` or the lockfile:
 
-1. `check`: `bun run check`, including D-01's migration guards (drift, unmarked destructive changes).
+1. `check`: the dashboard's generate, typecheck and tests on the merged commit, including D-01's migration guards (drift, unmarked destructive changes); the whole repository's check already ran on the pull request.
 2. `staging`: builds with `CLOUDFLARE_ENV=staging`, `wrangler d1 migrations apply DB --env staging --remote`, `wrangler deploy --env staging --strict` (Worker and SPA assets in one upload; `--strict` refuses if someone changed the Worker outside the pipeline), then `scripts/smoke-test.ts`: `/v1/health` answers for `staging`, and `/` is the SPA shell under the exact production CSP.
 3. `production`: waits for approval, rebuilds the same commit with `CLOUDFLARE_ENV=production` (the Vite plugin bakes the environment in; wrangler refuses `--env` that does not match the build), applies the migrations, deploys and smoke-tests.
 
