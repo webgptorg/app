@@ -8,7 +8,7 @@ import { z } from 'zod';
 
 export type NotificationSource = 'platform' | 'engine';
 
-/** What a person is to the project the notification is about; `team-admin` resolves to nobody until ADR 0026. */
+/** What a person is to the project the notification is about; `team-admin` only for their own team's projects. */
 export const RECIPIENT_ROLES = ['org-owner', 'org-admin', 'team-admin', 'member'] as const;
 export type RecipientRole = (typeof RECIPIENT_ROLES)[number];
 

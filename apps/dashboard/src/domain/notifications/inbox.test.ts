@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createMemoryAuthStore } from '../../testing/memory-auth-store';
 import { createMemoryNotificationStore } from '../../testing/memory-notification-store';
 import { createMemoryRegistrationStores } from '../../testing/memory-registration-store';
-import { createMemoryTeamStore } from '../../testing/memory-team-store';
+import { accessKey, createMemoryTeamStore } from '../../testing/memory-team-store';
 import { createNotificationScenario } from '../../testing/test-notifications';
 import { createTestEngine, engineRecord } from '../../testing/test-engine';
 import { teamNameSchema } from '../../shared/team-name';
@@ -37,7 +37,8 @@ describe('the bell', () => {
             deletedAt: null,
         });
         teams.state.engineTeams.set(seen.engineId, teamId);
-        teams.state.members.push({ teamId, userId: member.userId, createdAt: 0, access: 'approved' });
+        teams.state.members.push({ teamId, userId: member.userId, createdAt: 0, role: 'member' });
+        teams.state.access.set(accessKey(seen.engineId, member.userId), 'approved');
         const row = (overrides: Partial<OpenNotificationRecord>): OpenNotificationRecord => ({
             id: newNotificationId(random),
             orgId,

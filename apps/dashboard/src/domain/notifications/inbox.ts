@@ -55,7 +55,9 @@ export async function readInbox(deps: InboxDeps, actor: TeamActor): Promise<Inbo
         deps.teams.list(actor.orgId),
         visibleEngineIds(deps, actor),
     ]);
-    const teamNames = new Map(teams.flatMap((team) => (team.engineId === null ? [] : [[team.engineId, team.name]])));
+    const teamNames = new Map(
+        teams.flatMap((team) => team.engineIds.map((engineId) => [engineId, team.name] as const)),
+    );
     const byId = new Map(
         engines.filter((engine) => engine.status === 'active').map((engine) => [engine.engineId, engine]),
     );
