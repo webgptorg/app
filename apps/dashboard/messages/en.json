@@ -1033,7 +1033,6 @@
   ],
   "notification_bell_empty": "Nothing needs you right now.",
   "notification_bell_failed": "Notifications could not be loaded. They come back on their own.",
-  "notification_open": "Open",
   "org_switcher_unseen": "{name}, new notifications",
   "org_switcher_others_unseen": "Another organization has new notifications",
   "notification_settings_title": "Notification settings",
@@ -1064,7 +1063,7 @@
   "notification_empty_unread": "You're all caught up.",
   "notification_outage_ongoing": "Ongoing for {duration}",
   "notification_outage_lasted": "Offline for {duration}",
-  "notification_settings_legend": "Email shows it in the app too, and sends an email only if you haven't seen it within 15 minutes. The dot marks your role's default.",
+  "notification_settings_legend": "Email also shows it in the app, and emails you only if you haven't seen it there first.",
   "notification_topic_project_status": "Project status",
   "notification_topic_people": "People and access",
   "notification_topic_billing": "Billing",
@@ -1083,5 +1082,6 @@
   "notification_task_failed_description": "A task you started did not finish.",
   "notification_tool_sign_in_description": "A connected AI tool asks to be signed in again.",
   "notification_settings_account_body": "Choose what you hear about, in the app and by email.",
-  "notification_settings_manage": "Manage"
+  "notification_settings_manage": "Manage",
+  "notification_channel_default_caption": "Default: {channel}"
 }

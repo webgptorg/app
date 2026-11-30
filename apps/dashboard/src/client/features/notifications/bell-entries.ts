@@ -9,6 +9,8 @@ import type {
     RenderContext,
 } from '../../../shared/notifications/notification-kind';
 import { anyKind, isEngineKind, parseVariant } from '../../../shared/notifications/registry';
+import { notificationLook, PROJECT_COUNTS_LOOK } from './kind-presentation';
+import type { NotificationLook } from './kind-presentation';
 
 /** The dashboard pages a kind may link to, as its copy declares them. */
 type NotificationDashboardPath = Extract<NotificationLink, { readonly to: 'dashboard' }>['path'];
@@ -19,10 +21,30 @@ export type BellTarget =
     | { readonly to: 'dashboard'; readonly path: NotificationDashboardPath }
     | { readonly to: 'project'; readonly href: string };
 
+/** The line around the project's label, so the label can show as the project's chip; `project` null: no label in it. */
+export interface FeedLine {
+    readonly before: string;
+    readonly project: string | null;
+    readonly after: string;
+}
+
+export function splitLine(text: string, label: string | null): FeedLine {
+    const at = label === null || label === '' ? -1 : text.indexOf(label);
+    if (label === null || at === -1) {
+        return { before: text, project: null, after: '' };
+    }
+    return { before: text.slice(0, at), project: label, after: text.slice(at + label.length) };
+}
+
 export interface BellEntry {
     readonly key: string;
-    readonly line: string;
+    readonly line: FeedLine;
+    /** The whole line as text. */
+    readonly text: string;
+    readonly look: NotificationLook;
     readonly unseen: boolean;
+    /** When it last changed. */
+    readonly at: number;
     readonly target: BellTarget;
 }
 
@@ -97,18 +119,28 @@ export function bellEntries(
     return slots.flatMap((slot): BellEntry[] => {
         if ('row' in slot) {
             const { row } = slot;
-            const line = sentence(
+            const text = sentence(
                 anyKind(row.kind).copy.line(itemOf(row), placeOf(row, orgName), context),
                 context.locale,
             );
-            return [{ key: row.id, line, unseen: !row.seen, target: targetOf(row) }];
+            return [
+                {
+                    key: row.id,
+                    line: splitLine(text, row.project?.label ?? null),
+                    text,
+                    look: notificationLook(row.kind, parseVariant(row.kind, row.variant)),
+                    unseen: !row.seen,
+                    at: row.updatedAt,
+                    target: targetOf(row),
+                },
+            ];
         }
         const group = projects.get(slot.engineId);
         const [only, ...more] = group?.rows ?? [];
         if (group === undefined || only === undefined) {
             return [];
         }
-        const line =
+        const text =
             more.length === 0
                 ? anyKind(only.kind).copy.line(itemOf(only), placeOf(only, orgName), context)
                 : m.notification_things_line(
@@ -118,8 +150,11 @@ export function bellEntries(
         return [
             {
                 key: `project-${slot.engineId}`,
-                line,
+                line: splitLine(text, group.project.label),
+                text,
+                look: more.length === 0 ? notificationLook(only.kind, null) : PROJECT_COUNTS_LOOK,
                 unseen: group.rows.some((row) => !row.seen),
+                at: Math.max(...group.rows.map((row) => row.updatedAt)),
                 target: projectTarget(group.project, '/'),
             },
         ];

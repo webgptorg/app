@@ -1,12 +1,4 @@
-import {
-    Button,
-    EmptyState,
-    EntityChip,
-    RelativeTime,
-    SegmentedControl,
-    STATUS_TINT_CLASSES,
-    useUiMessages,
-} from '@ptbk/ui';
+import { Button, EmptyState, SegmentedControl } from '@ptbk/ui';
 import { useQuery } from '@tanstack/react-query';
 import { BellOff, CheckCheck, Settings2 } from 'lucide-react';
 import { useId } from 'react';
@@ -16,14 +8,14 @@ import { m } from '../../../paraglide/messages';
 import type { NotificationView } from '../../../shared/api/notification-routes';
 import { useApiClient } from '../../api/api-client-context';
 import { useBrowser } from '../../core/browser';
-import { Link } from '../../core/link';
 import { useLocale } from '../../i18n/locale';
 import { useSession } from '../session/use-session';
 import { Page } from '../shell/page';
 import { bellRenderContext } from './bell-entries';
 import { notificationFeed } from './notification-feed';
-import type { FeedEntry, FeedFilter } from './notification-feed';
+import type { FeedFilter } from './notification-feed';
 import { notificationsQuery, useMarkNotificationsSeen } from './notification-queries';
+import { NotificationRow } from './notification-row';
 import { NotificationSettingsPanel } from './notification-settings';
 
 export interface NotificationsPageProps {
@@ -32,9 +24,6 @@ export interface NotificationsPageProps {
     readonly settingsOpen: boolean;
     readonly onSettingsChange: (open: boolean) => void;
 }
-
-const ROW =
-    'group flex items-start gap-3 rounded-surface px-3 py-2.5 text-text no-underline hover:bg-hover motion-safe:transition-colors motion-safe:duration-(--motion-state)';
 
 /**
  * `/notifications`: the active organization's open notifications by day, each with its tone, its project and when it
@@ -156,7 +145,7 @@ function Feed(props: {
             {days.map((day) => (
                 <Day key={day.key} label={day.label}>
                     {day.entries.map((entry) => (
-                        <FeedRow
+                        <NotificationRow
                             key={entry.id}
                             entry={entry}
                             now={at}
@@ -180,86 +169,5 @@ function Day(props: { readonly label: string; readonly children: ReactNode }) {
             </h2>
             <ul className="-mx-3 flex flex-col">{props.children}</ul>
         </section>
-    );
-}
-
-function FeedRow(props: { readonly entry: FeedEntry; readonly now: number; readonly onFollow: () => void }) {
-    const { entry } = props;
-    const ui = useUiMessages();
-    const Icon = entry.look.icon;
-    const time = (
-        <RelativeTime
-            value={new Date(entry.at)}
-            now={new Date(props.now)}
-            className="text-xs whitespace-nowrap text-text-muted tabular-nums"
-        />
-    );
-    const body = (
-        <>
-            <span
-                aria-hidden="true"
-                className={`flex size-8 shrink-0 items-center justify-center rounded-pill bg-[color-mix(in_oklab,var(--tint)_12%,transparent)] text-(--tint) ${STATUS_TINT_CLASSES[entry.look.tone]}`}
-            >
-                <Icon className="size-4" />
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5 pt-1.5">
-                <span className={`text-sm ${entry.unseen ? 'font-medium text-text' : 'text-text-muted'}`}>
-                    {entry.unseen ? <span className="sr-only">{`${m.notification_unread_marker()}: `}</span> : null}
-                    {entry.line.before}
-                    {entry.line.project === null ? null : <EntityChip label={entry.line.project} interactive={false} />}
-                    {entry.line.after}
-                </span>
-                {/* On a phone the time joins the outage line under the text, so the line keeps the width. */}
-                <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-text-muted tabular-nums sm:contents">
-                    <span className="sm:hidden">{time}</span>
-                    {entry.outage === null ? null : (
-                        <>
-                            <span aria-hidden="true" className="sm:hidden">
-                                ·
-                            </span>
-                            <span className="sm:block">{entry.outage}</span>
-                        </>
-                    )}
-                </span>
-            </span>
-            <span className="hidden shrink-0 pt-1.5 sm:block">{time}</span>
-            <span
-                aria-hidden="true"
-                className={`mt-3 size-2 shrink-0 rounded-pill ${entry.unseen ? 'bg-(--status-info)' : 'bg-transparent'}`}
-            />
-        </>
-    );
-    const { target } = entry;
-    return (
-        <li>
-            {target.to === 'project' ? (
-                // The project's registered hostname only, as a top-level tab without opener or referrer.
-                <a
-                    href={target.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    referrerPolicy="no-referrer"
-                    onClick={props.onFollow}
-                    className={ROW}
-                >
-                    {body}
-                    <span className="sr-only">{` ${ui.opensInNewTab()}`}</span>
-                </a>
-            ) : target.to === 'engine-page' ? (
-                <Link
-                    to="/engines/$engineId"
-                    params={{ engineId: target.engineId }}
-                    variant="standalone"
-                    onClick={props.onFollow}
-                    className={ROW}
-                >
-                    {body}
-                </Link>
-            ) : (
-                <Link to={target.path} variant="standalone" onClick={props.onFollow} className={ROW}>
-                    {body}
-                </Link>
-            )}
-        </li>
     );
 }

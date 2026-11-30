@@ -2,19 +2,12 @@ import { m } from '../../../paraglide/messages';
 import type { NotificationView } from '../../../shared/api/notification-routes';
 import type { RenderContext } from '../../../shared/notifications/notification-kind';
 import { anyKind, parseVariant } from '../../../shared/notifications/registry';
-import { itemOf, placeOf, sentence, targetOf } from './bell-entries';
-import type { BellTarget } from './bell-entries';
+import { itemOf, placeOf, sentence, splitLine, targetOf } from './bell-entries';
+import type { BellTarget, FeedLine } from './bell-entries';
 import { notificationLook } from './kind-presentation';
 import type { NotificationLook } from './kind-presentation';
 
 export type FeedFilter = 'all' | 'unread';
-
-/** The line around the project's label, so the label can show as the project's chip; `project` null: no label in it. */
-export interface FeedLine {
-    readonly before: string;
-    readonly project: string | null;
-    readonly after: string;
-}
 
 export interface FeedEntry {
     readonly id: string;
@@ -35,14 +28,6 @@ export interface FeedDay {
     readonly key: string;
     readonly label: string;
     readonly entries: readonly FeedEntry[];
-}
-
-function splitLine(text: string, label: string | null): FeedLine {
-    const at = label === null || label === '' ? -1 : text.indexOf(label);
-    if (label === null || at === -1) {
-        return { before: text, project: null, after: '' };
-    }
-    return { before: text.slice(0, at), project: label, after: text.slice(at + label.length) };
 }
 
 function outageOf(row: NotificationView, context: RenderContext, now: number): string | null {

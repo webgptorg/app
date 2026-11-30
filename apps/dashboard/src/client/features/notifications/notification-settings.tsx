@@ -152,22 +152,26 @@ function PreferenceRow(props: {
                     {KIND_PRESENTATION[kind].description()}
                 </span>
             </div>
-            <SegmentedControl
-                aria-labelledby={labelId}
-                aria-describedby={descriptionId}
-                size="sm"
-                className="shrink-0 self-start sm:self-center"
-                value={channel}
-                disabled={props.disabled}
-                options={notificationChannelSchema.options.map((option) => ({
-                    value: option,
-                    label: CHANNEL_LABELS[option](),
-                    mark: option === defaultChannel ? m.notification_channel_default_mark() : undefined,
-                }))}
-                onChange={(next) => {
-                    if (next !== channel) props.onChange(next);
-                }}
-            />
+            <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
+                <SegmentedControl
+                    aria-labelledby={labelId}
+                    aria-describedby={descriptionId}
+                    size="sm"
+                    value={channel}
+                    disabled={props.disabled}
+                    options={notificationChannelSchema.options.map((option) => ({
+                        value: option,
+                        label: CHANNEL_LABELS[option](),
+                        mark: option === defaultChannel ? m.notification_channel_default_mark() : undefined,
+                    }))}
+                    onChange={(next) => {
+                        if (next !== channel) props.onChange(next);
+                    }}
+                />
+                <span aria-hidden="true" className="text-xs text-text-muted">
+                    {m.notification_channel_default_caption({ channel: CHANNEL_LABELS[defaultChannel]() })}
+                </span>
+            </div>
         </li>
     );
 }

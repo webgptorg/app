@@ -4,6 +4,7 @@ import type { NotificationView } from '../../../shared/api/notification-routes';
 import { NOTIFICATION_KIND_IDS } from '../../../shared/notifications/registry';
 import { ENGINE_DOMAIN, ENGINE_ID, NOW, notificationView } from '../../testing/fixtures';
 import { bellEntries, bellRenderContext } from './bell-entries';
+import { PROJECT_COUNTS_LOOK } from './kind-presentation';
 
 const SENTINEL = 'SENTINEL-engine-content';
 const context = bellRenderContext('en', NOW);
@@ -33,7 +34,7 @@ describe('bell entries', () => {
         expect(entries.length).toBeGreaterThan(0);
         for (const entry of entries) {
             expect(JSON.stringify(entry)).not.toContain(SENTINEL);
-            expect(entry.line.length).toBeGreaterThan(0);
+            expect(entry.text.length).toBeGreaterThan(0);
             if (entry.target.to === 'project') {
                 expect(entry.target.href).toMatch(new RegExp(`^https://${ENGINE_ID}\\.${ENGINE_DOMAIN}/(members)?$`));
             }
@@ -42,13 +43,13 @@ describe('bell entries', () => {
 
     it('reads a variant of another kind as none', () => {
         const [entry] = bellEntries([notificationView({ kind: 'project-status', variant: 'joined' })], null, context);
-        expect(entry?.line).toBe('Sales bot is online: finish setup on its terminal');
+        expect(entry?.text).toBe('Sales bot is online: finish setup on its terminal');
     });
 
     it('gives a project with one engine count its own line, and several one counted line', () => {
         const project = notificationView().project;
         const one = bellEntries([notificationView({ kind: 'agent-waiting', variant: null, project })], null, context);
-        expect(one.map((entry) => entry.line)).toEqual(['An agent is waiting for you in Sales bot']);
+        expect(one.map((entry) => entry.text)).toEqual(['An agent is waiting for you in Sales bot']);
         const several = bellEntries(
             [
                 notificationView({
@@ -65,8 +66,11 @@ describe('bell entries', () => {
         expect(several).toEqual([
             {
                 key: `project-${ENGINE_ID}`,
-                line: '3 things need you in Sales bot',
+                line: { before: '3 things need you in ', project: 'Sales bot', after: '' },
+                text: '3 things need you in Sales bot',
+                look: PROJECT_COUNTS_LOOK,
                 unseen: true,
+                at: NOW - 78 * 60_000,
                 target: { to: 'project', href: `https://${ENGINE_ID}.${ENGINE_DOMAIN}/` },
             },
         ]);

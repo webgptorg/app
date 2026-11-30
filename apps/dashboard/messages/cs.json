@@ -1059,7 +1059,6 @@
   ],
   "notification_bell_empty": "Teď na vás nic nečeká.",
   "notification_bell_failed": "Upozornění se nepodařilo načíst. Za chvíli se objeví sama.",
-  "notification_open": "Otevřít",
   "org_switcher_unseen": "{name}, nová upozornění",
   "org_switcher_others_unseen": "Jiná organizace má nová upozornění",
   "notification_settings_title": "Nastavení upozornění",
@@ -1090,7 +1089,7 @@
   "notification_empty_unread": "Všechno máte přečtené.",
   "notification_outage_ongoing": "Trvá {duration}",
   "notification_outage_lasted": "Výpadek trval {duration}",
-  "notification_settings_legend": "E-mail upozornění ukáže i v aplikaci a pošle ho e-mailem, jen pokud ho do 15 minut neuvidíte. Tečka označuje výchozí volbu pro vaši roli.",
+  "notification_settings_legend": "E-mail upozornění ukáže i v aplikaci a pošle vám ho, jen pokud jste ho tam ještě neviděli.",
   "notification_topic_project_status": "Stav projektů",
   "notification_topic_people": "Lidé a přístup",
   "notification_topic_billing": "Fakturace",
@@ -1109,5 +1108,6 @@
   "notification_task_failed_description": "Úkol, který jste spustili, nedoběhl.",
   "notification_tool_sign_in_description": "Připojený AI nástroj je potřeba znovu přihlásit.",
   "notification_settings_account_body": "Vyberte, o čem se chcete dozvídat v aplikaci a e-mailem.",
-  "notification_settings_manage": "Spravovat"
+  "notification_settings_manage": "Spravovat",
+  "notification_channel_default_caption": "Výchozí: {channel}"
 }

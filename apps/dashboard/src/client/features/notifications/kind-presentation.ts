@@ -5,6 +5,7 @@ import {
     CloudCheck,
     CloudOff,
     Gauge,
+    Inbox,
     KeyRound,
     TriangleAlert,
     UserCheck,
@@ -88,6 +89,9 @@ export const KIND_PRESENTATION: Readonly<Record<NotificationKind, KindPresentati
         look: () => ({ tone: WAITING, icon: KeyRound }),
     },
 };
+
+/** The bell's one line for a project's engine counts of different kinds ("3 things need you in …"). */
+export const PROJECT_COUNTS_LOOK: NotificationLook = { tone: WAITING, icon: Inbox };
 
 /** The settings' groups, in order. */
 export const NOTIFICATION_TOPICS: readonly { readonly id: NotificationTopic; readonly title: () => string }[] = [

@@ -42,6 +42,7 @@ describe('notification settings panel', () => {
         expect(within(offline).getByRole('radio', { name: 'In app' })).toHaveProperty('checked', true);
         expect(within(offline).getByRole('radio', { name: 'Email (default)' })).toHaveProperty('checked', false);
         expect(offline.getAttribute('aria-describedby')).not.toBeNull();
+        expect(offline.parentElement?.textContent).toContain('Default: Email');
         expect(
             panel()
                 .getAllByRole('heading', { level: 3 })
