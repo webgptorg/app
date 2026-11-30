@@ -153,6 +153,7 @@ bun run plan --check  # validates statuses and dependencies (part of bun run che
 | [M-16](tasks/M-16-mock-engine-notifications.md)          | Mock engine: notifications inbox and heartbeat attention                                     | M    | M5        |
 | [D-41](tasks/D-41-notifications.md)                      | Dashboard notifications: one pipeline, in-app and email                                      | D    | M5        |
 | [U-29](tasks/U-29-notifications-ui.md)                   | Engine UI: the inbox and the owner's attention switch                                        | U    | M5        |
+| [U-28](tasks/U-28-phone-use.md)                          | Phone use: dashboard and engine UI at 360–414 px                                             | U    | M5        |
 
 ## Parallel waves
 
