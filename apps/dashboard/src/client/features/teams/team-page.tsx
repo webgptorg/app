@@ -14,7 +14,7 @@ import type { MenuEntry, StatusTone } from '@ptbk/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { ChevronRight, SearchX, UserPlus } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { m } from '../../../paraglide/messages';
 import {
@@ -29,6 +29,7 @@ import type { TeamName } from '../../../shared/team-name';
 import { useApiClient } from '../../api/api-client-context';
 import { dataOrThrow, enginesQuery, problemCode, queryKeys } from '../../api/queries';
 import { ButtonLink } from '../../core/link';
+import { usePasskeyPrompt } from '../passkeys/use-passkey-prompt';
 import { useAppMutation } from '../../core/mutations';
 import { engineDisplayName, EngineMark } from '../engines/engine-identity';
 import { EngineStatusPill } from '../engines/engine-status-pill';
@@ -192,6 +193,8 @@ function TeamMenu(props: { readonly team: TeamView }) {
     const queryClient = useQueryClient();
     const [renaming, setRenaming] = useState(false);
     const [deleting, setDeleting] = useState(false);
+    const confirmation = useRef<symbol | null>(null);
+    const { waitForPrompt, reopen } = usePasskeyPrompt(deleting);
     const { teamId } = props.team;
     const rename = useAppMutation({
         mutationFn: async (name: TeamName) =>
@@ -204,16 +207,20 @@ function TeamMenu(props: { readonly team: TeamView }) {
     });
     const { needsStepUp, stepUpInPlace } = useStepUp();
     const remove = useAppMutation({
-        stepUp: 'in-place',
-        mutationFn: async () => {
+        stepUp: { inPlace: waitForPrompt },
+        mutationFn: async (requested: symbol) => {
             if (needsStepUp()) {
-                await stepUpInPlace();
+                await stepUpInPlace(waitForPrompt);
+            }
+            if (confirmation.current !== requested) {
+                throw new StepUpFailedError({ kind: 'passkey', reason: 'cancelled' });
             }
             dataOrThrow(await api.call(apiRoutes.deleteTeam, { params: { teamId } }));
         },
         invalidates: [teamKeys.all, queryKeys.engines],
         successMessage: () => m.team_deleted({ name: props.team.name }),
         onSuccess: async () => {
+            confirmation.current = null;
             setDeleting(false);
             await navigate({ to: '/engines' });
         },
@@ -242,6 +249,7 @@ function TeamMenu(props: { readonly team: TeamView }) {
                       label: m.team_delete(),
                       tone: 'danger' as const,
                       onSelect: () => {
+                          confirmation.current = Symbol();
                           setDeleting(true);
                       },
                   },
@@ -267,11 +275,12 @@ function TeamMenu(props: { readonly team: TeamView }) {
             <ConfirmDialog
                 open={deleting}
                 onClose={() => {
+                    confirmation.current = null;
                     setDeleting(false);
                     remove.reset();
                 }}
                 onConfirm={() => {
-                    remove.mutate();
+                    if (confirmation.current !== null) remove.mutate(confirmation.current);
                 }}
                 {...(remove.error instanceof StepUpFailedError
                     ? { error: ceremonyFailureMessage(remove.error.failure, 'authenticate') }
@@ -282,7 +291,9 @@ function TeamMenu(props: { readonly team: TeamView }) {
                 tone="danger"
                 confirmPhrase={props.team.name}
                 loading={remove.isPending}
-            />
+            >
+                {reopen === null ? null : <Button onClick={reopen}>{m.passkey_reopen_prompt()}</Button>}
+            </ConfirmDialog>
         </>
     );
 }
