@@ -179,5 +179,19 @@ describe('createLicenseReader', () => {
             expect(website.lookups).toHaveLength(10);
             expect(website.lookups[0]).toBe('o00@x.test');
         });
+
+        it('ranks an answer without a status below any the website stated', async () => {
+            const { make, website } = setup({ subject: null, owners: ['ada@example.test', 'grace@example.test'] });
+            website.set('grace@example.test', { grants: [], status: 'expired' });
+            const silent: WebsiteLicenseApi = {
+                lookup: async (account, abort) => {
+                    const license = await website.api.lookup(account, abort);
+                    return 'email' in account && account.email === 'ada@example.test'
+                        ? { ...license, status: null }
+                        : license;
+                },
+            };
+            expect(await make(silent).read('org', signal)).toMatchObject({ license: { status: 'expired' } });
+        });
     });
 });
