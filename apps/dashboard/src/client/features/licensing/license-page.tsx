@@ -100,12 +100,14 @@ function statusKey(license: LicenseView): keyof typeof STATUS | 'none' {
     return license.notice === 'unlinked' ? 'none' : 'unreachable';
 }
 
-/** The website's plan name where it reads in this language; otherwise a plain name for what is active. */
+/**
+ * The website's plan name where it reads in this language; otherwise a plain one. Only called with a licence the website
+ * named, so an ended or future one is still a licence, as the header says.
+ */
 function planName(license: LicenseView, label: string | null): string {
     if (label !== null) return label;
     const active = license.grants.filter((grant) => grant.active).length;
-    if (active > 1) return m.license_plan_many({ count: active });
-    return active === 1 ? m.license_plan_generic() : m.license_plan_none();
+    return active > 1 ? m.license_plan_many({ count: active }) : m.license_plan_generic();
 }
 
 function termLine(license: LicenseView, formatDate: (date: Date) => string): string | null {
@@ -241,7 +243,8 @@ export function LicenseStatusSection(props: {
                 </>
             ) : null}
             {key === 'unreachable' ? <p className="text-sm text-text-muted">{m.license_unknown_body()}</p> : null}
-            {license.coverage === null ? null : <Limits coverage={license.coverage} />}
+            {/* Without a licence there is nothing to measure against, and no reason to count anyone as uncovered. */}
+            {license.coverage === null || key === 'none' ? null : <Limits coverage={license.coverage} />}
         </Section>
     );
 }

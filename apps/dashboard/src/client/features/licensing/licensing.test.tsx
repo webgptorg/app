@@ -565,5 +565,6 @@ describe('licence in the header', () => {
         expect(screen.getByRole('link', { name: 'License' })).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'Link your ptbk.io account' })).toBeNull();
         expect(screen.getByRole('link', { name: /Buy on ptbk\.io/ })).toBeTruthy();
+        expect(screen.queryByLabelText('Limits and usage')).toBeNull();
     });
 });

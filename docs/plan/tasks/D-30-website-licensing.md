@@ -2,7 +2,7 @@
 
 - **Lane:** D · **Module:** `apps/dashboard` · **Milestone:** M3
 - **Depends on:** D-07
-- **Status:** in progress (feat/d-30-licence-header: licence by owner email, shown in the header)
+- **Status:** in progress (#412: licence by owner email, shown in the header; the engine view next)
 
 ## Goal
 
