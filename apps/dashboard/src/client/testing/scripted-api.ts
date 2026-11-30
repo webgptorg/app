@@ -6,7 +6,8 @@ export interface RecordedCall {
     readonly input: unknown;
 }
 
-type Answer = ApiOutcome<RouteContract> | ((input: unknown) => ApiOutcome<RouteContract>);
+type Answer<C extends RouteContract = RouteContract> =
+    ApiOutcome<C> | ((input: RouteCallInput<C>) => ApiOutcome<C> | Promise<ApiOutcome<C>>);
 
 /**
  * An {@link ApiClient} whose answers are scripted per contract: `on` sets a standing answer, `once` queues answers
@@ -14,10 +15,7 @@ type Answer = ApiOutcome<RouteContract> | ((input: unknown) => ApiOutcome<RouteC
  */
 export interface ScriptedApi extends ApiClient {
     readonly calls: RecordedCall[];
-    on<C extends RouteContract>(
-        contract: C,
-        answer: ApiOutcome<C> | ((input: RouteCallInput<C>) => ApiOutcome<C>),
-    ): this;
+    on<C extends RouteContract>(contract: C, answer: Answer<C>): this;
     once<C extends RouteContract>(contract: C, ...answers: ApiOutcome<C>[]): this;
     callsTo(contract: RouteContract): readonly unknown[];
 }
@@ -45,7 +43,7 @@ export function createScriptedApi(): ScriptedApi {
             }
             const answer = standing.get(contract);
             const outcome = typeof answer === 'function' ? answer(input) : (answer ?? { kind: 'network-error' });
-            return Promise.resolve(outcome as ApiOutcome<C>);
+            return Promise.resolve(outcome as ApiOutcome<C> | Promise<ApiOutcome<C>>);
         },
     };
     return api;

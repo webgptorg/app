@@ -187,6 +187,8 @@ export function createAuthHarness(options: {
     readonly websiteLicensing?: WebsiteLicensingStore;
     /** With billing `website`: `LICENSE_ENFORCEMENT`, unset (advisory) by default. */
     readonly licenseEnforcement?: 'advisory' | 'enforce';
+    /** `ADAPTERS.licenses`: `website` reads licences with billing `off` too. */
+    readonly licenses?: 'website' | 'off';
     /** Defaults to an in-memory store; the auth tests that use the default never touch billing. */
     readonly billingStore?: BillingStore;
     /** Default to in-memory stores whose organizations always exist. */
@@ -233,12 +235,21 @@ export function createAuthHarness(options: {
     const logger = createMemoryLogger();
     const licenseSecret = syntheticLicenseSecret();
     const website = createFakeWebsite({ secret: licenseSecret, nowMs: () => clock.nowMs() });
+    const authState = 'state' in options.store ? (options.store as { readonly state: MemoryAuthState }).state : null;
     const websiteLicensing =
         options.websiteLicensing ??
-        createMemoryWebsiteLicensingStore((userId) =>
-            'state' in options.store
-                ? ((options.store as { readonly state: MemoryAuthState }).state.users.get(userId)?.email ?? null)
-                : null,
+        createMemoryWebsiteLicensingStore(
+            (userId) => authState?.users.get(userId)?.email ?? null,
+            (orgId) =>
+                (authState?.memberships ?? []).flatMap((membership) => {
+                    const user = authState?.users.get(membership.userId);
+                    return membership.orgId === orgId &&
+                        membership.role === 'owner' &&
+                        user !== undefined &&
+                        user.emailVerifiedAt !== null
+                        ? [user.email]
+                        : [];
+                }),
         );
     const config = parseConfig({
         ENVIRONMENT: 'dev',
@@ -247,11 +258,17 @@ export function createAuthHarness(options: {
         RELAYS: (options.relays ?? ['relay-1.ptbk.test']).map((relayId) => ({ relayId, region: 'eu-central' })),
         ...TEST_INSTALL_VARS,
         ...(options.engineInstallation === undefined ? {} : { ENGINE_INSTALLATION: options.engineInstallation }),
-        ADAPTERS: { email: options.email ?? 'fake', billing: options.billing ?? 'fake', rateLimit: 'memory' },
+        ADAPTERS: {
+            email: options.email ?? 'fake',
+            billing: options.billing ?? 'fake',
+            rateLimit: 'memory',
+            ...(options.licenses === undefined ? {} : { licenses: options.licenses }),
+        },
         EMAIL_FROM: 'no-reply@ptbk.test',
         ABUSE_EMAIL: 'abuse@ptbk.test',
         RATE_LIMIT_HMAC_KEY: DEV_RATE_LIMIT_HMAC_KEY,
         MEMBER_KEY: DEV_MEMBER_KEY,
+        ...(options.licenses === 'website' ? { PROMPTBOOK_APP_LICENSE_SECRET: licenseSecret } : {}),
         ...(options.billing === 'off'
             ? { BILLING_OFF_PLAN: options.offPlan ?? TEST_OFF_PLAN }
             : options.billing === 'website'
@@ -302,7 +319,6 @@ export function createAuthHarness(options: {
         random: cryptoRandom,
         logger,
     });
-    const authState = 'state' in options.store ? (options.store as { readonly state: MemoryAuthState }).state : null;
     const teamState = 'state' in teams ? (teams as { readonly state: MemoryTeamState }).state : null;
     const registrationState =
         'state' in registration ? (registration as { readonly state: MemoryRegistrationState }).state : null;
@@ -346,13 +362,13 @@ export function createAuthHarness(options: {
               ? { billing: null, entitlements: createAdvisoryEntitlements() }
               : { billing: testBilling.billing, entitlements: testBilling.entitlements }),
         licensing:
-            config.billing.adapter === 'website'
-                ? websitePorts(websiteLicensing, {
-                      websiteOrigin: config.billing.websiteOrigin,
-                      secret: config.billing.licenseSecret,
+            config.licenses === null
+                ? null
+                : websitePorts(websiteLicensing, {
+                      websiteOrigin: config.licenses.websiteOrigin,
+                      secret: config.licenses.secret,
                       fetch: website.fetch,
-                  })
-                : null,
+                  }),
         linkCodes: registration.linkCodes,
         engines: registration.engines,
         teams,

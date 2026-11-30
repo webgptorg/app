@@ -14,11 +14,16 @@ const snapshot = {
 };
 
 describe('websiteLicenseSchema', () => {
-    const parse = (value: object) => websiteLicenseSchema(ORIGIN).safeParse({ snapshot, ...value }).success;
+    const meta = { generatedAt: snapshot.generatedAt, refreshAfterSeconds: 900, manageUrl: snapshot.manageUrl };
+    const parse = (value: object) => websiteLicenseSchema(ORIGIN).safeParse({ ...meta, snapshot, ...value }).success;
 
     it('takes the website’s status and plan name, or neither', () => {
         expect(parse({ status: 'trial', label: 'Business – zkušební období' })).toBe(true);
         expect(parse({ status: null, label: null })).toBe(true);
+    });
+
+    it('takes the website’s "none" without a snapshot, as for an address it does not know', () => {
+        expect(parse({ status: 'none', label: 'Bez aktivní licence', snapshot: null })).toBe(true);
     });
 
     it('refuses a plan name that could be markup or hide control characters, and unknown statuses', () => {
@@ -32,10 +37,12 @@ describe('websiteLicenseSchema', () => {
     it('refuses a manage link off the website, as the snapshot alone does', () => {
         expect(
             websiteLicenseSchema(ORIGIN).safeParse({
+                ...meta,
                 snapshot: { ...snapshot, manageUrl: 'https://evil.example/' },
                 status: null,
                 label: null,
             }).success,
         ).toBe(false);
+        expect(parse({ status: null, label: null, manageUrl: 'https://evil.example/' })).toBe(false);
     });
 });

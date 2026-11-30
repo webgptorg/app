@@ -64,7 +64,13 @@ export type { TechnicalDetail, TechnicalDetailsProps } from './components/techni
 export { IconButton } from './components/icon-button/icon-button';
 export { Tooltip, useTooltip } from './components/tooltip/tooltip';
 export type { TooltipProps, TooltipState, TooltipTriggerProps } from './components/tooltip/tooltip';
-export { Hovercard, HOVERCARD_OPEN_DELAY_MS, useHovercard, useHovercardHide } from './components/hovercard/hovercard';
+export {
+    Hovercard,
+    HOVERCARD_LONG_PRESS_MS,
+    HOVERCARD_OPEN_DELAY_MS,
+    useHovercard,
+    useHovercardHide,
+} from './components/hovercard/hovercard';
 export type {
     HovercardOptions,
     HovercardProps,
@@ -140,7 +146,7 @@ export type { DialogProps, DialogSize } from './components/dialog/dialog';
 export { ConfirmDialog } from './components/confirm-dialog/confirm-dialog';
 export type { ConfirmDialogProps } from './components/confirm-dialog/confirm-dialog';
 export { Drawer } from './components/drawer/drawer';
-export type { DrawerProps, DrawerSide } from './components/drawer/drawer';
+export type { DrawerProps, DrawerSide, DrawerSize } from './components/drawer/drawer';
 export { CommandPalette } from './components/command-palette/command-palette';
 export type {
     CommandPaletteGroup,
@@ -158,6 +164,8 @@ export type {
     MenuSeparatorEntry,
     MenuTriggerProps,
 } from './components/menu/menu';
+export { SegmentedControl } from './components/segmented-control/segmented-control';
+export type { SegmentedControlProps, SegmentedOption } from './components/segmented-control/segmented-control';
 export { Tabs } from './components/tabs/tabs';
 export type { TabDefinition, TabsProps, TabTriggerProps } from './components/tabs/tabs';
 export { Toaster } from './components/toaster/toaster';

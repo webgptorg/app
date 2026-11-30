@@ -175,7 +175,7 @@ The domains (`ptbk.link` and the names under it), the account ID, the admin SSH 
 | `<staging-d1-id>`                                              | `wrangler.jsonc` (`database_id`)                  | `D1_DATABASE_ID`           | Step 7, `tofu output d1_database_id`      |
 | `<staging-standard-product-id>`, `<staging-standard-price-id>` | `wrangler.jsonc` (`BILLING_PLANS`, commented out) | Left on purpose            | Stripe test mode, only when billing is on |
 
-With CI (I-03), no secret goes into GitHub: the deploy token, the release key and the R2 token stay in the password manager, and dashboard deploys and UI releases keep running from your machine ([deploy runbook, GitHub settings](runbooks/deploy.md#github-settings)). GitHub gets only the repository variables `STAGING_RELAY_HOSTS` (`relay-fsn.ptbk.link`) and `STAGING_DEPLOY_ENABLED` ([Next: CI](#next-ci)).
+With CI (I-03), the only secret in GitHub is the dashboard deploy token, in the `staging` and `production` environments (limited to `main`); the release key and the R2 token stay in the password manager, and UI releases keep running from your machine ([deploy runbook, GitHub settings](runbooks/deploy.md#github-settings)). GitHub gets only the repository variables `STAGING_RELAY_HOSTS` (`relay-fsn.ptbk.link`) and `STAGING_DEPLOY_ENABLED` ([Next: CI](#next-ci)).
 
 **You should see:** `git diff` touches only the staging files; `--check` lists only the placeholders left on purpose, plus the relay addresses and the D1 ID until steps 6 and 7.
 **If it fails:** `<KEY> must be …` names the value in `staging.env` to fix.
@@ -425,4 +425,4 @@ Pushes to `main` release nothing until you switch them on, so CI minutes are not
 2. `STAGING_DEPLOY_ENABLED` = `true`.
 3. Dispatch **Release relay** from `main` once, and check that it reaches the staging relay. Leave `production` unchecked: there is no production yet.
 
-From then on, a push to `main` that touches the relay builds, signs and rolls it out to staging. Production relays get a release only from a dispatch with `production` checked, which is the only approval there is. To pause rollouts on push again, delete `STAGING_DEPLOY_ENABLED` or set it to anything else; a dispatch from `main` still rolls out, with the same signing and permissions. Leave `DASHBOARD_CI_DEPLOY` and `UI_CI_PUBLISH` unset: they are for a paid plan with environments.
+From then on, a push to `main` that touches the relay builds, signs and rolls it out to staging. Production relays get a release only from a dispatch with `production` checked, which is the only approval there is. To pause rollouts on push again, delete `STAGING_DEPLOY_ENABLED` or set it to anything else; a dispatch from `main` still rolls out, with the same signing and permissions. Leave `UI_CI_PUBLISH` unset; `DASHBOARD_CI_DEPLOY` is the dashboard's own switch ([deploy runbook](runbooks/deploy.md#github-settings)).

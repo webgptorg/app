@@ -51,27 +51,27 @@ export type TicketOutcomeView =
 const iso = (ms: number) => Timestamp.parse(new Date(ms).toISOString());
 
 /**
- * A signed ticket that lets the actor ask the team's engine for access (or sign in, once they have it). Only for people
- * in the team: seeing a team in the dashboard is not access to its engine.
+ * A signed ticket that lets the actor ask one of the team's projects for access (or sign in, once they have it). Only
+ * for people in the team: seeing a team in the dashboard is not access to its projects.
  */
 export async function issueAccessTicket(
     deps: MemberAccessDeps,
     actor: TeamActor & { readonly email: string },
     teamId: TeamId,
+    engineId: EngineId,
 ): Promise<TicketOutcomeView> {
     const team = await deps.teams.find(actor.orgId, teamId);
-    const engineId = team?.engineId ?? null;
-    const engine =
-        engineId === null || !(await deps.teams.isMember(actor.orgId, teamId, actor.userId))
-            ? null
-            : await deps.engines.findInOrg(actor.orgId, engineId);
-    if (engine === null || engine.status !== 'active') {
+    const self =
+        team?.engineIds.includes(engineId) === true
+            ? (await deps.teams.listMembers(actor.orgId, teamId)).find((member) => member.userId === actor.userId)
+            : undefined;
+    const engine = self === undefined ? null : await deps.engines.findInOrg(actor.orgId, engineId);
+    if (self === undefined || engine === null || engine.status !== 'active') {
         return { kind: 'not-found' };
     }
     // The engine already has them, or they own it through its setup secret and it has no dashboard ID to match:
     // a ticket would only make them ask themselves for access. Going there grants nothing, the engine still signs in.
-    const members = await deps.teams.listMembers(actor.orgId, teamId);
-    if (members.some((member) => member.userId === actor.userId && member.access === 'approved')) {
+    if (self.access.some((project) => project.engineId === engineId && project.access === 'approved')) {
         return { kind: 'direct', hostname: engine.hostname };
     }
     const key = await deps.memberKey();
@@ -89,7 +89,8 @@ export async function issueAccessTicket(
         dashboardUserId: actor.userId,
         displayName: actor.email,
         email: actor.email,
-        proposedRole: actor.orgRole === 'member' ? 'member' : 'admin',
+        // A team admin is proposed as admin too, so once approved they can approve their team's next people (ADR 0026).
+        proposedRole: actor.orgRole === 'member' && self.teamRole === 'member' ? 'member' : 'admin',
         issuedAt: iso(now),
         expiresAt: iso(expiresAt),
     });

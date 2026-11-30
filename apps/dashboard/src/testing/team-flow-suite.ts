@@ -1,6 +1,6 @@
 import { orgIdSchema } from '../domain/ids';
 import { utcDay } from '../domain/usage/usage-day';
-import type { UsageView } from '../shared/api/usage';
+import type { TeamUsageView, UsageView } from '../shared/api/usage';
 import {
     ed25519PublicKeyToBytes,
     heartbeatPath,
@@ -216,7 +216,13 @@ export function describeTeamFlows(name: string, makeFixture: () => TeamFlowFixtu
         it('creates, renames and lists teams with their people', async () => {
             const boss = await owner();
             const team = await createTeam(boss.browser);
-            expect(team).toMatchObject({ name: 'Client A', engineId: null, memberCount: 1, isMember: true });
+            expect(team).toMatchObject({
+                name: 'Client A',
+                engineIds: [],
+                memberCount: 1,
+                isMember: true,
+                role: 'member',
+            });
             const renamed = await boss.browser.request('POST', `/api/teams/${team.teamId}/name`, { name: 'Client B' });
             expect((renamed.body as { team: TeamView }).team.name).toBe('Client B');
             const detail = (await boss.browser.request('GET', `/api/teams/${team.teamId}`)).body as {
@@ -251,15 +257,18 @@ export function describeTeamFlows(name: string, makeFixture: () => TeamFlowFixtu
             expectProblem(await member.browser.request('GET', '/api/org/members'), 403, 'forbidden');
         });
 
-        it('links one engine per team through a team link code', async () => {
+        it('links several projects into one team, within the plan’s project limit (ADR 0026)', async () => {
             const boss = await owner();
             const team = await createTeam(boss.browser);
-            const engineId = await linkEngine(boss.browser, team.teamId);
-            expect((await teams(boss.browser))[0]?.engineId).toBe(engineId);
+            const first = await linkEngine(boss.browser, team.teamId);
+            harness.clock.advance(1);
+            const second = await linkEngine(boss.browser, team.teamId);
+            expect((await teams(boss.browser))[0]?.engineIds).toEqual([first, second]);
+            // The starter plan holds two projects.
             expectProblem(
                 await boss.browser.request('POST', `/api/teams/${team.teamId}/link-codes`),
-                409,
-                'team-has-engine',
+                403,
+                'engine-limit',
             );
             expectProblem(
                 await boss.browser.request('POST', `/api/teams/${'a'.repeat(26)}/link-codes`),
@@ -268,9 +277,10 @@ export function describeTeamFlows(name: string, makeFixture: () => TeamFlowFixtu
             );
         });
 
-        it('ends a team’s earlier code when the team gets a new one, and leaves other codes alone', async () => {
+        it('keeps a team’s earlier code when it gets another, and reads and cancels only the team’s own codes', async () => {
             const boss = await owner();
             const team = await createTeam(boss.browser);
+            const other = await createTeam(boss.browser, 'Client B');
             const issue = async (path: string) => {
                 const response = await boss.browser.request('POST', path);
                 expect(response.status).toBe(200);
@@ -281,19 +291,38 @@ export function describeTeamFlows(name: string, makeFixture: () => TeamFlowFixtu
             const second = await issue(`/api/teams/${team.teamId}/link-codes`);
             const listed = (await boss.browser.request('GET', '/api/engines/link-codes')).body as PendingLinkCodesView;
             expect(listed.linkCodes.map((code) => code.linkCodeId).sort()).toEqual(
-                [second.linkCodeId, untouched.linkCodeId].sort(),
+                [first.linkCodeId, second.linkCodeId, untouched.linkCodeId].sort(),
             );
-            expect((await boss.browser.request('GET', `/api/engines/link-codes/${first.linkCodeId}`)).body).toEqual({
-                status: 'expired',
+            const teamCode = (teamId: string, code: LinkCodeView) =>
+                `/api/teams/${teamId}/link-codes/${code.linkCodeId}`;
+            expect((await boss.browser.request('GET', teamCode(team.teamId, first))).body).toMatchObject({
+                status: 'pending',
+            });
+            expectProblem(await boss.browser.request('GET', teamCode(other.teamId, first)), 404, 'not-found');
+            expectProblem(await boss.browser.request('GET', teamCode(team.teamId, untouched)), 404, 'not-found');
+            expectProblem(
+                await boss.browser.request('POST', `${teamCode(other.teamId, second)}/cancel`),
+                404,
+                'not-found',
+            );
+            expect((await boss.browser.request('POST', `${teamCode(team.teamId, second)}/cancel`)).status).toBe(204);
+            expect(
+                (await boss.browser.request('GET', `/api/teams/${team.teamId}/link-eligibility`)).body,
+            ).toMatchObject({
+                eligibility: 'allowed',
             });
             const engine = await createTestEngine();
             const register = async (code: string) =>
                 harness
                     .browser({ ip: '198.51.100.7' })
                     .request('POST', REGISTER_PATH, await engine.register(LinkCode.parse(code)));
-            expectProblem(await register(first.linkCode), 401, 'invalid-link-code');
-            expect((await register(second.linkCode)).status).toBe(200);
-            expect((await teams(boss.browser))[0]?.engineId).toBe(engine.engineId);
+            expectProblem(await register(second.linkCode), 401, 'invalid-link-code');
+            expect((await register(first.linkCode)).status).toBe(200);
+            expect((await teams(boss.browser))[0]?.engineIds).toEqual([engine.engineId]);
+            expect((await boss.browser.request('GET', teamCode(team.teamId, first))).body).toMatchObject({
+                status: 'linked',
+                engineId: engine.engineId,
+            });
         });
 
         it('refuses a team link code the plan does not allow', async () => {
@@ -948,6 +977,156 @@ export function describeTeamFlows(name: string, makeFixture: () => TeamFlowFixtu
             expect((await admin.browser.request('POST', `/api/teams/${team.teamId}/leave`)).status).toBe(204);
         });
 
+        async function appoint(by: Person, teamId: string, userId: string, role = 'admin'): Promise<TestResponse> {
+            return by.browser.request('POST', `/api/teams/${teamId}/members/${userId}/role`, { role });
+        }
+
+        it('lets a team admin run their own team: add and remove org members, link projects, see usage (ADR 0026)', async () => {
+            const boss = await owner();
+            const team = await createTeam(boss.browser);
+            const lead = await joined(boss, [team.teamId]);
+            const colleague = await joined(boss, []);
+            expect((await appoint(boss, team.teamId, lead.userId)).status).toBe(204);
+            const [led] = await teams(lead.browser);
+            expect(led?.role).toBe('admin');
+            expect(led?.permissions).toEqual(
+                expect.arrayContaining([
+                    'team.members.manage',
+                    'team.engine.link',
+                    'team.usage.read',
+                    'team.people.pick',
+                ]),
+            );
+            expect(led?.permissions).not.toContain('team.roles.manage');
+
+            const picked = await lead.browser.request('GET', `/api/teams/${team.teamId}/people`);
+            expect(picked.body).toEqual({ people: [{ userId: colleague.userId, email: colleague.email }] });
+            expect(
+                (await lead.browser.request('POST', `/api/teams/${team.teamId}/members`, { userId: colleague.userId }))
+                    .status,
+            ).toBe(204);
+            expect(picked.status).toBe(200);
+            expect((await lead.browser.request('GET', `/api/teams/${team.teamId}/people`)).body).toEqual({
+                people: [],
+            });
+
+            const engineId = await linkEngine(lead.browser, team.teamId);
+            const usage = (await lead.browser.request('GET', `/api/teams/${team.teamId}/usage`)).body as TeamUsageView;
+            const meter = (id: string) => usage.meters.find((entry) => entry.meter === id);
+            expect(meter('projects')).toEqual({
+                meter: 'projects',
+                team: { value: 1, unreported: 0 },
+                org: { value: 1, unreported: 0 },
+                projects: [{ engineId, value: 1, unreported: 0 }],
+            });
+            expect(meter('people')?.team).toEqual({ value: 3, unreported: 0 });
+            expect(usage).not.toHaveProperty('limits');
+
+            expect(
+                (await lead.browser.request('POST', `/api/teams/${team.teamId}/members/${colleague.userId}/remove`))
+                    .status,
+            ).toBe(204);
+            expect(await fixture.revokedOn(colleague.userId)).toEqual([engineId]);
+
+            await invite(boss.browser, { emails: [uniqueEmail()], role: 'member', teamIds: [team.teamId] });
+            expect((await members(lead.browser, team.teamId)).invites).toEqual([]);
+            expect((await members(boss.browser, team.teamId)).invites).toHaveLength(1);
+        });
+
+        it('keeps from a team admin what ADR 0026 keeps for org managers, and other teams out of sight', async () => {
+            const boss = await owner();
+            const team = await createTeam(boss.browser);
+            const other = await createTeam(boss.browser, 'Client B');
+            const engineId = await linkEngine(boss.browser, team.teamId);
+            const lead = await joined(boss, [team.teamId]);
+            const manager = await joined(boss, [team.teamId], 'admin');
+            const coOwner = await joined(boss, [team.teamId], 'owner');
+            const member = await joined(boss, [team.teamId]);
+            const outsider = await joined(boss, [other.teamId]);
+            expect((await appoint(boss, team.teamId, lead.userId)).status).toBe(204);
+            await stepUp(lead.browser);
+
+            const forbidden: readonly Call[] = [
+                ['POST', '/api/teams', { name: 'Mine' }],
+                ['POST', `/api/teams/${team.teamId}/name`, { name: 'Renamed' }],
+                ['POST', `/api/teams/${team.teamId}/delete`],
+                ['POST', `/api/teams/${team.teamId}/members/${member.userId}/role`, { role: 'admin' }],
+                ['POST', `/api/teams/${team.teamId}/members/${manager.userId}/remove`],
+                ['POST', `/api/teams/${team.teamId}/members/${coOwner.userId}/remove`],
+                ['POST', '/api/engines/link-codes'],
+                ['GET', '/api/engines/link-codes'],
+                ['POST', `/api/engines/${engineId}/label`, { label: 'Renamed' }],
+                ['POST', `/api/engines/${engineId}/revoke`],
+                ['GET', '/api/org/members'],
+                ['POST', '/api/invites', { emails: [uniqueEmail()], role: 'member', teamIds: [team.teamId] }],
+                ['POST', `/api/org/members/${member.userId}/role`, { role: 'admin' }],
+                ['POST', `/api/org/members/${member.userId}/remove`],
+                ['GET', '/api/billing'],
+                ['GET', '/api/usage'],
+            ];
+            for (const [method, path, body] of forbidden) {
+                const response = await lead.browser.request(method, path, body);
+                expect([path, response.status, problemCode(response)]).toEqual([path, 403, 'forbidden']);
+            }
+            const elsewhere: readonly Call[] = [
+                ['GET', `/api/teams/${other.teamId}`],
+                ['POST', `/api/teams/${other.teamId}/members`, { userId: member.userId }],
+                ['POST', `/api/teams/${other.teamId}/members/${outsider.userId}/remove`],
+                ['POST', `/api/teams/${other.teamId}/link-codes`],
+                ['GET', `/api/teams/${other.teamId}/usage`],
+                ['GET', `/api/teams/${other.teamId}/people`],
+            ];
+            for (const [method, path, body] of elsewhere) {
+                const response = await lead.browser.request(method, path, body);
+                expect([path, response.status, problemCode(response)]).toEqual([path, 404, 'not-found']);
+            }
+            const teamAdmins: readonly Call[] = [
+                ['POST', `/api/teams/${team.teamId}/members`, { userId: outsider.userId }],
+                ['POST', `/api/teams/${team.teamId}/members/${lead.userId}/remove`],
+                ['POST', `/api/teams/${team.teamId}/link-codes`],
+                ['GET', `/api/teams/${team.teamId}/usage`],
+                ['GET', `/api/teams/${team.teamId}/people`],
+                ['GET', `/api/teams/${team.teamId}/link-eligibility`],
+            ];
+            for (const [method, path, body] of teamAdmins) {
+                const response = await member.browser.request(method, path, body);
+                expect([path, response.status, problemCode(response)]).toEqual([path, 403, 'forbidden']);
+            }
+            expect(await fixture.revokedOn(manager.userId)).toEqual([]);
+            expect(await fixture.revokedOn(coOwner.userId)).toEqual([]);
+            expect((await members(boss.browser, team.teamId)).members).toHaveLength(5);
+        });
+
+        it('lets org managers appoint and demote team admins, and only an owner act on an owner', async () => {
+            const boss = await owner();
+            const team = await createTeam(boss.browser);
+            const coOwner = await joined(boss, [team.teamId], 'owner');
+            const manager = await joined(boss, [team.teamId], 'admin');
+            const member = await joined(boss, [team.teamId]);
+            const outsider = await joined(boss, []);
+            const roleOf = async (userId: string) =>
+                (await members(boss.browser, team.teamId)).members.find((person) => person.userId === userId)?.teamRole;
+
+            expect((await appoint(manager, team.teamId, member.userId)).status).toBe(204);
+            expect(await roleOf(member.userId)).toBe('admin');
+            expect((await appoint(manager, team.teamId, member.userId)).status).toBe(204);
+            expectProblem(await appoint(manager, team.teamId, coOwner.userId), 403, 'forbidden');
+            expect(await roleOf(coOwner.userId)).toBe('member');
+            expect((await appoint(boss, team.teamId, coOwner.userId)).status).toBe(204);
+            expect(await roleOf(coOwner.userId)).toBe('admin');
+            expectProblem(await appoint(member, team.teamId, manager.userId), 403, 'forbidden');
+            expectProblem(await appoint(boss, team.teamId, outsider.userId), 404, 'not-found');
+            expectProblem(
+                await boss.browser.request('POST', `/api/teams/${team.teamId}/members/${member.userId}/role`, {
+                    role: 'owner',
+                }),
+                400,
+                'invalid-request',
+            );
+            expect((await appoint(manager, team.teamId, member.userId, 'member')).status).toBe(204);
+            expect(await roleOf(member.userId)).toBe('member');
+        });
+
         it('lets people leave a team and an organization, moving their session home; the last owner stays', async () => {
             const boss = await owner();
             const team = await createTeam(boss.browser);
@@ -960,7 +1139,7 @@ export function describeTeamFlows(name: string, makeFixture: () => TeamFlowFixtu
             expectProblem(await boss.browser.request('POST', '/api/org/leave'), 409, 'last-owner');
         });
 
-        it('deletes a team after a step-up: its engine is revoked and its people hear nothing more of it', async () => {
+        it('refuses to delete a team that still has a project, and deletes it once the project is removed', async () => {
             const boss = await owner();
             const team = await createTeam(boss.browser);
             const engineId = await linkEngine(boss.browser, team.teamId);
@@ -971,14 +1150,22 @@ export function describeTeamFlows(name: string, makeFixture: () => TeamFlowFixtu
                 'step-up-required',
             );
             await stepUp(boss.browser);
-            expect((await boss.browser.request('POST', `/api/teams/${team.teamId}/delete`)).status).toBe(204);
-            expectProblem(await boss.browser.request('POST', `/api/teams/${team.teamId}/delete`), 404, 'not-found');
-            expect(await teams(boss.browser)).toEqual([]);
+            expectProblem(
+                await boss.browser.request('POST', `/api/teams/${team.teamId}/delete`),
+                409,
+                'team-has-projects',
+            );
             const engine = (await boss.browser.request('GET', `/api/engines/${engineId}`)).body as {
                 engine: EngineView;
             };
-            expect(engine.engine.suspendedBy).toBe('owner');
-            expect(await fixture.revokedOn(member.userId)).toEqual([engineId]);
+            expect(engine.engine.suspendedBy).toBeNull();
+            expect((await boss.browser.request('POST', `/api/engines/${engineId}/revoke`)).status).toBe(200);
+            expect((await teams(boss.browser))[0]?.engineIds).toEqual([]);
+            expect((await boss.browser.request('POST', `/api/teams/${team.teamId}/delete`)).status).toBe(204);
+            expectProblem(await boss.browser.request('POST', `/api/teams/${team.teamId}/delete`), 404, 'not-found');
+            expect(await teams(boss.browser)).toEqual([]);
+            // A removed project never acks, so nothing is queued for it.
+            expect(await fixture.revokedOn(member.userId)).toEqual([]);
         });
 
         it('deletes a team without an engine', async () => {
@@ -993,13 +1180,17 @@ export function describeTeamFlows(name: string, makeFixture: () => TeamFlowFixtu
             return ed25519PublicKeyToBytes(key?.publicKey ?? ('' as never));
         }
 
-        async function open(browser: TestBrowser, teamId: string): Promise<TestResponse> {
-            return browser.request('POST', `/api/teams/${teamId}/access-ticket`);
+        async function open(browser: TestBrowser, teamId: string, engineId: string): Promise<TestResponse> {
+            return browser.request('POST', `/api/teams/${teamId}/engines/${engineId}/access-ticket`);
+        }
+
+        function accessOf(member: TeamMemberView | undefined, engineId: string) {
+            return member?.access.find((project) => project.engineId === engineId)?.access;
         }
 
         /** The ticket an "Open" sent the browser off with, as the engine's join page verifies it. */
         async function openTicket(browser: TestBrowser, teamId: string, engineId: EngineId) {
-            const response = await open(browser, teamId);
+            const response = await open(browser, teamId, engineId);
             expect(response.status).toBe(200);
             const url = new URL((response.body as { url: string }).url);
             expect(url.origin).toBe(`https://${engineId}.engines.ptbk.test`);
@@ -1040,7 +1231,7 @@ export function describeTeamFlows(name: string, makeFixture: () => TeamFlowFixtu
         it('opens a team’s engine with a signed ticket, only for people in the team', async () => {
             const boss = await owner();
             const team = await createTeam(boss.browser);
-            expectProblem(await open(boss.browser, team.teamId), 404, 'not-found');
+            expectProblem(await open(boss.browser, team.teamId, 'a'.repeat(26)), 404, 'not-found');
             const engine = await linkTestEngine(boss.browser, team.teamId);
             const member = await joined(boss, [team.teamId]);
             const admin = await joined(boss, [], 'admin');
@@ -1053,10 +1244,15 @@ export function describeTeamFlows(name: string, makeFixture: () => TeamFlowFixtu
             });
             const teamAdmin = await joined(boss, [team.teamId], 'admin');
             expect((await openTicket(teamAdmin.browser, team.teamId, engine.engineId)).proposedRole).toBe('admin');
-            expectProblem(await open(admin.browser, team.teamId), 404, 'not-found');
+            expectProblem(await open(admin.browser, team.teamId, engine.engineId), 404, 'not-found');
 
             const detail = await members(boss.browser, team.teamId);
-            expect(detail.members.find((person) => person.userId === member.userId)?.access).toBe('waiting');
+            expect(
+                accessOf(
+                    detail.members.find((person) => person.userId === member.userId),
+                    engine.engineId,
+                ),
+            ).toBe('waiting');
         });
 
         it('sends whoever linked the engine straight to it: a ticket would make its owner ask themselves', async () => {
@@ -1065,9 +1261,14 @@ export function describeTeamFlows(name: string, makeFixture: () => TeamFlowFixtu
             const engine = await linkTestEngine(boss.browser, team.teamId);
 
             const detail = await members(boss.browser, team.teamId);
-            expect(detail.members.find((person) => person.userId === boss.userId)?.access).toBe('approved');
+            expect(
+                accessOf(
+                    detail.members.find((person) => person.userId === boss.userId),
+                    engine.engineId,
+                ),
+            ).toBe('approved');
 
-            const opened = await open(boss.browser, team.teamId);
+            const opened = await open(boss.browser, team.teamId, engine.engineId);
             expect(opened.status).toBe(200);
             expect(opened.body).toEqual({
                 url: `https://${engine.engineId}.engines.ptbk.test/`,
@@ -1198,7 +1399,10 @@ export function describeTeamFlows(name: string, makeFixture: () => TeamFlowFixtu
                 link: `https://${hostname}/`,
             });
             expect(
-                (await members(boss.browser, team.teamId)).members.find((p) => p.userId === member.userId)?.access,
+                accessOf(
+                    (await members(boss.browser, team.teamId)).members.find((p) => p.userId === member.userId),
+                    engine.engineId,
+                ),
             ).toBe('approved');
 
             await boss.browser.request('POST', `/api/teams/${team.teamId}/members/${member.userId}/remove`);
@@ -1218,6 +1422,43 @@ export function describeTeamFlows(name: string, makeFixture: () => TeamFlowFixtu
             await beatV2(engine, { acks: [{ id: revocation.revocation.revocationId, outcome: 'revoked' }] });
             expect((await beatV2(engine)).revocations).toEqual([]);
             expect((await members(boss.browser, team.teamId)).removing).toEqual([]);
+        });
+
+        it('asks each project of a team on its own, and an engine’s removal resets only its own project', async () => {
+            const boss = await owner();
+            const team = await createTeam(boss.browser);
+            const first = await linkTestEngine(boss.browser, team.teamId);
+            harness.clock.advance(1);
+            const second = await linkTestEngine(boss.browser, team.teamId);
+            const member = await joined(boss, [team.teamId]);
+            const lead = await joined(boss, [team.teamId]);
+            expect((await appoint(boss, team.teamId, lead.userId)).status).toBe(204);
+
+            const ticket = await openTicket(member.browser, team.teamId, first.engineId);
+            expect(ticket.proposedRole).toBe('member');
+            // A team admin is proposed as admin, so once in they can approve the team's next people (ADR 0026).
+            expect((await openTicket(lead.browser, team.teamId, second.engineId)).proposedRole).toBe('admin');
+            await beatV2(first, { acks: [{ id: ticket.ticketId, outcome: 'approved' }] });
+            const accessNow = async () => {
+                const self = (await members(boss.browser, team.teamId)).members.find((p) => p.userId === member.userId);
+                return [accessOf(self, first.engineId), accessOf(self, second.engineId)];
+            };
+            expect(await accessNow()).toEqual(['approved', 'none']);
+            expect((await open(member.browser, team.teamId, first.engineId)).body).toEqual({
+                url: `https://${first.engineId}.engines.ptbk.test/`,
+                expiresAt: null,
+            });
+            await openTicket(member.browser, team.teamId, second.engineId);
+            expect(await accessNow()).toEqual(['approved', 'waiting']);
+
+            await beatV2(first, { acks: [{ id: ticket.ticketId, outcome: 'removed' }] });
+            expect(await accessNow()).toEqual(['none', 'waiting']);
+            expect(await fixture.revokedOn(member.userId)).toEqual([]);
+
+            await boss.browser.request('POST', `/api/teams/${team.teamId}/members/${member.userId}/remove`);
+            expect([...(await fixture.revokedOn(member.userId))].sort()).toEqual(
+                [first.engineId, second.engineId].sort(),
+            );
         });
 
         type Call = readonly [method: string, path: string, body?: unknown];
@@ -1298,7 +1539,11 @@ export function describeTeamFlows(name: string, makeFixture: () => TeamFlowFixtu
                 ['POST', `/api/teams/${team.teamId}/name`, { name: 'Taken' }],
                 ['POST', `/api/teams/${team.teamId}/delete`],
                 ['POST', `/api/teams/${team.teamId}/link-codes`],
-                ['POST', `/api/teams/${team.teamId}/access-ticket`],
+                ['POST', `/api/teams/${team.teamId}/engines/${'a'.repeat(26)}/access-ticket`],
+                ['POST', `/api/teams/${team.teamId}/members/${member.userId}/role`, { role: 'admin' }],
+                ['GET', `/api/teams/${team.teamId}/people`],
+                ['GET', `/api/teams/${team.teamId}/usage`],
+                ['GET', `/api/teams/${team.teamId}/link-eligibility`],
                 ['POST', `/api/teams/${team.teamId}/members`, { userId: rival.userId }],
                 ['POST', `/api/teams/${team.teamId}/members/${member.userId}/remove`],
                 ['POST', `/api/teams/${team.teamId}/leave`],
@@ -1373,7 +1618,12 @@ export function describeTeamFlows(name: string, makeFixture: () => TeamFlowFixtu
             });
 
             const detail = await members(boss.browser, team.teamId);
-            expect(detail.members.find((p) => p.userId === member.userId)?.access).toBe('waiting');
+            expect(
+                accessOf(
+                    detail.members.find((p) => p.userId === member.userId),
+                    engine.engineId,
+                ),
+            ).toBe('waiting');
             expect(detail.removing.map((p) => p.userId)).toEqual([leaving.userId]);
             expect(harness.outbox.sentTo(member.email)).toHaveLength(sent);
             expect((await beatV2(engine)).revocations).toEqual([token]);
@@ -1389,7 +1639,7 @@ export function describeTeamFlows(name: string, makeFixture: () => TeamFlowFixtu
                 .flatMap((message) =>
                     message.template === 'team-invite' ? [new URL(message.link).hash.slice(1)] : [],
                 );
-            const opened = await open(member.browser, team.teamId);
+            const opened = await open(member.browser, team.teamId, engine.engineId);
             const ticket = new URL((opened.body as { url: string }).url).hash.slice(1);
             const { ticketId } = await openTicket(member.browser, team.teamId, engine.engineId);
             await beatV2(engine, { accessRequests: 1, acks: [{ id: ticketId, outcome: 'approved' }] });

@@ -8,7 +8,7 @@ import { z } from 'zod';
 
 export type NotificationSource = 'platform' | 'engine';
 
-/** What a person is to the project the notification is about; `team-admin` resolves to nobody until ADR 0026. */
+/** What a person is to the project the notification is about; `team-admin` only for their own team's projects. */
 export const RECIPIENT_ROLES = ['org-owner', 'org-admin', 'team-admin', 'member'] as const;
 export type RecipientRole = (typeof RECIPIENT_ROLES)[number];
 
@@ -182,6 +182,9 @@ export function countUp<V extends string>(
 export const MINUTE_MS = 60_000;
 export const HOUR_MS = 60 * MINUTE_MS;
 export const DAY_MS = 24 * HOUR_MS;
+
+/** The SPA's notifications page with its settings panel open, where every notification email's settings link goes. */
+export const NOTIFICATION_SETTINGS_PATH = '/notifications?settings=1';
 
 /** ADR 0027: email only if a notification is still unseen 15 minutes after it opened. */
 export const UNSEEN_EMAIL_DELAY_MS = 15 * MINUTE_MS;

@@ -191,7 +191,7 @@ describe('route table', () => {
             .filter((route) => route.path.startsWith('/api/website-access') || route.path === '/api/license')
             .filter((route) => route.auth === 'session')
             .map((route) => `${route.method} ${route.path} ${String(route.permission)}`);
-        expect(sessionRoutes).toEqual(['POST /api/website-access/link license.link', 'GET /api/license license.read']);
+        expect(sessionRoutes).toEqual(['GET /api/license license.read', 'POST /api/website-access/link license.link']);
     });
 
     it('does not mount the dev outbox without the fake email adapter', async () => {

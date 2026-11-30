@@ -53,9 +53,9 @@ export function requireBilling(session: SessionView): void {
     }
 }
 
-/** `/license` exists only with billing `website`, for those who may read it; elsewhere it is not found. */
+/** `/license` exists only where licences are read, for those who may read it; elsewhere it is not found. */
 export function requireLicensing(session: SessionView): void {
-    if (!session.licensing || !session.activeOrg.permissions.includes('license.read')) {
+    if (!session.licenseShown || !session.activeOrg.permissions.includes('license.read')) {
         throw notFound();
     }
 }

@@ -1,7 +1,7 @@
 import vectors from '@ptbk/protocol/fingerprint-vectors.json';
 import { EngineId } from '@ptbk/protocol';
 import { buttonClassName } from '@ptbk/ui';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { apiRoutes, type EngineView, type TeamView } from '../../../shared/api/routes';
@@ -487,7 +487,9 @@ describe('engine name', () => {
     const teamWith = (name: string): TeamView => ({
         teamId: 'tttttttttttttttttttttttttt',
         name: name as TeamView['name'],
-        engineId: ENGINE_ID as TeamView['engineId'],
+        engineIds: [ENGINE_ID as TeamView['engineIds'][number]],
+        role: 'member',
+        permissions: [],
         memberCount: 1,
         isMember: true,
         createdAt: NOW,
@@ -507,7 +509,7 @@ describe('engine name', () => {
     });
 
     it('invites people to the engine from its page, with its team ticked and the others still offered', async () => {
-        const other: TeamView = { ...teamWith('Contoso'), teamId: 'uuuuuuuuuuuuuuuuuuuuuuuuuu', engineId: null };
+        const other: TeamView = { ...teamWith('Contoso'), teamId: 'uuuuuuuuuuuuuuuuuuuuuuuuuu', engineIds: [] };
         const app = renderApp({
             path: `/engines/${ENGINE_ID}`,
             session: session({ permissions: ['engine.read', 'team.read', 'org.members.manage'] }),
@@ -886,6 +888,47 @@ describe('revoke', () => {
         expect(app.api.callsTo(apiRoutes.revokeEngine)).toHaveLength(1);
     });
 
+    it('reopens only the passkey check and revokes the project once', async () => {
+        const app = revokable();
+        app.passkeys.authenticate.mockReturnValueOnce(new Promise(() => undefined));
+        const dialog = await confirmIn(app, 'Revoke with passkey');
+        expect(app.api.callsTo(apiRoutes.revokeEngine)).toHaveLength(0);
+        await app.user.click(within(dialog).getByRole('button', { name: 'Reopen passkey prompt' }));
+        expect(await screen.findByText('Project revoked')).toBeTruthy();
+        expect(app.api.callsTo(apiRoutes.stepUpOptions)).toHaveLength(2);
+        expect(app.api.callsTo(apiRoutes.stepUpVerify)).toHaveLength(1);
+        expect(app.api.callsTo(apiRoutes.revokeEngine)).toHaveLength(1);
+    });
+
+    it('can leave a pending passkey check without revoking the project', async () => {
+        const app = revokable();
+        app.passkeys.authenticate.mockReturnValueOnce(new Promise(() => undefined));
+        const dialog = await confirmIn(app, 'Revoke with passkey');
+        expect(within(dialog).getByRole('button', { name: 'Reopen passkey prompt' })).toBeTruthy();
+        await app.user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(app.api.callsTo(apiRoutes.stepUpVerify)).toHaveLength(0);
+        expect(app.api.callsTo(apiRoutes.revokeEngine)).toHaveLength(0);
+    });
+
+    it('does not revoke after the person cancels while the server verifies the passkey', async () => {
+        const app = revokable();
+        const verification = Promise.withResolvers<ReturnType<typeof ok<{ steppedUpUntil: number }>>>();
+        app.api.on(apiRoutes.stepUpVerify, () => verification.promise);
+        const dialog = await confirmIn(app, 'Revoke with passkey');
+        await waitFor(() => {
+            expect(app.api.callsTo(apiRoutes.stepUpVerify)).toHaveLength(1);
+        });
+
+        await app.user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+        expect(screen.queryByRole('dialog')).toBeNull();
+        await act(async () => {
+            verification.resolve(ok({ steppedUpUntil: NOW + 300_000 }));
+            await verification.promise;
+        });
+        expect(app.api.callsTo(apiRoutes.revokeEngine)).toHaveLength(0);
+    });
+
     it('asks for no passkey within the step-up window', async () => {
         const app = revokable({ steppedUpUntil: NOW + 120_000 });
         await confirmIn(app, 'Revoke permanently');
@@ -1006,7 +1049,9 @@ describe('unfinished setup', () => {
                             {
                                 teamId: 'tttttttttttttttttttttttttt',
                                 name: 'Northwind' as TeamView['name'],
-                                engineId: ENGINE_ID as TeamView['engineId'],
+                                engineIds: [ENGINE_ID as TeamView['engineIds'][number]],
+                                role: 'member',
+                                permissions: [],
                                 memberCount: 1,
                                 isMember: true,
                                 createdAt: NOW,

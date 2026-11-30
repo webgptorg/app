@@ -35,6 +35,7 @@ export function session(
         readonly steppedUpUntil?: number | null;
         readonly billingEnabled?: boolean;
         readonly licensing?: boolean;
+        readonly licenseShown?: boolean;
     } = {},
 ): SessionView {
     const cooldown = overrides.recoveryCooldownEndsAt ?? null;
@@ -60,6 +61,7 @@ export function session(
         steppedUpUntil: overrides.steppedUpUntil ?? null,
         billingEnabled: overrides.billingEnabled ?? true,
         licensing: overrides.licensing ?? false,
+        licenseShown: overrides.licenseShown ?? overrides.licensing ?? false,
     };
 }
 

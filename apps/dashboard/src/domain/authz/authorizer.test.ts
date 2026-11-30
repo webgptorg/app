@@ -1,21 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
-import { orgIdSchema, userIdSchema } from '../ids';
+import { orgIdSchema, teamIdSchema, userIdSchema } from '../ids';
 import {
     createAuthorizer,
     orgPermissions,
     RECOVERY_COOLDOWN_MS,
+    teamPermissions,
     STEP_UP_WINDOW_MS,
     type Actor,
     type PolicyTable,
 } from './authorizer';
-import type { OrgRole } from '../roles';
+import type { OrgRole, TeamRole } from '../roles';
 import { DASHBOARD_POLICY, type DashboardAction } from './policy';
 
 const ORG_A = orgIdSchema.parse('aaaaaaaaaaaaaaaaaaaaaaaaaa');
 const ORG_B = orgIdSchema.parse('bbbbbbbbbbbbbbbbbbbbbbbbbb');
 const USER = userIdSchema.parse('uuuuuuuuuuuuuuuuuuuuuuuuuu');
 const OTHER_USER = userIdSchema.parse('vvvvvvvvvvvvvvvvvvvvvvvvvv');
+const TEAM = teamIdSchema.parse('tttttttttttttttttttttttttt');
 const owner: Actor = {
     userId: USER,
     orgId: ORG_A,
@@ -207,15 +209,21 @@ describe('DASHBOARD_POLICY', () => {
         ['team.manage', ['owner', 'admin']],
         ['team.delete', ['owner', 'admin']],
         ['team.members.manage', ['owner', 'admin']],
+        ['team.roles.manage', ['owner', 'admin']],
+        ['team.engine.link', ['owner', 'admin']],
+        ['team.usage.read', ['owner', 'admin']],
+        ['team.people.pick', ['owner', 'admin']],
         ['engine.link', ['owner', 'admin']],
+        ['engine.rename', ['owner', 'admin']],
+        ['usage.read', ['owner', 'admin']],
         ['org.members.read', ['owner', 'admin']],
         ['org.members.manage', ['owner', 'admin']],
         ['org.roles.manage', ['owner']],
         ['billing.read', ['owner']],
         ['billing.manage', ['owner']],
         ['billing.owner.change', ['owner']],
-    ])('gives %s to exactly %j', (action, roles) => {
-        const resource = { kind: 'org', orgId: ORG_A } as const;
+    ])('gives %s to exactly %j, on a team they are not in too', (action, roles) => {
+        const resource = { kind: 'team', orgId: ORG_A, teamId: TEAM, teamRole: null } as const;
         for (const orgRole of ['owner', 'admin', 'member'] as const) {
             const actor = { ...owner, orgRole, steppedUpAt: RECOVERED_AT };
             expect([orgRole, authorizer.can(actor, action, resource).kind]).toEqual([
@@ -226,12 +234,90 @@ describe('DASHBOARD_POLICY', () => {
     });
 
     it('marks adding and removing people sensitive, so a recovered account waits out the cooldown', () => {
-        for (const action of ['team.members.manage', 'org.members.manage', 'org.roles.manage'] as const) {
-            expect(authorizer.can(recovered, action, { kind: 'org', orgId: ORG_A })).toEqual({
+        const team = { kind: 'team', orgId: ORG_A, teamId: TEAM, teamRole: null } as const;
+        for (const action of [
+            'team.members.manage',
+            'team.roles.manage',
+            'org.members.manage',
+            'org.roles.manage',
+        ] as const) {
+            expect(authorizer.can(recovered, action, team)).toEqual({ kind: 'denied', reason: 'recovery-cooldown' });
+        }
+    });
+
+    describe('team scope (ADR 0026)', () => {
+        const member = { ...owner, orgRole: 'member' } as const;
+        const onTeam = (teamRole: TeamRole | null, orgId = ORG_A) =>
+            ({ kind: 'team', orgId, teamId: TEAM, teamRole }) as const;
+        const TEAM_ADMIN_ACTIONS = [
+            'team.members.manage',
+            'team.engine.link',
+            'team.usage.read',
+            'team.people.pick',
+        ] as const;
+
+        it.each(TEAM_ADMIN_ACTIONS)('gives %s to a team admin on their own team', (action) => {
+            expect(authorizer.can(member, action, onTeam('admin'))).toEqual({ kind: 'allowed' });
+        });
+
+        it.each(TEAM_ADMIN_ACTIONS)('refuses %s to a team member, and hides other teams as not found', (action) => {
+            expect(authorizer.can(member, action, onTeam('member'))).toEqual({ kind: 'denied', reason: 'role' });
+            expect(authorizer.can(member, action, onTeam(null))).toEqual({ kind: 'denied', reason: 'not-member' });
+            expect(authorizer.can(owner, action, onTeam('admin', ORG_B))).toEqual({
+                kind: 'denied',
+                reason: 'not-member',
+            });
+        });
+
+        it.each<DashboardAction>([
+            'team.roles.manage',
+            'team.manage',
+            'team.delete',
+            'engine.link',
+            'engine.rename',
+            'engine.revoke',
+            'org.members.read',
+            'org.members.manage',
+            'org.roles.manage',
+            'billing.read',
+            'billing.manage',
+            'usage.read',
+            'license.read',
+        ])('refuses %s to a team admin', (action) => {
+            const steppedUp = { ...member, steppedUpAt: RECOVERED_AT };
+            expect(authorizer.can(steppedUp, action, onTeam('admin')).kind).toBe('denied');
+            expect(authorizer.can(steppedUp, action, { kind: 'org', orgId: ORG_A }).kind).toBe('denied');
+        });
+
+        it('keeps the recovery cooldown for a team admin adding or removing people', () => {
+            expect(
+                authorizer.can({ ...member, recoveredAt: RECOVERED_AT }, 'team.members.manage', onTeam('admin')),
+            ).toEqual({
                 kind: 'denied',
                 reason: 'recovery-cooldown',
             });
-        }
+        });
+
+        it('never grants a team rule on an organization or engine resource', () => {
+            expect(authorizer.can(owner, 'team.members.manage', { kind: 'org', orgId: ORG_A })).toEqual({
+                kind: 'denied',
+                reason: 'role',
+            });
+        });
+
+        it('renders a team admin’s and an org manager’s capabilities on a team', () => {
+            expect(teamPermissions(DASHBOARD_POLICY, 'member', 'admin')).toEqual(
+                expect.arrayContaining([...TEAM_ADMIN_ACTIONS, 'team.read', 'team.leave']),
+            );
+            expect(teamPermissions(DASHBOARD_POLICY, 'member', 'admin')).not.toContain('team.roles.manage');
+            expect(teamPermissions(DASHBOARD_POLICY, 'member', 'member')).not.toContain('team.members.manage');
+            expect(teamPermissions(DASHBOARD_POLICY, 'admin', null)).toEqual(
+                expect.arrayContaining([...TEAM_ADMIN_ACTIONS, 'team.roles.manage', 'team.delete']),
+            );
+            expect(teamPermissions(DASHBOARD_POLICY, 'admin', null)).not.toContain('passkey.manage');
+            expect(orgPermissions(DASHBOARD_POLICY, 'admin')).toContain('team.members.manage');
+            expect(orgPermissions(DASHBOARD_POLICY, 'member')).not.toContain('team.members.manage');
+        });
     });
 
     it('keeps the billing problem list to platform admins', () => {

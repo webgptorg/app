@@ -54,5 +54,5 @@ it('exchanges at the configured website only', async () => {
             return Promise.resolve(new Response(null, { status: 410 }));
         },
     });
-    expect(requested).toBe('https://staging.ptbk.io/api/promptbook-billing/app/exchange');
+    expect(requested).toBe('https://staging.ptbk.io/api/v1/identity/exchange');
 });

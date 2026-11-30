@@ -71,7 +71,7 @@ describe('registerEngine', () => {
         const [team] = await t.teams.list(org);
         expect(team).toMatchObject({
             name: defaultHostname(engine.engineId, TEST_ENGINE_DOMAIN),
-            engineId: engine.engineId,
+            engineIds: [engine.engineId],
         });
 
         const long = setup({ engineDomain: Hostname.parse(`${'a'.repeat(40)}.engines.ptbk.test`) });
@@ -88,7 +88,7 @@ describe('registerEngine', () => {
         t.teams.state.engineTeams.clear();
         t.teams.state.teams.clear();
         await t.register(await engine.register(await t.issue(org)));
-        expect((await t.teams.list(org)).map((team) => team.engineId)).toEqual([engine.engineId]);
+        expect((await t.teams.list(org)).map((team) => team.engineIds)).toEqual([[engine.engineId]]);
     });
 
     it('logs the engine ID and the outcome, never the code or its hash', async () => {
