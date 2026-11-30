@@ -2,7 +2,7 @@
 
 - **Lane:** U · **Module:** `apps/dashboard` (and `packages/ui` for a shared control) · **Milestone:** M5
 - **Depends on:** D-41
-- **Status:** in progress (feat/u-30-notifications-page)
+- **Status:** done (#404)
 - **Spec:** ADRs [0027](../../adr/0027-notifications.md), [0015](../../adr/0015-ui-architecture-and-design-system.md); [docs/design/ui.md](../../design/ui.md)
 
 ## Goal
@@ -42,11 +42,11 @@ D-41 shipped a bell dropdown and per-kind preferences inside Account settings, a
 
 ## Acceptance criteria
 
-- [ ] Client tests: day grouping, tones per kind and variant, relative time and outage duration, the Unread filter, mark all as read, the panel's deep link and the `/account#notifications` redirect; axe passes.
-- [ ] The dashboard CSP browser test visits `/notifications` and opens the panel under the production CSP, at desktop and 360 px, without violations or horizontal overflow.
-- [ ] Emails link to `/notifications?settings=1`, with its test updated.
-- [ ] The bundle budget holds, or is raised with the measured numbers and why.
-- [ ] **Status** line above set to `done (#<PR>)`.
+- [x] Client tests: day grouping, tones per kind and variant, relative time and outage duration, the Unread filter, mark all as read, the panel's deep link and the `/account#notifications` redirect; axe passes.
+- [x] The dashboard CSP browser test visits `/notifications` and opens the panel under the production CSP, at desktop and 360 px, without violations or horizontal overflow.
+- [x] Emails link to `/notifications?settings=1`, with its test updated.
+- [x] The bundle budget holds, or is raised with the measured numbers and why (entry 168000, hostnames route 58000; see `bundle-budgets.json`).
+- [x] **Status** line above set to `done (#404)`.
 
 ## Risks and open points
 
