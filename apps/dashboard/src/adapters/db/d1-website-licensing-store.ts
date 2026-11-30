@@ -1,4 +1,4 @@
-import { and, eq, gt, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNotNull, lte, sql } from 'drizzle-orm';
 import { SQLiteSyncDialect } from 'drizzle-orm/sqlite-core';
 
 import { websiteLicenseSchema } from '../../domain/licensing/license-contract';
@@ -6,6 +6,7 @@ import type { Clock } from '../../domain/ports/clock';
 import type { WebsiteLicensingStore } from '../../domain/licensing/website-licensing-store';
 import type { Database } from './client';
 import {
+    memberships,
     orgAuditLog,
     users,
     websiteHandoffStates,
@@ -102,9 +103,22 @@ export function createD1WebsiteLicensingStore(
             return row?.subject ?? null;
         },
 
+        async ownerEmails(orgId) {
+            const rows = await db
+                .select({ email: users.email })
+                .from(memberships)
+                .innerJoin(users, eq(users.id, memberships.userId))
+                .where(
+                    and(eq(memberships.orgId, orgId), eq(memberships.role, 'owner'), isNotNull(users.emailVerifiedAt)),
+                )
+                .orderBy(asc(users.email))
+                .all();
+            return rows.map((row) => row.email);
+        },
+
         async readLicense(orgId) {
             const row = await db
-                .select({ snapshot: websiteLicenseSnapshots.snapshot })
+                .select({ account: websiteLicenseSnapshots.subject, snapshot: websiteLicenseSnapshots.snapshot })
                 .from(websiteLicenseSnapshots)
                 .where(eq(websiteLicenseSnapshots.orgId, orgId))
                 .get();
@@ -113,15 +127,15 @@ export function createD1WebsiteLicensingStore(
             }
             try {
                 const parsed = licenseSchema.safeParse(JSON.parse(row.snapshot));
-                return parsed.success ? parsed.data : null;
+                return parsed.success ? { account: row.account, license: parsed.data } : null;
             } catch {
                 return null;
             }
         },
 
-        async saveLicense(orgId, license) {
+        async saveLicense(orgId, { account, license }) {
             const values = {
-                subject: license.snapshot.subject,
+                subject: account,
                 snapshot: JSON.stringify(license),
                 fetchedAt: deps.clock.nowMs(),
             };

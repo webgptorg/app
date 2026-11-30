@@ -5,14 +5,60 @@ import { renameEngine } from '../../domain/engines/rename-engine';
 import { revokeEngine } from '../../domain/engines/revoke-engine';
 import { visibleEngineIds } from '../../domain/teams/teams';
 import type { EngineCreationPolicy } from '../../domain/registration/engine-creation-policy';
-import { linkCodeIdSchema } from '../../domain/ids';
+import { linkCodeIdSchema, type LinkCodeId, type OrgId } from '../../domain/ids';
 import { issueLinkCode } from '../../domain/registration/issue-link-code';
 import { readLinkCodeStatus } from '../../domain/registration/read-link-code-status';
 import { OWNER_REVOKED } from '../../domain/registration/engine-store';
 import { apiRoutes, type EngineView, type LinkEligibilityView } from '../../shared/api/routes';
 import type { DashboardDeps } from '../deps';
 import { resolveLinkCodeView } from './link-code-view';
-import type { RouteBinder } from './bind-route';
+import type { RouteBinder, RouteResult } from './bind-route';
+
+type LinkDeps = Pick<DashboardDeps, 'config' | 'clock' | 'linkCodes' | 'engines'> & {
+    readonly policy: EngineCreationPolicy;
+};
+
+/** Entitlements only, for the organization's or a team's link flow; the rate limits answer at issuance. */
+export async function linkEligibility(deps: LinkDeps, orgId: OrgId, signal: AbortSignal): Promise<LinkEligibilityView> {
+    const decision = await deps.policy.checkEligibility(orgId, signal);
+    return {
+        eligibility: decision.kind === 'allowed' ? 'allowed' : decision.reason,
+        linkCodeTtlS: Math.round(deps.config.linkCodeTtlMs / 1000),
+        installGuideUrl: deps.config.installGuideUrl,
+    };
+}
+
+export async function linkCodeStatus(
+    deps: Parameters<typeof readLinkCodeStatus>[0],
+    orgId: OrgId,
+    linkCodeId: LinkCodeId,
+): Promise<RouteResult<typeof apiRoutes.getLinkCode>> {
+    const status = await readLinkCodeStatus(deps, orgId, linkCodeId);
+    switch (status.kind) {
+        case 'not-found':
+            return { kind: 'problem', status: 404, code: 'not-found' };
+        case 'pending':
+            return { kind: 'ok', body: { status: 'pending' as const, expiresAt: status.expiresAt } };
+        case 'expired':
+            return { kind: 'ok', body: { status: 'expired' as const } };
+        case 'linked':
+            return {
+                kind: 'ok',
+                body: { status: 'linked' as const, engineId: status.engineId, hostname: status.hostname },
+            };
+    }
+}
+
+export async function cancelLinkCode(
+    deps: Pick<DashboardDeps, 'linkCodes' | 'clock'>,
+    orgId: OrgId,
+    linkCodeId: LinkCodeId,
+): Promise<RouteResult<typeof apiRoutes.cancelLinkCode>> {
+    const outcome = await deps.linkCodes.cancel(orgId, linkCodeId, deps.clock.nowMs());
+    return outcome === 'cancelled'
+        ? { kind: 'ok', body: undefined, status: 204 }
+        : { kind: 'problem', status: 404, code: 'not-found' };
+}
 
 function engineView(overview: EngineOverview): EngineView {
     const { engine, snapshot } = overview;
@@ -116,51 +162,18 @@ export function bindEngineRoutes(
     });
 
     // Before `getEngine`, whose `:engineId` would otherwise claim the path.
-    bind(router, mount, apiRoutes.linkEligibility, async ({ request, session }) => {
-        const decision = await deps.policy.checkEligibility(session.actor.orgId, request.signal);
-        const eligibility: LinkEligibilityView['eligibility'] =
-            decision.kind === 'allowed' ? 'allowed' : decision.reason;
-        return {
-            kind: 'ok',
-            body: {
-                eligibility,
-                linkCodeTtlS: Math.round(deps.config.linkCodeTtlMs / 1000),
-                installGuideUrl: deps.config.installGuideUrl,
-            },
-        };
-    });
+    bind(router, mount, apiRoutes.linkEligibility, async ({ request, session }) => ({
+        kind: 'ok',
+        body: await linkEligibility(deps, session.actor.orgId, request.signal),
+    }));
 
-    bind(router, mount, apiRoutes.getLinkCode, async ({ input, session }) => {
-        const status = await readLinkCodeStatus(
-            deps,
-            session.actor.orgId,
-            linkCodeIdSchema.parse(input.params.linkCodeId),
-        );
-        switch (status.kind) {
-            case 'not-found':
-                return { kind: 'problem', status: 404, code: 'not-found' };
-            case 'pending':
-                return { kind: 'ok', body: { status: 'pending' as const, expiresAt: status.expiresAt } };
-            case 'expired':
-                return { kind: 'ok', body: { status: 'expired' as const } };
-            case 'linked':
-                return {
-                    kind: 'ok',
-                    body: { status: 'linked' as const, engineId: status.engineId, hostname: status.hostname },
-                };
-        }
-    });
+    bind(router, mount, apiRoutes.getLinkCode, ({ input, session }) =>
+        linkCodeStatus(deps, session.actor.orgId, linkCodeIdSchema.parse(input.params.linkCodeId)),
+    );
 
-    bind(router, mount, apiRoutes.cancelLinkCode, async ({ input, session }) => {
-        const outcome = await deps.linkCodes.cancel(
-            session.actor.orgId,
-            linkCodeIdSchema.parse(input.params.linkCodeId),
-            deps.clock.nowMs(),
-        );
-        return outcome === 'cancelled'
-            ? { kind: 'ok', body: undefined, status: 204 }
-            : { kind: 'problem', status: 404, code: 'not-found' };
-    });
+    bind(router, mount, apiRoutes.cancelLinkCode, ({ input, session }) =>
+        cancelLinkCode(deps, session.actor.orgId, linkCodeIdSchema.parse(input.params.linkCodeId)),
+    );
 
     bind(router, mount, apiRoutes.listEngines, async ({ session }) => {
         const visible = await visibleEngineIds(deps, session.actor);

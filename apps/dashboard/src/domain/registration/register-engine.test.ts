@@ -71,7 +71,7 @@ describe('registerEngine', () => {
         const [team] = await t.teams.list(org);
         expect(team).toMatchObject({
             name: defaultHostname(engine.engineId, TEST_ENGINE_DOMAIN),
-            engineId: engine.engineId,
+            engineIds: [engine.engineId],
         });
 
         const long = setup({ engineDomain: Hostname.parse(`${'a'.repeat(40)}.engines.ptbk.test`) });
@@ -88,7 +88,7 @@ describe('registerEngine', () => {
         t.teams.state.engineTeams.clear();
         t.teams.state.teams.clear();
         await t.register(await engine.register(await t.issue(org)));
-        expect((await t.teams.list(org)).map((team) => team.engineId)).toEqual([engine.engineId]);
+        expect((await t.teams.list(org)).map((team) => team.engineIds)).toEqual([[engine.engineId]]);
     });
 
     it('logs the engine ID and the outcome, never the code or its hash', async () => {
@@ -272,6 +272,16 @@ describe('registerEngine', () => {
         expect(await t.unused(other)).toBe(true);
         // The existing engine re-links at its quota: re-registration creates nothing.
         expect((await t.register(await first.register(other))).kind).toBe('registered');
+    });
+
+    it('registers a new engine past engines.max on a plan that only warns (ADR 0025)', async () => {
+        const t = setup();
+        const org = testOrgId();
+        t.entitlements.grant(org, { enginesMax: 1, overLimit: 'warn' });
+        for (let engine = 0; engine < 2; engine++) {
+            const code = await t.issue(org);
+            expect((await t.register(await (await createTestEngine()).register(code))).kind).toBe('registered');
+        }
     });
 
     it('retries once when a concurrent registration of the same key won, and answers as re-registration', async () => {

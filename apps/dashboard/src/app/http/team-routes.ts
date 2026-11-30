@@ -1,7 +1,22 @@
 import type { Hono } from 'hono';
 
 import { emailAddressSchema, type EmailAddress } from '../../domain/auth/email-address';
-import { inviteIdSchema, teamIdSchema, userIdSchema, type OrgId } from '../../domain/ids';
+import { EngineId } from '@ptbk/protocol';
+
+import { teamPermissions } from '../../domain/authz/authorizer';
+import { DASHBOARD_POLICY } from '../../domain/authz/policy';
+import type { MeterCount } from '../../domain/metering/meter';
+import { readUsageOverview } from '../../domain/metering/usage-overview';
+import { utcDay } from '../../domain/usage/usage-day';
+import {
+    inviteIdSchema,
+    linkCodeIdSchema,
+    teamIdSchema,
+    userIdSchema,
+    type OrgId,
+    type TeamId,
+} from '../../domain/ids';
+import { USAGE_HISTORY_DAYS } from '../../shared/api/usage';
 import type { UsageEvent } from '../../domain/usage/usage-event';
 import { resolveRequestLocale } from '../i18n/resolve-request-locale';
 import { issueLinkCode } from '../../domain/registration/issue-link-code';
@@ -30,6 +45,7 @@ import {
     listTeams,
     removeTeamMember,
     renameTeam,
+    setTeamRole,
     type TeamActor,
 } from '../../domain/teams/teams';
 import { createInviteJoinFlow } from '../../domain/teams/join-invite';
@@ -37,7 +53,9 @@ import { apiRoutes, type InviteView, type TeamView } from '../../shared/api/rout
 import { clearInviteCookie, INVITE_COOKIE_TTL_MS, inviteCookie, inviteToken } from './cookies';
 import type { DashboardDeps } from '../deps';
 import { resolveLinkCodeView } from './link-code-view';
+import { cancelLinkCode, linkCodeStatus, linkEligibility } from './engine-routes';
 import type { RequestContext, RouteBinder } from './bind-route';
+import { notifyQuietly, planLimitNotifier } from './notify-quietly';
 
 const NO_CONTENT = { kind: 'ok', body: undefined, status: 204 } as const;
 /** The engine's join gateway page (teams spec, "Adding a person"), under its reserved `/auth/` prefix. */
@@ -71,15 +89,20 @@ function inviteView(invite: InviteRecord): InviteView {
 }
 
 async function teamView(deps: Pick<DashboardDeps, 'teams'>, actor: TeamActor, team: TeamRecord): Promise<TeamView> {
+    const role = await deps.teams.memberRole(actor.orgId, team.id, actor.userId);
     return {
         teamId: team.id,
         name: team.name,
-        engineId: team.engineId,
+        engineIds: [...team.engineIds],
         memberCount: team.memberCount,
-        isMember: await deps.teams.isMember(actor.orgId, team.id, actor.userId),
+        isMember: role !== null,
+        role,
+        permissions: [...teamPermissions(DASHBOARD_POLICY, actor.orgRole, role)],
         createdAt: team.createdAt,
     };
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Teams, the organization's people and invitations (ADR 0018). The organization is always the session's active one;
@@ -99,6 +122,7 @@ export function bindTeamRoutes(
         ...deps,
         accounts: deps.store.accounts,
         inviteLink: (token) => deps.links.invite(token),
+        meterLimits: { entitlements: deps.entitlements, store: deps.metering, onLimit: planLimitNotifier(deps) },
     };
 
     bind(router, mount, apiRoutes.listTeams, async ({ session }) => {
@@ -121,16 +145,20 @@ export function bindTeamRoutes(
         if (team === null || members === null) {
             return NOT_FOUND;
         }
+        // Invitations are the organization's: a team admin may not invite, so they see none (ADR 0026).
+        const readsPeople =
+            deps.authorizer.can(session.actor, 'org.members.read', { kind: 'org', orgId: session.actor.orgId }).kind ===
+            'allowed';
         const [removing, refused, invites] = await Promise.all([
             deps.teams.listRemoving(session.actor.orgId, teamId),
             deps.teams.listRefused(session.actor.orgId, teamId),
-            deps.teams.listPendingInvites(session.actor.orgId, deps.clock.nowMs()),
+            readsPeople ? deps.teams.listPendingInvites(session.actor.orgId, deps.clock.nowMs()) : [],
         ]);
         return {
             kind: 'ok',
             body: {
                 team: await teamView(deps, session.actor, team),
-                members: [...members],
+                members: members.map((member) => ({ ...member, access: [...member.access] })),
                 removing: [...removing],
                 refused: [...refused],
                 invites: invites.filter((invite) => invite.teamIds.includes(teamId)).map(inviteView),
@@ -147,34 +175,21 @@ export function bindTeamRoutes(
         return team === null ? NOT_FOUND : { kind: 'ok', body: { team: await teamView(deps, session.actor, team) } };
     });
 
-    bind(router, mount, apiRoutes.deleteTeam, async ({ input, request, session }) => {
-        const outcome = await deleteTeam(deps, session.actor, teamIdSchema.parse(input.params.teamId));
-        if (outcome.kind === 'not-found') {
-            return NOT_FOUND;
+    bind(router, mount, apiRoutes.deleteTeam, async ({ input, session }) => {
+        switch (await deleteTeam(deps, session.actor, teamIdSchema.parse(input.params.teamId))) {
+            case 'deleted':
+                return NO_CONTENT;
+            case 'has-projects':
+                return { kind: 'problem', status: 409, code: 'team-has-projects' };
+            case 'not-found':
+                return NOT_FOUND;
         }
-        if (outcome.engineId !== null) {
-            request.waitUntil(
-                deps.usage.record([
-                    {
-                        event: 'engine.removed',
-                        orgId: session.actor.orgId,
-                        userId: session.actor.userId,
-                        engineId: outcome.engineId,
-                        props: { via: 'team-deleted' },
-                    },
-                ]),
-            );
-        }
-        return NO_CONTENT;
     });
 
     bind(router, mount, apiRoutes.createTeamLinkCode, async ({ input, request, session }) => {
         const team = await deps.teams.find(session.actor.orgId, teamIdSchema.parse(input.params.teamId));
         if (team === null) {
             return NOT_FOUND;
-        }
-        if (team.engineId !== null) {
-            return { kind: 'problem', status: 409, code: 'team-has-engine' };
         }
         const outcome = await issueLinkCode(
             { ...deps, linkCodeTtlMs: deps.config.linkCodeTtlMs },
@@ -193,7 +208,7 @@ export function bindTeamRoutes(
                     return { kind: 'problem', status: 429, code: 'rate-limited' };
             }
         }
-        await deps.teams.attachLinkCode(session.actor.orgId, outcome.linkCodeId, team.id, deps.clock.nowMs());
+        await deps.teams.attachLinkCode(session.actor.orgId, outcome.linkCodeId, team.id);
         request.waitUntil(
             deps.usage.record([
                 {
@@ -216,6 +231,7 @@ export function bindTeamRoutes(
             memberAccessDeps(deps),
             { ...session.actor, email: session.user.email },
             teamIdSchema.parse(input.params.teamId),
+            EngineId.parse(input.params.engineId),
         );
         switch (outcome.kind) {
             case 'issued':
@@ -246,15 +262,27 @@ export function bindTeamRoutes(
         }
     });
 
-    bind(router, mount, apiRoutes.addTeamMember, async ({ input, session }) => {
-        const outcome = await addTeamMember(
-            deps,
-            session.actor,
-            teamIdSchema.parse(input.params.teamId),
-            userIdSchema.parse(input.body.userId),
-        );
+    bind(router, mount, apiRoutes.addTeamMember, async ({ input, request, session }) => {
+        const teamId = teamIdSchema.parse(input.params.teamId);
+        const userId = userIdSchema.parse(input.body.userId);
+        const outcome = await addTeamMember(deps, session.actor, teamId, userId);
         switch (outcome) {
-            case 'added':
+            case 'added': {
+                // Named after the team's first project; a team without one gives them nothing to open yet, and adding
+                // oneself tells nobody anything.
+                const [engineId = null] = (await deps.teams.find(session.actor.orgId, teamId))?.engineIds ?? [];
+                if (engineId !== null && userId !== session.user.id) {
+                    request.waitUntil(
+                        notifyQuietly(
+                            deps,
+                            'people-change',
+                            { orgId: session.actor.orgId, engineId },
+                            { kind: 'added', userId },
+                        ),
+                    );
+                }
+                return NO_CONTENT;
+            }
             case 'already':
                 return NO_CONTENT;
             case 'not-member':
@@ -291,6 +319,97 @@ export function bindTeamRoutes(
         return outcome === 'removed' ? NO_CONTENT : NOT_FOUND;
     });
 
+    bind(router, mount, apiRoutes.setTeamMemberRole, async ({ input, session }) => {
+        const outcome = await setTeamRole(
+            deps,
+            session.actor,
+            teamIdSchema.parse(input.params.teamId),
+            userIdSchema.parse(input.params.userId),
+            input.body.role,
+        );
+        switch (outcome) {
+            case 'changed':
+            case 'unchanged':
+                return NO_CONTENT;
+            case 'forbidden':
+                return { kind: 'problem', status: 403, code: 'forbidden' };
+            case 'not-found':
+                return NOT_FOUND;
+        }
+    });
+
+    bind(router, mount, apiRoutes.listTeamPeople, async ({ input, session }) => {
+        const teamId = teamIdSchema.parse(input.params.teamId);
+        if ((await deps.teams.find(session.actor.orgId, teamId)) === null) {
+            return NOT_FOUND;
+        }
+        const people = await deps.teams.listOrgMembers(session.actor.orgId);
+        return {
+            kind: 'ok',
+            body: {
+                people: people
+                    .filter((person) => !person.teamIds.includes(teamId))
+                    .map(({ userId, email }) => ({ userId, email })),
+            },
+        };
+    });
+
+    bind(router, mount, apiRoutes.getTeamUsage, async ({ input, request, session }) => {
+        const teamId = teamIdSchema.parse(input.params.teamId);
+        const { orgId } = session.actor;
+        const team = await deps.teams.find(orgId, teamId);
+        if (team === null) {
+            return NOT_FOUND;
+        }
+        const from = utcDay(deps.clock.nowMs() - (USAGE_HISTORY_DAYS - 1) * DAY_MS);
+        const [overview, days] = await Promise.all([
+            readUsageOverview({ entitlements: deps.entitlements, store: deps.metering }, orgId, request.signal),
+            deps.metering.listMeterDays(orgId, from),
+        ]);
+        const projects = new Set(team.engineIds);
+        return {
+            kind: 'ok',
+            body: {
+                meters: overview.meters.map(({ meter, reading }) => ({
+                    meter,
+                    team: teamCount(reading.teams, teamId),
+                    org: reading.org,
+                    projects: reading.projects.filter((project) => projects.has(project.engineId)),
+                })),
+                history: days
+                    .filter((day) => day.scope === 'team' && day.scopeId === teamId)
+                    .map(({ day, meter, value, unreported, peak }) => ({ day, meter, value, unreported, peak })),
+            },
+        };
+    });
+
+    bind(router, mount, apiRoutes.teamLinkEligibility, async ({ input, request, session }) => {
+        if ((await deps.teams.find(session.actor.orgId, teamIdSchema.parse(input.params.teamId))) === null) {
+            return NOT_FOUND;
+        }
+        return { kind: 'ok', body: await linkEligibility(deps, session.actor.orgId, request.signal) };
+    });
+
+    bind(router, mount, apiRoutes.getTeamLinkCode, async ({ input, session }) => {
+        const linkCodeId = linkCodeIdSchema.parse(input.params.linkCodeId);
+        const ofTeam = await deps.teams.isTeamLinkCode(
+            session.actor.orgId,
+            teamIdSchema.parse(input.params.teamId),
+            linkCodeId,
+        );
+        return ofTeam ? linkCodeStatus(deps, session.actor.orgId, linkCodeId) : NOT_FOUND;
+    });
+
+    bind(router, mount, apiRoutes.cancelTeamLinkCode, async ({ input, session }) => {
+        const linkCodeId = linkCodeIdSchema.parse(input.params.linkCodeId);
+        const ofTeam = await deps.teams.isTeamLinkCode(
+            session.actor.orgId,
+            teamIdSchema.parse(input.params.teamId),
+            linkCodeId,
+        );
+        return ofTeam ? cancelLinkCode(deps, session.actor.orgId, linkCodeId) : NOT_FOUND;
+    });
+
     bind(router, mount, apiRoutes.listOrgMembers, async ({ session }) => {
         const [members, invites] = await Promise.all([
             deps.teams.listOrgMembers(session.actor.orgId),
@@ -305,15 +424,22 @@ export function bindTeamRoutes(
         };
     });
 
-    bind(router, mount, apiRoutes.changeOrgRole, async ({ input, session }) => {
-        const outcome = await changeOrgRole(
-            deps,
-            session.actor,
-            userIdSchema.parse(input.params.userId),
-            input.body.role,
-        );
+    bind(router, mount, apiRoutes.changeOrgRole, async ({ input, request, session }) => {
+        const userId = userIdSchema.parse(input.params.userId);
+        const outcome = await changeOrgRole(deps, session.actor, userId, input.body.role);
         switch (outcome) {
             case 'changed':
+                if (userId !== session.user.id) {
+                    request.waitUntil(
+                        notifyQuietly(
+                            deps,
+                            'people-change',
+                            { orgId: session.actor.orgId, engineId: null },
+                            { kind: 'role', userId },
+                        ),
+                    );
+                }
+                return NO_CONTENT;
             case 'unchanged':
                 return NO_CONTENT;
             case 'last-owner':
@@ -369,12 +495,17 @@ export function bindTeamRoutes(
         if (license.outcome === 'deny') {
             return { kind: 'problem', status: 403, code: 'license-limit' };
         }
-        const outcome = await createInvites(inviteDeps, inviter(session), {
-            emails,
-            role: input.body.role,
-            teamIds: input.body.teamIds.map((teamId) => teamIdSchema.parse(teamId)),
-            locale: requestLocale(request),
-        });
+        const outcome = await createInvites(
+            inviteDeps,
+            inviter(session),
+            {
+                emails,
+                role: input.body.role,
+                teamIds: input.body.teamIds.map((teamId) => teamIdSchema.parse(teamId)),
+                locale: requestLocale(request),
+            },
+            request.signal,
+        );
         switch (outcome.kind) {
             case 'ok':
                 request.waitUntil(sendInBackground(deps, outcome.deliver));
@@ -396,6 +527,8 @@ export function bindTeamRoutes(
                 return { kind: 'problem', status: 403, code: 'forbidden' };
             case 'team-not-found':
                 return { kind: 'problem', status: 404, code: 'team-not-found' };
+            case 'people-limit':
+                return { kind: 'problem', status: 403, code: 'people-limit' };
         }
     });
 
@@ -448,6 +581,7 @@ export function bindTeamRoutes(
         switch (outcome.kind) {
             case 'accepted':
                 request.waitUntil(deps.usage.record([inviteAccepted(outcome.orgId, session)]));
+                request.waitUntil(notifyJoined(deps, outcome.orgId));
                 return {
                     kind: 'ok',
                     body: { orgId: outcome.orgId, teamIds: [...outcome.teamIds] },
@@ -482,8 +616,19 @@ export function bindTeamRoutes(
             return { kind: 'problem', status: 404, code: 'invite-invalid' };
         }
         request.waitUntil(deps.usage.record([inviteAccepted(outcome.orgId, session)]));
+        request.waitUntil(notifyJoined(deps, outcome.orgId));
         return { kind: 'ok', body: { orgId: outcome.orgId, teamIds: [...outcome.teamIds] } };
     });
+}
+
+function teamCount(teams: readonly (MeterCount & { readonly teamId: TeamId })[], teamId: TeamId): MeterCount {
+    const found = teams.find((team) => team.teamId === teamId);
+    return found === undefined ? { value: 0, unreported: 0 } : { value: found.value, unreported: found.unreported };
+}
+
+/** Someone accepted an invitation: the organization's managers hear that someone joined, never who. */
+export function notifyJoined(deps: Pick<DashboardDeps, 'notifications' | 'logger'>, orgId: OrgId): Promise<void> {
+    return notifyQuietly(deps, 'people-change', { orgId, engineId: null }, { kind: 'joined' });
 }
 
 function inviteAccepted(orgId: OrgId, session: ActiveSession): UsageEvent {

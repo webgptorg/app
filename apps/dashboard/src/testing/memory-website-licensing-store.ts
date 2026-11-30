@@ -1,22 +1,23 @@
 import type { OrgAuditEntryId, OrgId, UserId } from '../domain/ids';
-import type { WebsiteLicense } from '../domain/licensing/license-contract';
+import type { StoredLicense } from '../domain/licensing/license-contract';
 import type { PendingLinkRecord } from '../domain/licensing/website-access';
 import type { WebsiteLicensingStore } from '../domain/licensing/website-licensing-store';
 
 export interface MemoryWebsiteLicensingStore extends WebsiteLicensingStore {
     readonly links: Map<OrgId, { subject: string; linkedByUserId: UserId; linkedAt: number }>;
-    readonly licenses: Map<string, WebsiteLicense>;
+    readonly licenses: Map<string, StoredLicense>;
     readonly states: Map<string, number>;
     readonly pending: Map<string, PendingLinkRecord>;
     readonly audit: { id: OrgAuditEntryId; orgId: OrgId; actorUserId: UserId; action: string; targetId: string }[];
 }
 
-/** `emailOf` stands in for the users table the D1 store joins. */
+/** `emailOf` and `ownerEmailsOf` stand in for the users and memberships tables the D1 store joins. */
 export function createMemoryWebsiteLicensingStore(
     emailOf: (userId: UserId) => string | null = () => null,
+    ownerEmailsOf: (orgId: string) => readonly string[] = () => [],
 ): MemoryWebsiteLicensingStore {
     const links: MemoryWebsiteLicensingStore['links'] = new Map();
-    const licenses = new Map<string, WebsiteLicense>();
+    const licenses = new Map<string, StoredLicense>();
     const states = new Map<string, number>();
     const pending = new Map<string, PendingLinkRecord>();
     const audit: MemoryWebsiteLicensingStore['audit'] = [];
@@ -75,11 +76,14 @@ export function createMemoryWebsiteLicensingStore(
         subjectForOrg(orgId) {
             return Promise.resolve(links.get(orgId as OrgId)?.subject ?? null);
         },
+        ownerEmails(orgId) {
+            return Promise.resolve([...ownerEmailsOf(orgId)].sort());
+        },
         readLicense(orgId) {
             return Promise.resolve(licenses.get(orgId) ?? null);
         },
-        saveLicense(orgId, license) {
-            licenses.set(orgId, license);
+        saveLicense(orgId, stored) {
+            licenses.set(orgId, stored);
             return Promise.resolve();
         },
     };

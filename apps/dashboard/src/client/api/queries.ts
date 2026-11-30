@@ -68,6 +68,8 @@ export const queryKeys = {
     abuseContact: ['abuse-contact'] as const,
     installGuide: ['install-guide'] as const,
     adminEngine: (engineId: string) => ['admin', 'engines', engineId] as const,
+    notifications: ['notifications'] as const,
+    notificationPreferences: ['notification-preferences'] as const,
 };
 
 /** A 401 on any signed-in call means the session ended elsewhere (expired, revoked, signed out everywhere). */
@@ -176,6 +178,8 @@ export function licenseQuery(client: ApiClient) {
     return queryOptions({
         queryKey: queryKeys.license,
         queryFn: async ({ signal }) => dataOrThrow(await client.call(apiRoutes.getLicense, {}, signal)),
+        // The header asks on every page; the server holds the website's answer far longer than this anyway.
+        staleTime: 60_000,
     });
 }
 

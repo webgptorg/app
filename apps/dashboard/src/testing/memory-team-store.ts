@@ -1,6 +1,8 @@
 import type { EngineId } from '@ptbk/protocol';
 
 import type { InviteId, LinkCodeId, OrgId, TeamId, UserId } from '../domain/ids';
+import { OWNER_REVOKED } from '../domain/registration/engine-store';
+import type { TeamRole } from '../domain/roles';
 import type {
     InvitePreview,
     InviteRecord,
@@ -47,7 +49,7 @@ interface StoredMember {
     readonly teamId: TeamId;
     readonly userId: UserId;
     readonly createdAt: number;
-    access: MemberAccess;
+    role: TeamRole;
 }
 
 export interface MemoryTeamState {
@@ -58,8 +60,15 @@ export interface MemoryTeamState {
     readonly revocations: StoredRevocation[];
     /** `engines.team_id`. */
     readonly engineTeams: Map<EngineId, TeamId>;
+    /** `engine_access`, keyed by {@link accessKey}; no entry is `none`. */
+    readonly access: Map<string, Exclude<MemberAccess, 'none'>>;
     /** `link_codes.team_id`. */
     readonly linkCodeTeams: Map<LinkCodeId, TeamId>;
+}
+
+/** The key of a person's `engine_access` entry for one engine. */
+export function accessKey(engineId: EngineId, userId: UserId): string {
+    return `${engineId} ${userId}`;
 }
 
 /**
@@ -77,6 +86,7 @@ export function createMemoryTeamStore(deps: {
         invites: [],
         revocations: [],
         engineTeams: new Map(),
+        access: new Map(),
         linkCodeTeams: new Map(),
     };
     let nextRevocation = 0;
@@ -85,13 +95,27 @@ export function createMemoryTeamStore(deps: {
         const team = state.teams.get(teamId);
         return team?.orgId === orgId && team.deletedAt === null ? team : null;
     };
-    const engineOf = (teamId: TeamId) => [...state.engineTeams].find(([, bound]) => bound === teamId)?.[0] ?? null;
+    // The team's projects: bound engines its owner did not remove, oldest first, as `engines` orders them in D1.
+    const projectsOf = (teamId: TeamId): EngineId[] =>
+        [...state.engineTeams]
+            .filter(([, bound]) => bound === teamId)
+            .flatMap(([engineId]) => {
+                const engine = deps.registration.engines.get(engineId);
+                return engine === undefined || engine.statusReason === OWNER_REVOKED ? [] : [engine];
+            })
+            .sort((a, b) => a.createdAt - b.createdAt || (a.engineId < b.engineId ? -1 : 1))
+            .map((engine) => engine.engineId);
+    const forgetAccess = (engineIds: Iterable<EngineId>, userId: UserId) => {
+        for (const engineId of engineIds) {
+            state.access.delete(accessKey(engineId, userId));
+        }
+    };
     const toTeam = (team: StoredTeam): TeamRecord => ({
         id: team.id,
         orgId: team.orgId,
         name: team.name,
         createdAt: team.createdAt,
-        engineId: engineOf(team.id),
+        engineIds: projectsOf(team.id),
         memberCount: state.members.filter((member) => member.teamId === team.id).length,
     });
     const membership = (orgId: OrgId, userId: UserId) =>
@@ -106,8 +130,10 @@ export function createMemoryTeamStore(deps: {
         deps.registration.orgAudit.push({ ...entry, orgId, action, targetType, targetId, createdAt: entry.at });
     };
     const revoke = (teamId: TeamId, userId: UserId, at: number) => {
-        const engineId = engineOf(teamId);
-        if (engineId !== null && inTeam(teamId, userId)) {
+        if (!inTeam(teamId, userId)) {
+            return;
+        }
+        for (const engineId of projectsOf(teamId)) {
             nextRevocation += 1;
             state.revocations.push({
                 id: `revocation-${String(nextRevocation).padStart(8, '0')}`,
@@ -119,6 +145,10 @@ export function createMemoryTeamStore(deps: {
     };
     const removeFromTeam = (teamId: TeamId, userId: UserId, at: number) => {
         revoke(teamId, userId, at);
+        forgetAccess(
+            [...state.engineTeams].filter(([, bound]) => bound === teamId).map(([engineId]) => engineId),
+            userId,
+        );
         const index = state.members.findIndex((member) => member.teamId === teamId && member.userId === userId);
         if (index >= 0) {
             state.members.splice(index, 1);
@@ -164,7 +194,7 @@ export function createMemoryTeamStore(deps: {
         }
         for (const teamId of invite.teamIds) {
             if (liveTeam(invite.orgId, teamId) !== null && !inTeam(teamId, userId)) {
-                state.members.push({ teamId, userId, createdAt: entry.at, access: 'none' });
+                state.members.push({ teamId, userId, createdAt: entry.at, role: 'member' });
             }
         }
         audit(invite.orgId, { ...entry, actorUserId: userId }, 'invite.accept', 'invite', invite.id);
@@ -173,7 +203,7 @@ export function createMemoryTeamStore(deps: {
     const store: TeamStore = {
         create(team, creator, entry) {
             state.teams.set(team.id, { ...team, deletedAt: null });
-            state.members.push({ teamId: team.id, userId: creator, createdAt: team.createdAt, access: 'none' });
+            state.members.push({ teamId: team.id, userId: creator, createdAt: team.createdAt, role: 'member' });
             audit(team.orgId, entry, 'team.create', 'team', team.id);
             return Promise.resolve();
         },
@@ -190,6 +220,22 @@ export function createMemoryTeamStore(deps: {
         },
         isMember: (orgId, teamId, userId) =>
             Promise.resolve(liveTeam(orgId, teamId) !== null && inTeam(teamId, userId)),
+        memberRole(orgId, teamId, userId) {
+            const member = state.members.find((m) => m.teamId === teamId && m.userId === userId);
+            return Promise.resolve(liveTeam(orgId, teamId) === null || member === undefined ? null : member.role);
+        },
+        setMemberRole(orgId, teamId, userId, role, entry) {
+            const member = state.members.find((m) => m.teamId === teamId && m.userId === userId);
+            if (liveTeam(orgId, teamId) === null || member === undefined) {
+                return Promise.resolve('not-found');
+            }
+            if (member.role === role) {
+                return Promise.resolve('unchanged');
+            }
+            member.role = role;
+            audit(orgId, entry, 'team.member.role', 'user', userId);
+            return Promise.resolve('changed');
+        },
         rename(orgId, teamId, name, entry) {
             const team = liveTeam(orgId, teamId);
             if (team === null) {
@@ -204,6 +250,9 @@ export function createMemoryTeamStore(deps: {
             if (team === null) {
                 return Promise.resolve('not-found');
             }
+            if (projectsOf(teamId).length > 0) {
+                return Promise.resolve('has-projects');
+            }
             for (const member of state.members.filter((candidate) => candidate.teamId === teamId)) {
                 removeFromTeam(teamId, member.userId, entry.at);
             }
@@ -215,6 +264,7 @@ export function createMemoryTeamStore(deps: {
             if (liveTeam(orgId, teamId) === null) {
                 return Promise.resolve([]);
             }
+            const projects = projectsOf(teamId);
             const people = state.members.flatMap((member) => {
                 const user = deps.auth.users.get(member.userId);
                 const role = membership(orgId, member.userId)?.role;
@@ -226,7 +276,11 @@ export function createMemoryTeamStore(deps: {
                               email: user.email,
                               role,
                               joinedAt: member.createdAt,
-                              access: member.access,
+                              teamRole: member.role,
+                              access: projects.map((engineId) => ({
+                                  engineId,
+                                  access: state.access.get(accessKey(engineId, member.userId)) ?? ('none' as const),
+                              })),
                           },
                       ];
             });
@@ -242,7 +296,7 @@ export function createMemoryTeamStore(deps: {
             if (inTeam(teamId, userId)) {
                 return Promise.resolve('already');
             }
-            state.members.push({ teamId, userId, createdAt: entry.at, access: 'none' });
+            state.members.push({ teamId, userId, createdAt: entry.at, role: 'member' });
             audit(orgId, entry, 'team.member.add', 'user', userId);
             return Promise.resolve('added');
         },
@@ -255,23 +309,24 @@ export function createMemoryTeamStore(deps: {
             return Promise.resolve('removed');
         },
         listRefused(orgId, teamId) {
-            const engineId = liveTeam(orgId, teamId) === null ? null : engineOf(teamId);
-            const ofEngine = state.revocations.filter((revocation) => revocation.engineId === engineId);
-            const people = ofEngine.flatMap((revocation): RefusedRemovalRecord[] => {
+            const projects = new Set(liveTeam(orgId, teamId) === null ? [] : projectsOf(teamId));
+            const ofTeam = state.revocations.filter((revocation) => projects.has(revocation.engineId));
+            const people = ofTeam.flatMap((revocation): RefusedRemovalRecord[] => {
                 const user = deps.auth.users.get(revocation.userId);
                 const outcome = revocation.outcome;
                 if (
                     (outcome !== 'refused-disabled' && outcome !== 'refused-owner') ||
                     user === undefined ||
                     inTeam(teamId, revocation.userId) ||
-                    ofEngine.some(
+                    ofTeam.some(
                         (other) =>
+                            other.engineId === revocation.engineId &&
                             other.userId === revocation.userId &&
                             (other.createdAt > revocation.createdAt || other.ackedAt === undefined),
                     ) ||
                     state.tickets.some(
                         (ticket) =>
-                            ticket.engineId === engineId &&
+                            ticket.engineId === revocation.engineId &&
                             ticket.userId === revocation.userId &&
                             ticket.outcome === 'removed',
                     )
@@ -291,12 +346,12 @@ export function createMemoryTeamStore(deps: {
             return Promise.resolve(people.sort((a, b) => (a.email < b.email ? -1 : 1)));
         },
         listRemoving(orgId, teamId) {
-            const engineId = liveTeam(orgId, teamId) === null ? null : engineOf(teamId);
+            const projects = new Set(liveTeam(orgId, teamId) === null ? [] : projectsOf(teamId));
             const seen = new Set<UserId>();
             const people = state.revocations.flatMap((revocation) => {
                 const user = deps.auth.users.get(revocation.userId);
                 if (
-                    revocation.engineId !== engineId ||
+                    !projects.has(revocation.engineId) ||
                     revocation.ackedAt !== undefined ||
                     inTeam(teamId, revocation.userId) ||
                     seen.has(revocation.userId) ||
@@ -318,9 +373,9 @@ export function createMemoryTeamStore(deps: {
         },
         recordTicket(ticket) {
             state.tickets.push({ ...ticket, outcome: null, noticedAt: null });
-            const member = state.members.find((m) => m.teamId === ticket.teamId && m.userId === ticket.userId);
-            if (member?.access === 'none') {
-                member.access = 'waiting';
+            const key = accessKey(ticket.engineId, ticket.userId);
+            if (!state.access.has(key)) {
+                state.access.set(key, 'waiting');
             }
             return Promise.resolve();
         },
@@ -338,23 +393,23 @@ export function createMemoryTeamStore(deps: {
             ) {
                 return Promise.resolve(null);
             }
+            const noticed = ticket.outcome === null && ticket.noticedAt !== null;
             ticket.outcome = outcome;
-            const index = state.members.findIndex((m) => m.teamId === ticket.teamId && m.userId === ticket.userId);
-            const member = state.members[index];
-            if (member !== undefined) {
-                if (outcome === 'removed') {
-                    state.members.splice(index, 1);
-                } else if (outcome === 'approved') {
-                    member.access = 'approved';
-                } else if (member.access === 'waiting') {
-                    member.access = 'none';
+            const key = accessKey(engineId, ticket.userId);
+            const bound = state.engineTeams.get(engineId);
+            if (outcome === 'approved') {
+                if (bound !== undefined && inTeam(bound, ticket.userId)) {
+                    state.access.set(key, 'approved');
                 }
+            } else if (outcome === 'removed' || state.access.get(key) === 'waiting') {
+                state.access.delete(key);
             }
             return Promise.resolve({
                 orgId: team.orgId,
                 teamId: team.id,
                 teamName: team.name,
                 userId: ticket.userId,
+                noticed,
                 email: user.email,
                 locale: user.locale,
             });
@@ -371,46 +426,7 @@ export function createMemoryTeamStore(deps: {
                 .sort((a, b) => a.issuedAt - b.issuedAt)
                 .flatMap((ticket) => {
                     const team = state.teams.get(ticket.teamId);
-                    const requester = deps.auth.users.get(ticket.userId);
-                    if (team === undefined || requester === undefined) {
-                        return [];
-                    }
-                    const inviters = new Set(
-                        state.invites
-                            .filter(
-                                (invite) =>
-                                    invite.orgId === team.orgId &&
-                                    invite.email === requester.email &&
-                                    invite.acceptedAt !== null,
-                            )
-                            .map((invite) => invite.invitedByUserId),
-                    );
-                    const recipients = deps.auth.memberships
-                        .filter(
-                            (candidate) =>
-                                candidate.orgId === team.orgId &&
-                                candidate.userId !== ticket.userId &&
-                                (inviters.has(candidate.userId) ||
-                                    ((candidate.role === 'owner' || candidate.role === 'admin') &&
-                                        inTeam(team.id, candidate.userId))),
-                        )
-                        .flatMap((candidate) => {
-                            const user = deps.auth.users.get(candidate.userId);
-                            return user === undefined || user.emailVerifiedAt === null
-                                ? []
-                                : [{ email: user.email, locale: user.locale }];
-                        })
-                        .sort((a, b) => (a.email < b.email ? -1 : 1));
-                    return [
-                        {
-                            ticketId: ticket.id,
-                            orgId: team.orgId,
-                            teamId: team.id,
-                            teamName: team.name,
-                            requesterEmail: requester.email,
-                            recipients,
-                        },
-                    ];
+                    return team === undefined ? [] : [{ ticketId: ticket.id, orgId: team.orgId }];
                 });
             return Promise.resolve(notices);
         },
@@ -440,36 +456,30 @@ export function createMemoryTeamStore(deps: {
             return Promise.resolve();
         },
         engineIdsForUser(orgId, userId) {
-            const ids = liveTeams(orgId)
-                .filter((team) => inTeam(team.id, userId))
-                .flatMap((team) => {
-                    const engineId = engineOf(team.id);
-                    return engineId === null ? [] : [engineId];
-                });
-            return Promise.resolve(new Set(ids));
+            const teamIds = new Set(
+                liveTeams(orgId)
+                    .filter((team) => inTeam(team.id, userId))
+                    .map((team) => team.id),
+            );
+            return Promise.resolve(
+                new Set([...state.engineTeams].filter(([, bound]) => teamIds.has(bound)).map(([engineId]) => engineId)),
+            );
         },
-        attachLinkCode(orgId, linkCodeId, teamId, now) {
+        attachLinkCode(orgId, linkCodeId, teamId) {
             const code = [...deps.registration.linkCodes.values()].find((candidate) => candidate.id === linkCodeId);
-            const team = liveTeam(orgId, teamId);
-            if (code?.orgId !== orgId || code.usedAt !== null || team === null || engineOf(teamId) !== null) {
+            if (code?.orgId !== orgId || code.usedAt !== null || liveTeam(orgId, teamId) === null) {
                 return Promise.resolve('not-found');
-            }
-            for (const other of deps.registration.linkCodes.values()) {
-                if (
-                    other.id !== linkCodeId &&
-                    state.linkCodeTeams.get(other.id) === teamId &&
-                    other.usedAt === null &&
-                    now < other.expiresAt
-                ) {
-                    deps.registration.linkCodes.set(other.codeHash, {
-                        ...other,
-                        expiresAt: now,
-                        ownerSetupCommitment: null,
-                    });
-                }
             }
             state.linkCodeTeams.set(linkCodeId, teamId);
             return Promise.resolve('attached');
+        },
+        isTeamLinkCode(orgId, teamId, linkCodeId) {
+            const code = [...deps.registration.linkCodes.values()].find((candidate) => candidate.id === linkCodeId);
+            return Promise.resolve(
+                code?.orgId === orgId &&
+                    state.linkCodeTeams.get(linkCodeId) === teamId &&
+                    liveTeam(orgId, teamId) !== null,
+            );
         },
         bindNewEngine(engineId, fallback) {
             const engine = deps.registration.engines.get(engineId);
@@ -480,12 +490,11 @@ export function createMemoryTeamStore(deps: {
                 .filter((candidate) => candidate.engineId === engineId)
                 .sort((a, b) => (b.usedAt ?? 0) - (a.usedAt ?? 0))[0];
             const named = code === undefined ? undefined : state.linkCodeTeams.get(code.id);
-            if (named !== undefined && liveTeam(engine.orgId, named) !== null && engineOf(named) === null) {
+            if (code !== undefined) {
+                state.access.set(accessKey(engineId, code.createdByUserId), 'approved');
+            }
+            if (named !== undefined && liveTeam(engine.orgId, named) !== null) {
                 state.engineTeams.set(engineId, named);
-                const creator = state.members.find(
-                    (member) => member.teamId === named && member.userId === code?.createdByUserId,
-                );
-                if (creator !== undefined) creator.access = 'approved';
                 return Promise.resolve();
             }
             state.teams.set(fallback.teamId, {
@@ -501,7 +510,7 @@ export function createMemoryTeamStore(deps: {
                     teamId: fallback.teamId,
                     userId: code.createdByUserId,
                     createdAt: fallback.at,
-                    access: 'approved',
+                    role: 'member',
                 });
             }
             return Promise.resolve();
@@ -549,6 +558,12 @@ export function createMemoryTeamStore(deps: {
             if (lastOwner(orgId, userId)) {
                 return Promise.resolve('last-owner');
             }
+            forgetAccess(
+                [...deps.registration.engines.values()]
+                    .filter((engine) => engine.orgId === orgId)
+                    .map((engine) => engine.engineId),
+                userId,
+            );
             for (const team of [...state.teams.values()].filter((candidate) => candidate.orgId === orgId)) {
                 if (team.deletedAt === null) {
                     revoke(team.id, userId, entry.at);

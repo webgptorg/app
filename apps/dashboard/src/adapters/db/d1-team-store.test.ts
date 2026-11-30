@@ -4,7 +4,7 @@ import { asc, eq, sql } from 'drizzle-orm';
 import { describeTeamStoreContract } from '../../testing/team-store-contract';
 import { createDatabase } from './client';
 import { createD1AuthStore } from './d1-auth-store';
-import { createD1LinkCodeStore } from './d1-registration-store';
+import { createD1EngineStore, createD1LinkCodeStore } from './d1-registration-store';
 import { createD1TeamStore } from './d1-team-store';
 import { engines, linkCodes, memberRevocations, orgAuditLog } from './schema';
 
@@ -13,6 +13,7 @@ describeTeamStoreContract('D1', () => {
     return {
         teams: createD1TeamStore(db),
         linkCodes: createD1LinkCodeStore(db),
+        engines: createD1EngineStore(db),
         async addAccount(account) {
             await createD1AuthStore(db).accounts.createAccount(account);
         },

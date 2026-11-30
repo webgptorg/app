@@ -35,7 +35,15 @@ describe('website billing for a Czech browser', () => {
 
     it('offers to buy on the configured Czech page without a licence', async () => {
         renderWebsiteBillingPage(
-            websiteLicense({ link: null, state: 'unknown', status: null, label: null, term: null, grants: [] }),
+            websiteLicense({
+                link: null,
+                state: 'unknown',
+                status: null,
+                label: null,
+                term: null,
+                grants: [],
+                notice: 'unlinked',
+            }),
         );
         expect(await screen.findByText('Bez licence')).toBeTruthy();
         expect(screen.getByRole('link', { name: /^Koupit na ptbk\.io/ }).getAttribute('href')).toBe(

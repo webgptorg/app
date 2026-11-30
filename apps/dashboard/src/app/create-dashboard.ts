@@ -20,7 +20,11 @@ import {
     createD1LinkCodeStore,
     createD1PlatformEngineStore,
 } from '../adapters/db/d1-registration-store';
+import { createD1MeteringStore } from '../adapters/db/d1-metering-store';
+import { createD1NotificationStore } from '../adapters/db/d1-notification-store';
+import { createD1RecipientDirectory } from '../adapters/db/d1-recipient-directory';
 import { createD1UsageStore } from '../adapters/db/d1-usage-store';
+import { createHmacUnsubscribeTokens } from '../adapters/notifications/hmac-unsubscribe-tokens';
 import { createD1RelayPresenceStore } from '../adapters/db/d1-relay-presence-store';
 import { createD1TeamStore } from '../adapters/db/d1-team-store';
 import { createD1WebsiteLicensingStore } from '../adapters/db/d1-website-licensing-store';
@@ -43,10 +47,11 @@ import {
     type Entitlements,
 } from '../domain/billing/entitlements';
 import { DASHBOARD_POLICY } from '../domain/authz/policy';
+import { createNotifications } from '../domain/notifications/notifications';
 import { createAdvisoryEntitlements } from '../domain/licensing/advisory-entitlements';
 import type { Logger } from '../domain/ports/logger';
 import type { DashboardMetrics } from '../domain/monitoring/dashboard-metrics';
-import { ConfigError, parseConfig, type BillingConfig, type DashboardConfig } from './config';
+import { ConfigError, parseConfig, type DashboardConfig, type LicensesConfig } from './config';
 import { createUsageRecorder } from '../domain/usage/usage-recorder';
 import { authLinks, type DashboardDeps } from './deps';
 import { createDevAdapters, type DevAdapters } from './dev-adapters';
@@ -151,10 +156,10 @@ function rateLimiter(env: Env, config: DashboardConfig, dev: DevAdapters) {
  * fixed grant. Null when the configured provider cannot be built.
  */
 /** The website's App APIs, server to server with the shared secret (ADR 0021). */
-function websiteApi(billing: Extract<BillingConfig, { readonly adapter: 'website' }>) {
+function websiteApi(licenses: LicensesConfig) {
     return {
-        websiteOrigin: billing.websiteOrigin,
-        secret: billing.licenseSecret,
+        websiteOrigin: licenses.websiteOrigin,
+        secret: licenses.secret,
         fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, init),
     };
 }
@@ -212,16 +217,17 @@ export function createDashboard(
     }
     const customHostnames = createD1CustomHostnameStore(db);
     const licensing: DashboardDeps['licensing'] =
-        config.billing.adapter === 'website'
-            ? {
+        config.licenses === null
+            ? null
+            : {
                   store: createD1WebsiteLicensingStore(db, {
-                      websiteOrigin: config.billing.websiteOrigin,
+                      websiteOrigin: config.licenses.websiteOrigin,
                       clock: systemClock,
                   }),
-                  licenses: createWebsiteLicenseHttpApi(websiteApi(config.billing)),
-                  identities: createWebsiteIdentityExchange(websiteApi(config.billing)),
-              }
-            : null;
+                  licenses: createWebsiteLicenseHttpApi(websiteApi(config.licenses)),
+                  identities: createWebsiteIdentityExchange(websiteApi(config.licenses)),
+              };
+    const notificationStore = createD1NotificationStore(db);
     const deps: DashboardDeps = {
         config,
         clock: systemClock,
@@ -245,6 +251,14 @@ export function createDashboard(
                   }),
         engines: createD1EngineStore(db),
         teams: createD1TeamStore(db),
+        notifications: createNotifications({
+            store: notificationStore,
+            directory: createD1RecipientDirectory(db),
+            clock: systemClock,
+            random: cryptoRandom,
+        }),
+        notificationStore,
+        unsubscribeTokens: createHmacUnsubscribeTokens(config.rateLimitHmacKey),
         memberKey: memberKeySource(config.memberKeySeed),
         platformEngines: createD1PlatformEngineStore(db),
         relayTokens: createD1RelayTokenStore(db),
@@ -256,6 +270,7 @@ export function createDashboard(
         engineStatus: createDurableObjectEngineStatus(env.ENGINE_STATUS),
         relayPresence: createD1RelayPresenceStore(db),
         usage: createUsageRecorder({ store: createD1UsageStore(db), clock: systemClock, random: cryptoRandom, logger }),
+        metering: createD1MeteringStore(db),
         licensing,
         relyingParty: createSimpleWebAuthnRelyingParty({ origin: config.dashboardOrigin, rpName: RP_NAME }),
         rateLimiter: rateLimiter(env, config, dev),

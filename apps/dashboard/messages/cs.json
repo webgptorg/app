@@ -182,16 +182,8 @@
   "dev_mailbox_to": "Komu: {to}",
   "email_access_granted_body": "Dobrý den,\n\nmáme dobrou zprávu: projekt {engine} teď můžete používat. Někdo z projektu Vám přístup schválil.\n\nOtevřete ho zde a přihlaste se svým přístupovým klíčem pro tento projekt:\n\n{link}\n\nTip: uložte si ho do záložek. Projekt má vlastní adresu {hostname}, otevřít ho ale můžete vždy i z dashboardu.",
   "email_access_granted_subject": "Máte přístup: otevřete {engine}",
-  "email_access_waiting_body": "Dobrý den,\n\nna přístup k projektu {engine} čeká {requester}.\n\nJak přístup povolit:\n\n1. Otevřete v projektu stránku Členové:\n   {link}\n2. Požádejte {requester} o šestimístný kód, který vidí na obrazovce.\n3. Najděte žádost, zadejte kód a schvalte ji.\n\nSchválit může jen někdo, kdo už v projektu je. Pokud žádost nepoznáváte, odmítněte ji tam.",
-  "email_access_waiting_subject": "{requester} čeká na přístup k projektu {engine}",
   "email_account_exists_body": "Dobrý den,\n\nněkdo, nejspíš Vy, se chtěl s touto adresou přihlásit do Promptbooku. Účet už máte.\n\nPřihlaste se přístupovým klíčem. Pokud ho máte v jiném zařízení, například v telefonu, prohlížeč ho umí použít odtud:\n\n{signInLink}\n\nZtratili jste zařízení? Obnovte si přístup e-mailem:\n\n{recoveryLink}\n\nPokud jste to nebyli Vy, e-mail ignorujte. Bez Vašeho přístupového klíče se nic nezmění.",
   "email_account_exists_subject": "Přihlášení do Promptbooku",
-  "email_engine_back_online_body": "Dobrý den,\n\nváš projekt Promptbook je zase online. Offline byl {duration}.\n\nProjekt: {label}\nAdresa: {hostname}\nID projektu: {engineId}\nNaposledy se ozval: {lastSeenAt}\nZase online: {backOnlineAt}\n\nStav projektu najdete na jeho stránce:\n\n{link}",
-  "email_engine_back_online_subject": "Váš projekt {label} je zase online",
-  "email_engine_offline_body": "Dobrý den,\n\nod {lastSeenAt} se nám Váš projekt Promptbook neozval.\n\nProjekt: {label}\nAdresa: {hostname}\nID projektu: {engineId}\n\nZkontrolujte, že jeho server běží a je připojený k internetu. Stav projektu najdete na jeho stránce:\n\n{link}\n\nTento e-mail posíláme jednou za výpadek. Až bude projekt zase online, dáme Vám vědět.",
-  "email_engine_offline_subject": "Váš projekt {label} je offline",
-  "email_engine_online_body": "Dobrý den,\n\nváš projekt Promptbook je online.\n\nProjekt: {label}\nAdresa: {hostname}\nID projektu: {engineId}\n\nNastavení dokončíte v terminálu projektu: otevřete odkaz pro nastavení, který tam najdete. Tím se stanete vlastníkem projektu.\n\nStránka projektu:\n\n{link}",
-  "email_engine_online_subject": "Váš projekt {label} je online",
   "email_invalid": "Zadejte e-mailovou adresu ve tvaru jmeno@example.com.",
   "email_label": "E-mail",
   "email_invite_passkey_body": "Dobrý den,\n\notevřete tento odkaz na zařízení, které chcete používat, přidejte si přístupový klíč a pak se můžete připojit k {org}. Odkaz lze použít jen jednou a platí 15 minut:\n\n{link}\n\nZ bezpečnostních důvodů se tím odhlásí Vaše ostatní zařízení a 72 hodin pak nikdo nebude moct na tomto účtu odebírat projekty ani měnit vlastníka fakturace.\n\nPokud jste o odkaz nežádali, e-mail klidně ignorujte. Nic se nezmění.",
@@ -387,6 +379,7 @@
   "invite_emails_invalid": "Zadejte jednu nebo více e-mailových adres.",
   "invite_emails_label": "E-mailové adresy",
   "invite_open": "Pozvat lidi",
+  "invite_people_limit": "Dosáhli jste limitu lidí svého tarifu; počítají se i čekající pozvánky. Chcete-li pozvat někoho nového, zvyšte tarif nebo o to požádejte vlastníka. Kdo už tu je, přístup neztrácí.",
   "invite_page_body": "Máte pozvánku do {org} v Promptbooku.",
   "invite_page_body_unnamed": "Máte pozvánku do organizace v Promptbooku.",
   "invite_page_for": "Pozvánka pro {email}, platí do {until}.",
@@ -431,6 +424,7 @@
   "invite_title": "Pozvat lidi",
   "invite_title_engine": "Pozvat lidi do projektu {engine}",
   "invite_to_engine": "Pozvat do tohoto projektu",
+  "invite_to_engine_short": "Pozvat",
   "link_codes_actions": "Akce pro připojovací kód vytvořený {created}",
   "link_codes_body": "Každý funguje jednou, dokud nevyprší. Ty, které už nepotřebujete, zneplatněte.",
   "link_codes_revoke": "Zneplatnit kód",
@@ -537,6 +531,7 @@
   "passkey_remove_named": "Odebrat {name}",
   "passkey_remove_title": "Odebrat tento klíč?",
   "passkey_removed": "Přístupový klíč odebrán",
+  "passkey_reopen_prompt": "Znovu otevřít výzvu",
   "passkey_try_again": "Zkusit znovu",
   "passkey_what_is": "Přístupový klíč zůstává ve Vašem zařízení nebo ve správci hesel. Nedá se vylákat a my ho nikdy nevidíme.",
   "passkeys_body": "Každým klíčem se lze přihlásit k tomuto účtu. Mějte alespoň dva, na různých zařízeních.",
@@ -912,5 +907,208 @@
   "engines_new_license_missing_title": "Nový projekt nepokrývá žádná licence",
   "engines_new_license_limit_title": "Vaše licence další projekt nepokrývá",
   "engines_new_license_body": "Doplňte ji na ptbk.io. Stávající projekty běží dál.",
-  "invite_license_limit": "Vaše licence další lidi nepokrývá. Kdo už tu je, přístup neztrácí."
+  "invite_license_limit": "Vaše licence další lidi nepokrývá. Kdo už tu je, přístup neztrácí.",
+  "notification_org_unnamed": "vaší organizaci",
+  "notification_project_status_label": "Projekt offline a znovu online",
+  "notification_project_offline_line": "{project} je offline od {since}",
+  "notification_project_offline_subject": "Váš projekt {project} je offline",
+  "notification_project_offline_detail": "Neozval se nám od {since}. Zkontrolujte, že jeho server běží a je připojený k internetu. Až bude zase online, dáme vám vědět.",
+  "notification_project_back_online_line": "{project} je znovu online",
+  "notification_project_back_online_subject": "Váš projekt {project} je znovu online",
+  "notification_project_back_online_detail": "Byl offline {duration}, od {since} do {back}.",
+  "notification_project_online_line": "{project} je online: dokončete nastavení v jeho terminálu",
+  "notification_project_online_subject": "Váš projekt {project} je online",
+  "notification_project_online_detail": "Nastavení dokončíte otevřením odkazu z terminálu projektu. Ten z vás udělá vlastníka projektu. Odkaz vám poslat nemůžeme: vlastníkem vás může udělat jen projekt sám.",
+  "notification_update_waiting_label": "Čekající aktualizace",
+  "notification_update_waiting_line": "V projektu {project} čeká aktualizace",
+  "notification_update_waiting_subject": "Projekt {project} čeká na aktualizaci",
+  "notification_join_request_label": "Někdo čeká na přístup do projektu",
+  "notification_join_request_line": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Někdo čeká na přístup do projektu {project}",
+        "countPlural=few": "{count} lidé čekají na přístup do projektu {project}",
+        "countPlural=many": "{count} lidí čeká na přístup do projektu {project}",
+        "countPlural=other": "{count} lidí čeká na přístup do projektu {project}"
+      }
+    }
+  ],
+  "notification_join_request_subject": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Někdo čeká na přístup do projektu {project}",
+        "countPlural=few": "{count} lidé čekají na přístup do projektu {project}",
+        "countPlural=many": "{count} lidí čeká na přístup do projektu {project}",
+        "countPlural=other": "{count} lidí čeká na přístup do projektu {project}"
+      }
+    }
+  ],
+  "notification_join_request_detail": "Čekají: {requesters}.\n\nPustíte je dovnitř na stránce Členové v projektu: zeptejte se jich na 6místný kód z jejich obrazovky, zadejte ho a schvalte. Schválit může jen někdo, kdo už v projektu je. Pokud žádost nepoznáváte, odmítněte ji tam.",
+  "notification_join_request_detail_unnamed": "Pustíte je dovnitř na stránce Členové v projektu: zeptejte se jich na 6místný kód z jejich obrazovky, zadejte ho a schvalte. Pokud žádost nepoznáváte, odmítněte ji tam.",
+  "notification_people_change_label": "Lidé a role",
+  "notification_people_joined_line": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Do {org} se přidal někdo nový",
+        "countPlural=few": "Do {org} se přidali {count} lidé",
+        "countPlural=many": "Do {org} se přidalo {count} lidí",
+        "countPlural=other": "Do {org} se přidalo {count} lidí"
+      }
+    }
+  ],
+  "notification_people_role_line": "Vaše role v {org} se změnila",
+  "notification_people_added_line": "Teď můžete otevřít {project}",
+  "notification_people_changes_line": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Změna lidí v {org}",
+        "countPlural=few": "{count} změny lidí v {org}",
+        "countPlural=many": "{count} změn lidí v {org}",
+        "countPlural=other": "{count} změn lidí v {org}"
+      }
+    }
+  ],
+  "notification_agent_waiting_label": "Agent na vás čeká",
+  "notification_agent_waiting_line": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "V projektu {project} na vás čeká agent",
+        "countPlural=few": "V projektu {project} na vás čekají {count} agenti",
+        "countPlural=many": "V projektu {project} na vás čeká {count} agentů",
+        "countPlural=other": "V projektu {project} na vás čeká {count} agentů"
+      }
+    }
+  ],
+  "notification_task_failed_label": "Úkol, který jste spustili, selhal",
+  "notification_task_failed_line": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "V projektu {project} selhal úkol",
+        "countPlural=few": "V projektu {project} selhaly {count} úkoly",
+        "countPlural=many": "V projektu {project} selhalo {count} úkolů",
+        "countPlural=other": "V projektu {project} selhalo {count} úkolů"
+      }
+    }
+  ],
+  "notification_tool_sign_in_label": "AI nástroj potřebuje znovu přihlásit",
+  "notification_tool_sign_in_line": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "V projektu {project} je potřeba znovu přihlásit AI nástroj",
+        "countPlural=few": "V projektu {project} je potřeba znovu přihlásit {count} AI nástroje",
+        "countPlural=many": "V projektu {project} je potřeba znovu přihlásit {count} AI nástrojů",
+        "countPlural=other": "V projektu {project} je potřeba znovu přihlásit {count} AI nástrojů"
+      }
+    }
+  ],
+  "notification_things_line": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "V {place} na vás čeká 1 věc",
+        "countPlural=few": "V {place} na vás čekají {count} věci",
+        "countPlural=many": "V {place} na vás čeká {count} věcí",
+        "countPlural=other": "V {place} na vás čeká {count} věcí"
+      }
+    }
+  ],
+  "notification_email_open": "Otevřete ho zde: {link}",
+  "notification_email_footer": "Tato schránka se nečte. Upozornění nastavíte zde: {settings}\n\nTyto e-maily vypnete zde: {unsubscribe}",
+  "notification_email_project": "Projekt: {project}, na adrese {hostname}",
+  "notification_plan_limit_label": "Dosažený limit tarifu",
+  "notification_plan_limit_line": [
+    {
+      "declarations": ["input org", "input meter"],
+      "selectors": ["meter"],
+      "match": {
+        "meter=projects": "V {org} je dosažen limit tarifu pro projekty",
+        "meter=agents": "V {org} je dosažen limit tarifu pro agenty",
+        "meter=members": "V {org} je dosažen limit tarifu pro členy projektů",
+        "meter=people": "V {org} je dosažen limit tarifu pro lidi",
+        "meter=*": "V {org} jsou dosaženy limity tarifu"
+      }
+    }
+  ],
+  "notification_plan_limit_detail": "Nic, co běží, se nezastaví. Pro další přidání navyšte tarif na stránce Fakturace.",
+  "notification_bell": "Upozornění",
+  "notification_bell_unseen": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Upozornění, 1 nové",
+        "countPlural=few": "Upozornění, {count} nová",
+        "countPlural=many": "Upozornění, {count} nových",
+        "countPlural=other": "Upozornění, {count} nových"
+      }
+    }
+  ],
+  "notification_bell_empty": "Teď na vás nic nečeká.",
+  "notification_bell_failed": "Upozornění se nepodařilo načíst. Za chvíli se objeví sama.",
+  "org_switcher_unseen": "{name}, nová upozornění",
+  "org_switcher_others_unseen": "Jiná organizace má nová upozornění",
+  "notification_settings_title": "Nastavení upozornění",
+  "notification_settings_description": "Jak se dozvídáte o dění v této organizaci. Každá organizace má vlastní nastavení.",
+  "notification_settings_always": "E-maily o přihlášení, obnovení účtu a pozvánkách chodí vždy a vypnout nejdou.",
+  "notification_settings_failed": "Nastavení upozornění se nepodařilo načíst.",
+  "notification_settings_saved": "„{kind}“ uloženo.",
+  "notification_settings_save_failed": "„{kind}“ se nepodařilo uložit.",
+  "unsubscribe_title": "Přestat posílat tyto e-maily?",
+  "unsubscribe_body": "Přestanou vám chodit e-maily jako ten, který vás sem přivedl. V aplikaci tato upozornění uvidíte dál.",
+  "unsubscribe_confirm": "Přestat posílat",
+  "unsubscribe_done_title": "E-maily vypnuty",
+  "unsubscribe_done_body": "Tyto e-maily už vám chodit nebudou. V aplikaci je uvidíte dál.",
+  "unsubscribe_settings": "Otevřít nastavení upozornění",
+  "unsubscribe_invalid_title": "Tento odkaz nefunguje",
+  "unsubscribe_invalid_body": "Možná je neúplný nebo zastaralý. Přihlaste se a v nastavení upozornění si vyberte, jaké e-maily chcete dostávat.",
+  "notification_page_description": "Co na vás čeká a co se změnilo, od nejnovějšího.",
+  "notification_filter_label": "Zobrazit",
+  "notification_filter_all": "Vše",
+  "notification_filter_unread": "Nepřečtené",
+  "notification_unread_marker": "Nepřečteno",
+  "notification_mark_all_read": "Označit vše jako přečtené",
+  "notification_settings_button": "Nastavení",
+  "notification_see_all": "Zobrazit všechna upozornění",
+  "notification_day_today": "Dnes",
+  "notification_day_yesterday": "Včera",
+  "notification_empty_description": "Když projekt přejde do offline nebo se někdo bude chtít připojit, uvidíte to tady.",
+  "notification_empty_unread": "Všechno máte přečtené.",
+  "notification_outage_ongoing": "Trvá {duration}",
+  "notification_outage_lasted": "Výpadek trval {duration}",
+  "notification_settings_legend": "E-mail upozornění ukáže i v aplikaci a pošle vám ho, jen pokud jste ho tam ještě neviděli.",
+  "notification_topic_project_status": "Stav projektů",
+  "notification_topic_people": "Lidé a přístup",
+  "notification_topic_billing": "Fakturace",
+  "notification_topic_inside": "V projektech",
+  "notification_topic_inside_note": "Projekt nám říká jen to, kolik věcí na vás čeká, nikdy co to je.",
+  "notification_channel_short_off": "Vypnuto",
+  "notification_channel_short_in_app": "V aplikaci",
+  "notification_channel_short_email": "E-mail",
+  "notification_channel_default_mark": "výchozí",
+  "notification_project_status_description": "Když projekt přestane odpovídat a když se vrátí.",
+  "notification_update_waiting_description": "Pro projekt je připravená nová verze k instalaci.",
+  "notification_join_request_description": "Někdo žádá o přístup do projektu, který spravujete.",
+  "notification_people_change_description": "Někdo se připojil k organizaci nebo se změnila vaše role či přístup.",
+  "notification_plan_limit_description": "Tarif už nemá místo pro další projekt, agenta nebo člena.",
+  "notification_agent_waiting_description": "Agent potřebuje vaši odpověď, aby mohl pokračovat.",
+  "notification_task_failed_description": "Úkol, který jste spustili, nedoběhl.",
+  "notification_tool_sign_in_description": "Připojený AI nástroj je potřeba znovu přihlásit.",
+  "notification_settings_account_body": "Vyberte, o čem se chcete dozvídat v aplikaci a e-mailem.",
+  "notification_settings_manage": "Spravovat",
+  "notification_channel_default_caption": "Výchozí: {channel}"
 }

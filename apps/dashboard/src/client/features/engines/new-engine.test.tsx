@@ -905,7 +905,9 @@ describe('new engine page', () => {
                                 {
                                     teamId: 'tttttttttttttttttttttttttt',
                                     name: 'Northwind' as TeamView['name'],
-                                    engineId: ENGINE_ID as TeamView['engineId'],
+                                    engineIds: [ENGINE_ID as TeamView['engineIds'][number]],
+                                    role: 'member',
+                                    permissions: [],
                                     memberCount: 1,
                                     isMember: true,
                                     createdAt: NOW,

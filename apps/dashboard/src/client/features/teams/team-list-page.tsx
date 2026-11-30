@@ -10,6 +10,7 @@ import type { TeamName } from '../../../shared/team-name';
 import { LicenseNotice } from '../licensing/license-notice';
 import { useApiClient } from '../../api/api-client-context';
 import { dataOrThrow, enginesQuery } from '../../api/queries';
+import { useBrowser } from '../../core/browser';
 import { Link } from '../../core/link';
 import { useAppMutation } from '../../core/mutations';
 import { engineDisplayName, EngineIdentity } from '../engines/engine-identity';
@@ -36,7 +37,7 @@ function TeamRow(props: { readonly team: TeamView; readonly engine: EngineView |
         <li className="flex items-center gap-3 py-3">
             <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-4">
                 <span className="min-w-0 flex-1">
-                    <EngineIdentity engineId={team.engineId} name={name} hostname={engine?.hostname}>
+                    <EngineIdentity engineId={team.engineIds[0] ?? null} name={name} hostname={engine?.hostname}>
                         <Link to="/teams/$teamId" params={{ teamId: team.teamId }} variant="standalone">
                             {name}
                         </Link>
@@ -44,7 +45,7 @@ function TeamRow(props: { readonly team: TeamView; readonly engine: EngineView |
                 </span>
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1 ps-9 text-xs text-text-muted tabular-nums sm:ps-0">
                     {engine === undefined ? (
-                        team.engineId === null ? (
+                        team.engineIds.length === 0 ? (
                             <span>{m.team_no_engine()}</span>
                         ) : null
                     ) : (
@@ -62,13 +63,14 @@ function TeamRow(props: { readonly team: TeamView; readonly engine: EngineView |
 function NewTeamButton(props: { readonly primary: boolean }) {
     const api = useApiClient();
     const navigate = useNavigate();
-    const [open, setOpen] = useState(false);
+    const { now } = useBrowser();
+    const [suggestion, setSuggestion] = useState<string>();
     const create = useAppMutation({
         mutationFn: async (name: TeamName) =>
             dataOrThrow(await api.call(apiRoutes.createTeam, { body: { name } })).team,
         invalidates: [teamKeys.all],
         onSuccess: async (team) => {
-            setOpen(false);
+            setSuggestion(undefined);
             await navigate({ to: '/engines/new', search: { team: team.teamId } });
         },
     });
@@ -77,14 +79,18 @@ function NewTeamButton(props: { readonly primary: boolean }) {
             <Button
                 variant={props.primary ? 'primary' : 'secondary'}
                 onClick={() => {
-                    setOpen(true);
+                    const date = new Date(now());
+                    const month = String(date.getMonth() + 1).padStart(2, '0');
+                    const day = String(date.getDate()).padStart(2, '0');
+                    setSuggestion(`project-${String(date.getFullYear())}-${month}-${day}`);
                 }}
             >
                 <Plus aria-hidden className="size-4" />
                 {m.teams_new()}
             </Button>
             <TeamNameDialog
-                open={open}
+                open={suggestion !== undefined}
+                {...(suggestion === undefined ? {} : { initial: suggestion, suggested: true })}
                 title={m.teams_new_title()}
                 submitLabel={m.teams_new_submit()}
                 pending={create.isPending}
@@ -92,7 +98,7 @@ function NewTeamButton(props: { readonly primary: boolean }) {
                     create.mutate(name);
                 }}
                 onClose={() => {
-                    setOpen(false);
+                    setSuggestion(undefined);
                 }}
             />
         </>
@@ -107,7 +113,7 @@ export function TeamListPage() {
     const canLink = session.activeOrg.permissions.includes(LINK_PERMISSION);
     const teams = useQuery(teamsQuery(api));
     const engines = useQuery(enginesQuery(api));
-    const engineOf = (team: TeamView) => engines.data?.find((engine) => engine.engineId === team.engineId);
+    const engineOf = (team: TeamView) => engines.data?.find((engine) => engine.engineId === team.engineIds[0]);
 
     function content() {
         if (teams.isPending) {

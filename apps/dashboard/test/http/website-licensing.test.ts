@@ -116,7 +116,7 @@ describe('billing website: what is mounted', () => {
         }
         expect((await harness.webhook('{}')).status).toBe(404);
         const session = (await browser.request('GET', '/api/session')).body as SessionView;
-        expect(session).toMatchObject({ billingEnabled: false, licensing: true });
+        expect(session).toMatchObject({ billingEnabled: false, licensing: true, licenseShown: true });
 
         const stripe = createAuthHarness({ store: createMemoryAuthStore() });
         expect(stripe.routes.some((route) => route.path.startsWith('/api/website-access'))).toBe(false);
@@ -129,7 +129,7 @@ describe('billing website: what is mounted', () => {
         await signUp(harness, browser);
         await linkEngine(harness, browser);
         await linkEngine(harness, browser);
-        expect((await license(browser)).notice).toBe('unlinked');
+        expect(await license(browser)).toMatchObject({ link: null, status: 'none', notice: 'missing' });
         harness.website.outage = 503;
         await linkEngine(harness, browser);
     });
@@ -166,7 +166,7 @@ describe('billing website: the handoff', () => {
             new RegExp(`Max-Age=${String(PENDING_LINK_TTL_MS / 1000)}; Path=/; Secure; HttpOnly; SameSite=Strict$`),
         );
         expect(browser.cookies.has(STATE_COOKIE)).toBe(false);
-        expect(harness.website.calls).toEqual(['POST /api/promptbook-billing/app/exchange']);
+        expect(harness.website.calls).toEqual(['POST /api/v1/identity/exchange']);
         const pending = await browser.request('GET', '/api/website-access/pending');
         expect(pending.body).toMatchObject({ email: 'owner@example.test', accountExists: false });
         expect(JSON.stringify(harness.logger.entries)).not.toContain('owner@example.test');
@@ -565,12 +565,93 @@ describe('billing website: licence check points', () => {
         await linkEngine(harness, browser);
     });
 
-    it('enforce: refuses to link an engine without a linked ptbk.io account', async () => {
+    it('enforce: refuses to link an engine when no owner holds a licence on ptbk.io', async () => {
         const harness = websiteHarness('enforce');
         const browser = harness.browser();
         await signUp(harness, browser);
         const refused = await browser.request('POST', '/api/engines/link-codes');
         expect(refused.status).toBe(403);
         expect(problemCode(refused)).toBe('not-entitled');
+    });
+});
+
+describe('licences alone: billing off, ADAPTERS.licenses website', () => {
+    function licensesHarness() {
+        return createAuthHarness({ store: createMemoryAuthStore(), billing: 'off', licenses: 'website' });
+    }
+
+    it('mounts the licence view and nothing of the handoff, and leaves billing off as it is', async () => {
+        const harness = licensesHarness();
+        const paths = harness.routes.map((route) => `${route.method} ${route.path}`);
+        expect(paths).toContain('GET /api/license');
+        expect(paths.filter((path) => path.includes('website-access') || path.includes('billing'))).toEqual([]);
+        const browser = harness.browser();
+        await signUp(harness, browser);
+        const session = (await browser.request('GET', '/api/session')).body as SessionView;
+        expect(session).toMatchObject({ billingEnabled: false, licensing: false, licenseShown: true });
+        await linkEngine(harness, browser);
+        expect((await browser.request('GET', '/api/website-access/start')).status).toBe(404);
+
+        const off = createAuthHarness({ store: createMemoryAuthStore(), billing: 'off' });
+        expect(off.routes.some((route) => route.path === '/api/license')).toBe(false);
+        const offBrowser = off.browser();
+        await signUp(off, offBrowser);
+        expect((await offBrowser.request('GET', '/api/session')).body).toMatchObject({ licenseShown: false });
+    });
+
+    it('finds the licence by the owner’s verified address, with the website’s status and plan name', async () => {
+        const harness = licensesHarness();
+        const browser = harness.browser();
+        const { email } = await signUp(harness, browser);
+        harness.website.setEmailAccount(email, {
+            subject: subject(),
+            status: 'trial',
+            label: 'Business – zkušební období',
+            grants: [grant({}, new Date(harness.clock.nowMs() + 14 * DAY).toISOString())],
+        });
+        expect(await license(browser)).toMatchObject({
+            link: null,
+            state: 'current',
+            status: 'trial',
+            label: 'Business – zkušební období',
+            term: { kind: 'ends' },
+            enforcement: 'advisory',
+            manageUrl: 'https://www.ptbk.io/cs/pricing/predplatne',
+        });
+        expect(harness.website.calls).toContain('POST /api/v1/licenses');
+    });
+
+    it('shows no licence for an address the website does not know, without its Czech "none" label', async () => {
+        const harness = licensesHarness();
+        const browser = harness.browser();
+        await signUp(harness, browser);
+        expect(await license(browser)).toMatchObject({ state: 'current', status: 'none', label: null, notice: null });
+    });
+
+    it('keeps the last answer through 429 and 503, never reading them as no licence, and logs only why', async () => {
+        const harness = licensesHarness();
+        const browser = harness.browser();
+        const { email } = await signUp(harness, browser);
+        harness.website.setEmailAccount(email, {
+            subject: subject(),
+            status: 'active',
+            label: 'Business',
+            grants: [grant()],
+        });
+        await license(browser);
+        for (const status of [429, 503, 401]) {
+            harness.clock.advance(901_000);
+            harness.website.outage = status;
+            expect(await license(browser)).toMatchObject({ state: 'stale', status: 'active', label: 'Business' });
+        }
+        const logged = harness.logger.entries.filter((entry) => entry.event === 'license.lookup-failed');
+        expect(logged.map((entry) => entry.fields['reason'])).toEqual(['429', '503', '401']);
+        expect(JSON.stringify(logged)).not.toContain(email);
+
+        const fresh = licensesHarness();
+        fresh.website.outage = 503;
+        const other = fresh.browser();
+        await signUp(fresh, other);
+        expect(await license(other)).toMatchObject({ state: 'unknown', status: null });
     });
 });

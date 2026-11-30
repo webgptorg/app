@@ -39,7 +39,7 @@ The agent detail tabs and the main sections come from the feature registry, so a
 
 ## Shell
 
-- **Sidebar** with the engine switcher at the top, sections grouped (work: Home, Agents, Chats, Tasks, Runs; resources: Files, Triggers, Integrations; admin: Members, Security, Settings). Collapses to icons; becomes a drawer on mobile.
+- **Sidebar** with the engine switcher at the top, sections grouped (work: Home, Inbox, Agents, Chats, Tasks, Runs; resources: Files, Triggers, Integrations; admin: Members, Security, Settings). Collapses to icons; becomes a drawer on mobile.
 - **Engine switcher, Stripe-style:** the engine's name and trust mark top-left open a menu. The full list of your engines lives in the dashboard (the engine UI may only talk to its own engine), so the menu shows the current engine plus "All engines" and "Add engine", which open the dashboard's switcher; picking an engine there navigates to its own hostname (its own origin and sign-in; synced passkeys make it quick).
 - **Page header:** every screen has a slim header that stays in view on wide screens: breadcrumbs (Tasks › Ship billing v2) instead of "Back to …" links, the title and the primary action. A list row's title morphs into the detail page's title through a View Transition; route changes cross-fade. Both are off under reduced motion.
 - **Command palette (⌘K):** jump to any agent, chat, run or setting; actions like "New agent", "Stop run".
@@ -66,7 +66,8 @@ The agent detail tabs and the main sections come from the feature registry, so a
 - **Security:** what you verify and who gets in, for every member. The trust panel (engine identity and fingerprint), then a short checklist that opens into the details: UI bundle version and hash, TLS certificate and CT status, relays and tunnel state, hostnames, outbound destinations, exact last heartbeat payload (all with `security.read`); then access: sessions and passkeys (own, and others' with permission) and a pointer to the audit log.
 - **Setup** (`onboarding@1`): the engine's own setup questions, one prompt at a time, rendered only by kind and fields (never by a step's title or position), with the engine's progress as a timeline (down the side on wide screens, "Step x of y" over a segment per step on narrow ones; a step is named by the title this visit saw for it, else its number, and steps ahead are never named), Back on the start side and the step's one forward action on the end side as in the agent wizard, its work as a step list while it is busy (a failure stays above the next prompt), the facts of a step as a quiet label and value list, and other ways through a step as secondary actions or as a link to the engine's own page in a new tab. A secret is a masked field whose value lives only in the input and is emptied on submit. A step of a kind the UI does not know says it needs a newer UI and names `ptbk onboarding --id <engine-id>` on the host. While the engine has no project (`canDefer: false`) setup is the whole app: the shell shrinks to the lockup, engine switcher, language and sign-out, every path leads to setup, and the answers are kept for the next visit.
 - **The engine's browser** (`browser-tab@1`, draft, [ADR 0019](../adr/0019-live-sessions-inside-the-tunnel.md)): no page in the navigation; it shows where the work is. An agent stuck on a login or captcha asks for help on Home's "Needs you" and on its run or chat (reason, site, its message as text), with "Take over" behind step-up and Dismiss in the overflow menu. The run and the chat list the agent's open tabs with "Watch". The viewer draws the tab on a canvas, states plainly whether the member watches or is in control, says why a page is hidden or a session ended, and shows the run and chat the tab belongs to. While a session is live, every other page carries a slim line ("You're controlling the agent's browser on shop.example") with Open and End. The owner opens a fresh tab to sign in from a Wallet login's menu. Without the capability, none of it appears.
-- **Settings:** what you change: the update policy (with `security.read`, editable with `settings.manage`), language and theme.
+- **Inbox** (`notifications@1`, [ADR 0027](../adr/0027-notifications.md)): what waits for the member, newest first, with an unseen count beside its navigation entry. Each item is its title and detail as text, its kind and "For the project" quietly, a relative time, and a link to where it is handled (the chat, run, task or the AI tool's sign-in); new ones a little stronger. Showing an item marks it seen. Nothing of it leaves the engine. Without the capability, none of it appears.
+- **Settings:** what you change: the update policy (with `security.read`, editable with `settings.manage`), language and theme, and for the owner (`notifications@1`, `settings.manage`) whether heartbeats tell the dashboard how many things wait for whom, with a link to the last heartbeat.
 
 ## Trust mark
 
@@ -77,6 +78,11 @@ It carries an **engine fingerprint**: a visual pattern and a short code derived 
 ## Dashboard (app.ptbk.io)
 
 Same design system, simpler: sign-up and sign-in with passkeys, engines list with live status and fingerprints, add engine (link code and install command), billing (Stripe), account. It links into engines; it never shows engine content.
+
+- **Notifications** (ADR 0027): a bell in the header with a dot while something is unseen. Its panel (a sheet on the bottom edge on phones) lists the active organization's open notifications, one line each from the kind's own copy, with Open; a project's engine counts are one line ("2 things need you in Marketing site") that opens the project. Opening it marks them seen. Its footer leads to the page and the settings. The org switcher dots other organizations with something unseen.
+  - `/notifications` (U-30) lists them by day (Today, Yesterday, then dates). Each row has an icon in its tone (danger: offline, plan limit; warning: something waits; success: online again; neutral: people), the line with the project as a chip, how long an outage lasted, and the relative time with the exact one on hover. Unread rows have a dot and more weight. Following a row or "Mark all as read" marks them seen; looking does not. All / Unread is a segmented control.
+  - "Notification settings" is a side panel (`/notifications?settings=1`, where emails and Account settings link), grouped by topic, one row per kind with an Off / In app / Email control and the role's default marked, per organization.
+  - An email's unsubscribe link asks before it stops anything.
 
 ## Visual identity
 
@@ -159,6 +165,11 @@ Visual identity v1 ([U-17](../plan/tasks/U-17-visual-identity.md), decided with 
 ## Responsive
 
 Works from 360 px. Mobile-first for chat, agent status, runs and their actions, and notifications; desktop-optimised but usable for the Book editor and wide tables (which become cards).
+
+- **Nothing scrolls sideways.** Only a code block, a run's output or a tab strip may scroll inside itself; each app's `test:csp` suite walks the main screens at 375 and 360 px (`phone.spec.ts`).
+- **Touch:** on a coarse pointer, buttons, inputs, menu items and navigation grow to 40–44 px, and fields use 16 px text so Safari does not zoom into them. Nothing needs a hover: a tap does the trigger's own thing (opens the agent), and a long press opens its hovercard.
+- **Dialogs are sheets** on the bottom edge below 640 px: the full width, with their actions where the thumb is.
+- **Headers keep one row:** where actions crowd a title on a phone, a well-known icon (stop, sign out) or the first word of a label stands in, and the accessible name stays whole.
 
 ## Motion
 
