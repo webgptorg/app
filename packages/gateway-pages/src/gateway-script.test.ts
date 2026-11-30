@@ -286,12 +286,14 @@ describe('setup page', () => {
         expect(requests.map(({ path }) => path)).toEqual(['/setup/options']);
     });
 
-    it('tries again with a fresh challenge', async () => {
+    it('prepares new options for a click when the browser rejects an asynchronous retry', async () => {
         const requests = fakeEngine({
             '/setup/options': [
                 { status: 200, body: { options: OPTIONS } },
                 { status: 200, body: { options: { ...OPTIONS, challenge: 'c2Vjb25k' } } },
+                { status: 200, body: { options: { ...OPTIONS, challenge: 'dGhpcmQ' } } },
             ],
+            '/setup/verify': { status: 200, body: {} },
         });
         const webauthn = fakeWebAuthn({ register: new DOMException('closed', 'NotAllowedError') });
         await open('setup.html', `/setup#${SECRET}`);
@@ -299,11 +301,19 @@ describe('setup page', () => {
         click('create');
         await expectState('cancelled');
         click('retry');
-        await expectState('cancelled');
-        expect(requests.map(({ path }) => path)).toEqual(['/setup/options', '/setup/options']);
+        await expectState('valid');
+        expect(webauthn.startRegistration).toHaveBeenCalledTimes(2);
+        expect(requests.map(({ path }) => path)).toEqual(['/setup/options', '/setup/options', '/setup/options']);
         expect(webauthn.startRegistration).toHaveBeenLastCalledWith({
             optionsJSON: { ...OPTIONS, challenge: 'c2Vjb25k' },
         });
+        webauthn.startRegistration.mockResolvedValueOnce(CREDENTIAL);
+        click('create');
+        await expectState('done');
+        expect(webauthn.startRegistration).toHaveBeenLastCalledWith({
+            optionsJSON: { ...OPTIONS, challenge: 'dGhpcmQ' },
+        });
+        expect(requests.filter(({ path }) => path.endsWith('/verify'))).toHaveLength(1);
     });
 
     it('ignores a second click while the passkey prompt is open', async () => {
@@ -499,7 +509,7 @@ describe('sign-in page', () => {
         click('confirm');
         await expectState('cancelled');
         click('retry');
-        await expectState('cancelled');
+        await expectState('ready');
     });
 
     it('shows the ways forward under the button and after a failed prompt, never while it is open', async () => {
