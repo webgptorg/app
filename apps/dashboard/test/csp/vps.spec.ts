@@ -47,6 +47,18 @@ for (const outcome of ['created', 'declined'] as const) {
                 }
                 return;
             }
+            if (path === linkPath + '/vps') {
+                const created = outcome === 'created' && submissions > 0;
+                await route.fulfill({
+                    json: {
+                        reservation: created
+                            ? { provider: 'digitalocean', startedAt: Date.now(), resourceId: '123' }
+                            : null,
+                        offer: created ? null : { provider: 'digitalocean' },
+                    },
+                });
+                return;
+            }
             if (path === linkPath) {
                 await route.fulfill({
                     json: submissions
