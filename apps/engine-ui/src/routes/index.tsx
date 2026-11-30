@@ -12,6 +12,7 @@ import { AGENT_LOOK_PARAMS } from '../features/home/agent-look-params';
 import { agentListQueryOptions } from '../features/agents/agents-queries';
 import { chatListQueryOptions } from '../features/chat/chat-queries';
 import { knownPermissions } from '../features/session/permissions';
+import { securityOverviewQueryOptions } from '../features/security/security-queries';
 import { meQueryOptions } from '../features/session/session-queries';
 
 export const Route = createFileRoute('/')({
@@ -39,6 +40,8 @@ export const Route = createFileRoute('/')({
         if (access.can('agents.read')) {
             prefetch(queryClient.query(agentListQueryOptions(engineApi, AGENT_LOOK_PARAMS)));
             if (homeVariant(knownPermissions(me.permissions)) === 'control-center') {
+                // The one wait: the update banner sits above everything, so arriving late it pushed the page down.
+                await queryClient.query(securityOverviewQueryOptions(engineApi)).catch(() => undefined);
                 prefetch(loadActivityFeed());
                 prefetch(queryClient.infiniteQuery(activityFeedQueryOptions(engineApi, deps.area)));
             }
