@@ -26,6 +26,7 @@ async function fixture(scenario: 'ok' | 'price' | 'rejected' | 'unknown' | 'old'
         if (url.includes('/sizes?'))
             return Response.json({
                 sizes: [
+                    { slug: 'unrelated-plan', available: false, price_monthly: null },
                     {
                         slug: DIGITALOCEAN.size,
                         price_monthly: scenario === 'price' ? 48 : 24,

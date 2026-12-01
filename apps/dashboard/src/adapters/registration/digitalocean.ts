@@ -65,14 +65,22 @@ export function digitalOceanProvider(
         async checkPrice(grant, signal) {
             const response = await request(api + '/sizes?per_page=200', { headers: bearer(grant.token) }, signal);
             if (!response.ok) return false;
-            const sizes = z.object({ sizes: z.array(size).max(200) }).parse(await json(response)).sizes;
-            return sizes.some(
-                (s) =>
-                    s.slug === DIGITALOCEAN.size &&
-                    s.available &&
-                    s.regions.includes(DIGITALOCEAN.region) &&
-                    s.price_monthly <= DIGITALOCEAN.monthlyUsd &&
-                    s.price_hourly <= DIGITALOCEAN.hourlyUsd,
+            const sizes = z.object({ sizes: z.array(z.unknown()).max(200) }).parse(await json(response)).sizes;
+            const plan = size.safeParse(
+                sizes.find(
+                    (entry) =>
+                        typeof entry === 'object' &&
+                        entry !== null &&
+                        'slug' in entry &&
+                        entry.slug === DIGITALOCEAN.size,
+                ),
+            );
+            return (
+                plan.success &&
+                plan.data.available &&
+                plan.data.regions.includes(DIGITALOCEAN.region) &&
+                plan.data.price_monthly <= DIGITALOCEAN.monthlyUsd &&
+                plan.data.price_hourly <= DIGITALOCEAN.hourlyUsd
             );
         },
         bootstrap: (release, code, grant) => cloudInit(release, origin, code, grant.ownerDigest),

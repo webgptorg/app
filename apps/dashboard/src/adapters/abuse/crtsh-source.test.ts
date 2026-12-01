@@ -28,7 +28,7 @@ describe('createCrtShSource (recorded fixture)', () => {
         expect(calls.map((call) => call.url)).toEqual([
             'https://crt.sh/?q=%25.engines.ptbk.test&output=json&exclude=expired',
         ]);
-        expect(calls[0]?.init.redirect).toBe('error');
+        expect(calls[0]?.init.redirect).toBe('manual');
         expect(calls[0]?.init.headers).toEqual({ Accept: 'application/json', 'User-Agent': 'test-agent' });
         expect(page.cursor).toBe('15000001005');
         expect(page.issuances).toHaveLength(5);

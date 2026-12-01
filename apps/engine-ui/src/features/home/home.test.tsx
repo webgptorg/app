@@ -339,6 +339,20 @@ describe('home', { timeout: TIMEOUT_MS }, () => {
         expect(within(region).queryByText('Nothing waits on you.')).toBeNull();
     });
 
+    it('draws what waits on the member at once, never item by item as each source answers', async () => {
+        const slow = defineFeature({
+            id: 'fake-slow',
+            requires: {},
+            attention: { id: 'slow', useAttention: () => ({ count: 0, to: '/audit', pending: true }) },
+        });
+        const engine = createHomeEngine();
+        renderWithProviders({ path: '/', engineApi: engine.client, features: [...FEATURES, slow] });
+
+        const region = await needsYou();
+        expect(await within(await feed()).findAllByRole('listitem')).not.toHaveLength(0);
+        expect(within(region).queryAllByRole('listitem')).toEqual([]);
+    });
+
     it('lists recent chats with their agents, a calm preview and the time, naming an untitled one by its words', async () => {
         const engine = createHomeEngine();
         engine.spies.chats.mockImplementation(async (query, signal) => {
@@ -385,7 +399,9 @@ describe('home', { timeout: TIMEOUT_MS }, () => {
         const { container } = renderWithProviders({ path: '/', engineApi });
 
         const region = await needsYou();
-        expect(await within(region).findAllByText(HOSTILE)).toHaveLength(2);
+        await waitFor(() => {
+            expect(within(region).getAllByText(HOSTILE)).toHaveLength(2);
+        });
         expect(container.querySelector('img[src="x"], script')).toBeNull();
     });
 

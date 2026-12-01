@@ -1,6 +1,6 @@
 # 0029. Who can provision a customer's DigitalOcean Droplet?
 
-- **Status:** Proposed
+- **Status:** Approved for a staging trial on 2026-12-01
 - **Date:** 2026-11-28
 
 ## Context
@@ -9,7 +9,7 @@ An owner should be able to create a VPS, pair a new project and enroll the first
 
 ## Decision
 
-The proposal in [PR 377](https://github.com/webgptorg/app/pull/377) gives the dashboard Worker the provisioning grant for one request. After the customer authorizes their team and confirms the quoted price, the Worker exchanges the public client's PKCE code, checks the live plan and reserves the launch. It sends DigitalOcean the selected image, size, region and cloud-init. An uncertain create response keeps the reservation so a retry cannot create a second paid Droplet for that link.
+The approved design in [PR 377](https://github.com/webgptorg/app/pull/377) gives the dashboard Worker the provisioning grant for one request. After the customer authorizes their team and confirms the quoted price, the Worker exchanges the public client's PKCE code, checks the live plan and reserves the launch. It sends DigitalOcean the selected image, size, region and cloud-init. An uncertain create response keeps the reservation so a retry cannot create a second paid Droplet for that link.
 
 The Worker reads the access token in memory, discards the refresh token and requests revocation when it finishes. DigitalOcean gives a public client's access token a one-hour lifetime. Its create and prerequisite read scopes apply across the team. A compromised Worker could use the grant to create other billable machines, read cloud metadata, retain credentials or replace the bootstrap. Revocation cannot undo a Droplet already created. [DigitalOcean OAuth](https://docs.digitalocean.com/reference/api/oauth/) · [Required scopes](https://docs.digitalocean.com/reference/api/scopes/droplet/create/)
 
@@ -23,7 +23,7 @@ DigitalOcean receives the one-time pairing code and a digest binding the commiss
 
 ## Consequences
 
-Reviewers must decide whether the dashboard may hold this grant or whether provisioning should move to one of the alternatives. The proposal applies only to the DigitalOcean launch option.
+Pavol approved the short-lived, limited grant and one paid walkthrough on a dedicated test team. The walkthrough uses a single Droplet with optional paid add-ons disabled. Production rollout requires the completed walkthrough and the maintainer's review.
 
 After 20 minutes without pairing, the dashboard stops waiting, preserves the DigitalOcean management link and offers a fresh pairing. The old reservation remains recorded so an ambiguous response cannot lead to a repeat charge.
 

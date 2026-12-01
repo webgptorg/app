@@ -160,7 +160,7 @@ The engine alone decides who may use it. People sign in to the engine with passk
 
 We never see the engine's setup secret. By default the dashboard tab that showed the install command also makes a second one-time secret, keeps it only in that tab and gives the engine just its SHA-256 through us; once the engine is reachable, that tab opens the setup page itself, so an owner on a server copies nothing out of SSH ([ADR 0023](../adr/0023-owner-setup-handoff.md)). Our servers still never see a secret that grants anything. What changes: for the 30 minutes after pairing, code we serve on the dashboard could claim the owner seat, but only of an engine paired from that page, only while it has no owner, and visibly (the real owner is locked out, the engine audits the setup as a handoff and says so in its terminal). That code already renders the command you paste into a root shell, so it gains nothing it could not take already. With strict mode or the engine's handoff setting off, only someone at the engine's computer can claim the owner seat.
 
-The proposed DigitalOcean quick launch gives the dashboard temporary authority to create a Droplet in the customer's team. The VM bootstrap binds the new engine to the commissioning cloud account. The engine verifies the same user and team directly with DigitalOcean and checks their access to the instance identified by guest metadata before issuing its setup link on its own origin. This first-owner path closes permanently after enrollment. The provisioning trust decision is under review in [ADR 0029](../adr/0029-digitalocean-provisioning.md).
+DigitalOcean quick launch gives the dashboard temporary authority to create a Droplet in the customer's team. The VM bootstrap binds the new engine to the commissioning cloud account. The engine verifies the same user and team directly with DigitalOcean and checks their access to the instance identified by guest metadata before issuing its setup link on its own origin. This first-owner path closes permanently after enrollment. The provisioning design is approved for staging verification in [ADR 0029](../adr/0029-digitalocean-provisioning.md).
 
 **Devices, members and recovery**
 
@@ -247,7 +247,7 @@ Our platform has no command channel into the engine. The limited API from the or
 
 The heartbeat carries no names, prompts, free text or error messages. The engine enforces the schema in open-source code, and the engine UI shows the owner the exact last payload sent. The schema is public and versioned, and any new field ships in the release notes. Agent count and availability are decided; further aggregated statistics stay open and are added only for a real product need.
 
-**The platform cannot:** create, read or change agents; start tasks; read logs or outputs; open a shell; add users or passkeys; or push config. It can only cut transport, stop billing and, unless the engine owner switches it off, remove members it brought in ([ADR 0018](../adr/0018-teams-and-member-access.md)).
+**The platform cannot on a running engine:** create, read or change agents; start tasks; read logs or outputs; open a shell; add users or passkeys; or push config. It can cut transport, stop billing and, unless the engine owner switches it off, remove members it brought in ([ADR 0018](../adr/0018-teams-and-member-access.md)). During a DigitalOcean quick launch the dashboard uses the team's temporary grant to create one Droplet and supply its first-boot instructions ([ADR 0029](../adr/0029-digitalocean-provisioning.md)).
 
 **Engine-side rules from the original brief**, now enforced by the engine for its own UI:
 
@@ -270,6 +270,8 @@ We see who pays, which engines exist, whether they are healthy, and how much tra
 | Engine IP, tunnel connect and disconnect times | Relay | Operations, abuse | 7 days |
 | Browser IPs, connection times and byte counts per engine | Relay | Abuse handling only | 24 h, not linked to accounts |
 | SNI hostname | Relay (and the network until ECH) | Routing | Not stored |
+| DigitalOcean Droplet ID, when returned by the provider | DigitalOcean provisioning response | Track the launch reservation and link to cloud management | Lifetime of the pairing record |
+| DigitalOcean provisioning access token | One-time OAuth exchange | Check the selected plan and create the Droplet | Held in memory for the request, then revocation is requested |
 
 **Minimisation:** the relay keeps no access logs by default. Byte counts are aggregated per day. The hostname uses a key-derived ID, not the user's or company's name. TLS record sizes and timing stay visible; padding is out of scope for v0.
 

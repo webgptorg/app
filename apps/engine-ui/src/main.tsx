@@ -15,6 +15,14 @@ applyTheme(readThemePreference(storage), document.documentElement, matchMedia);
 
 document.documentElement.dataset['uiVersion'] = __PTBK_UI_VERSION__;
 
+// The browser fetches a web font only once text needs it, after the route's chunks and data, so on a busy engine Inter
+// swaps in under text already drawn in its fallback. The fallback matches its metrics on average, not glyph by glyph,
+// so lines can still rewrap. Asked for now, while the app is still starting, the fonts are there before any text is.
+// The sample covers Czech's letters too.
+for (const family of ['Inter Variable', 'JetBrains Mono Variable']) {
+    void document.fonts.load(`1em "${family}"`, 'Aa čřšžůě').catch(() => undefined);
+}
+
 const container = document.getElementById('root');
 if (container === null) {
     throw new Error('index.html has no #root element');
