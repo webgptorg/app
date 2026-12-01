@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { overLimitSchema, planIdSchema, planNameSchema } from '../billing';
 import { METERS, meterIdSchema } from '../metering';
+import { defineRoute, NO_INPUT } from './contract';
 import { USAGE_HISTORY_DAYS } from './usage';
 
 /** D-44's staff console: rows per page of `GET /api/admin/organizations`. */
@@ -127,3 +128,30 @@ export const adminOrganizationDetailSchema = z.strictObject({
     ),
 });
 export type AdminOrganizationDetail = z.infer<typeof adminOrganizationDetailSchema>;
+
+/**
+ * D-44's staff console: every organization with its owners, plan or licence and meters against its limits, for sales.
+ * Kept out of `apiRoutes` so its schemas load with the admin pages, not with every page's shell.
+ */
+export const adminOrganizationRoutes = {
+    adminListOrganizations: defineRoute({
+        method: 'GET',
+        path: '/api/admin/organizations',
+        auth: 'session',
+        permission: 'admin.organizations.read',
+        rateLimit: null,
+        input: { ...NO_INPUT, query: adminOrganizationListQuerySchema },
+        output: adminOrganizationPageSchema,
+        errorCodes: [],
+    }),
+    adminGetOrganization: defineRoute({
+        method: 'GET',
+        path: '/api/admin/organizations/:orgId',
+        auth: 'session',
+        permission: 'admin.organizations.read',
+        rateLimit: null,
+        input: { ...NO_INPUT, params: z.strictObject({ orgId: orgIdViewSchema }) },
+        output: adminOrganizationDetailSchema,
+        errorCodes: [],
+    }),
+} as const;
