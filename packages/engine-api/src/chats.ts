@@ -45,7 +45,7 @@ function keyFitsKind(participant: { readonly kind: string; readonly key: string 
         ? participant.key === USER_PARTICIPANT_KEY
         : AgentId.safeParse(participant.key).success;
 }
-const KEY_MISMATCH = { message: "an agent's key is its AgentId and the User's is `user`", path: ['key'] };
+const KEY_MISMATCH = { error: "an agent's key is its AgentId and the User's is `user`", path: ['key'] };
 
 /**
  * Who speaks in a thread: any agent (ordinary, core such as Chatter, the built-in Expert) or the User. The User never
@@ -112,7 +112,7 @@ const replyStepFields = {
 export const ReplyStep = z
     .strictObject({ kind: z.enum(REPLY_STEP_KINDS), ...replyStepFields, level: z.enum(REPLY_STEP_LEVELS) })
     .refine((step) => (step.kind === 'tool') === (step.tool !== null), {
-        message: 'a tool step names its tool and no other step does',
+        error: 'a tool step names its tool and no other step does',
         path: ['tool'],
     });
 export type ReplyStep = z.infer<typeof ReplyStep>;
