@@ -25,6 +25,8 @@ import { DEV_RATE_LIMIT_HMAC_KEY, parseConfig } from '../config';
 import { authLinks } from '../deps';
 import { createMemoryDashboardMetrics } from '../../adapters/monitoring/memory-dashboard-metrics';
 import { createHttpApp } from './create-http-app';
+import { ADVISORY_ORG_PLANS } from '../../domain/billing/org-plans';
+import { createMemoryOrganizationDirectoryStore } from '../../testing/memory-organization-directory-store';
 
 const clock = { nowMs: () => 0 };
 
@@ -78,6 +80,14 @@ function app(options: {
         devOutbox: null,
         billing,
         entitlements,
+        orgPlans: ADVISORY_ORG_PLANS,
+        organizationDirectory: createMemoryOrganizationDirectoryStore({
+            orgs: () => [],
+            users: () => [],
+            memberships: () => [],
+            activeDays: () => [],
+            meterDays: () => [],
+        }),
         ...registration,
         teams: createMemoryTeamStore({ auth: auth.state, registration: registration.state }),
         memberKey: () => Promise.resolve(null),
