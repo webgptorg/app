@@ -2,7 +2,7 @@
 
 - **Lane:** D · **Module:** `apps/dashboard` · **Milestone:** M5
 - **Depends on:** D-40, I-05
-- **Status:** in progress (feat/d-44-admin-console)
+- **Status:** done (#427)
 - **Spec:** ADR [0025](../../adr/0025-metering-and-subscriptions.md) ("A future admin console lists organizations over a limit, for sales"; sudden drops flagged), ADR [0021](../../adr/0021-website-license-authority.md) (licences are advisory, read server side and cached), ADR [0017](../../adr/0017-billing-entitlements.md); [engineering.md](../../engineering.md#request-handling-every-http-endpoint); [docs/design/ui.md](../../design/ui.md)
 
 ## Goal
@@ -42,9 +42,9 @@ Out of scope: manual grants, contacting an organization from the console, CSV ex
 
 ## Acceptance criteria
 
-- [ ] Non-admins, including organization owners, get 403 on both routes; signed-out callers 401.
-- [ ] Over-limit computation: under, at and over an org quota, a per-project quota, unlimited, unreported counts, the licence's `exceeded`, and an organization without history rows.
-- [ ] The drop rule: below 5, at half, more than half, a drop within the latest day, a rise.
-- [ ] Search, the over-limit filter, every sort and pagination (first, middle, last page, a stale cursor) are tested.
-- [ ] No website request on either route; no engine content in either response (strict output schemas).
+- [x] Non-admins, including organization owners, get 403 on both routes; signed-out callers 401.
+- [x] Over-limit computation: under, at and over an org quota, a per-project quota, unlimited, unreported counts, the licence's `exceeded`, and an organization without history rows.
+- [x] The drop rule: below 5, at half, more than half, a drop within the latest day, a rise.
+- [x] Search, the over-limit filter, every sort and pagination (first, middle, last page, a stale cursor) are tested.
+- [x] No website request on either route; no engine content in either response (strict output schemas).
 - [ ] The screens, with screenshots, approved by Seb.
