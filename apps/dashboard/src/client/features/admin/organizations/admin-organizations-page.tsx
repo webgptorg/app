@@ -11,7 +11,7 @@ import {
     type AdminOrganizationSort,
 } from '../../../../shared/api/admin-organizations';
 import { useApiClient } from '../../../api/api-client-context';
-import { adminOrganizationsQuery } from '../../../api/queries';
+import { adminOrganizationsQuery } from './organization-queries';
 import { useBrowser } from '../../../core/browser';
 import { Link } from '../../../core/link';
 import { Page } from '../../shell/page';

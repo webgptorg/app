@@ -1,9 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router';
 
 import {
+    ADMIN_ORGANIZATION_CURSOR,
     ADMIN_ORGANIZATIONS_SEARCH_MAX,
-    adminOrganizationCursorSchema,
-} from '../../../../../shared/api/admin-organizations';
+} from '../../../../../shared/api/admin-organization-view';
 import {
     AdminOrganizationsPage,
     type AdminOrganizationsSearch,
@@ -20,9 +20,7 @@ function parseSearch(search: Readonly<Record<string, unknown>>): AdminOrganizati
         ...(text === '' ? {} : { q: text }),
         ...(over === 1 || over === '1' ? { over: 1 } : {}),
         ...(sortId === undefined ? {} : { sort: sortId }),
-        ...(typeof cursor === 'string' && adminOrganizationCursorSchema.safeParse(cursor).success && cursor !== '0'
-            ? { cursor }
-            : {}),
+        ...(typeof cursor === 'string' && ADMIN_ORGANIZATION_CURSOR.test(cursor) && cursor !== '0' ? { cursor } : {}),
     };
 }
 

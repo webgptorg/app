@@ -4,7 +4,6 @@ import type { RouteContract, RouteResponse } from '../../shared/api/contract';
 import type { CommonProblemCode } from '../../shared/api/problem';
 import { apiRoutes } from '../../shared/api/routes';
 import type { SessionView } from '../../shared/api/routes';
-import type { AdminOrganizationListQuery } from '../../shared/api/admin-organizations';
 import type { ApiClient, ApiOutcome } from './api-client';
 import { useApiClient } from './api-client-context';
 
@@ -63,8 +62,6 @@ export const queryKeys = {
     license: ['license'] as const,
     websitePending: ['website-access', 'pending'] as const,
     adminBilling: ['admin', 'billing'] as const,
-    adminOrganizations: (query: AdminOrganizationListQuery) => ['admin', 'organizations', query] as const,
-    adminOrganization: (orgId: string) => ['admin', 'organization', orgId] as const,
     engines: ['engines'] as const,
     engine: (engineId: string) => ['engines', engineId] as const,
     devEmails: ['dev', 'emails'] as const,
@@ -202,23 +199,6 @@ export function adminBillingQuery(client: ApiClient) {
     return queryOptions({
         queryKey: queryKeys.adminBilling,
         queryFn: async ({ signal }) => dataOrThrow(await client.call(apiRoutes.adminBilling, {}, signal)).organizations,
-    });
-}
-
-/** D-44's staff console: one page of organizations, computed by the server for the search, filter and sort. */
-export function adminOrganizationsQuery(client: ApiClient, query: AdminOrganizationListQuery) {
-    return queryOptions({
-        queryKey: queryKeys.adminOrganizations(query),
-        queryFn: async ({ signal }) =>
-            dataOrThrow(await client.call(apiRoutes.adminListOrganizations, { query }, signal)),
-    });
-}
-
-export function adminOrganizationQuery(client: ApiClient, orgId: string) {
-    return queryOptions({
-        queryKey: queryKeys.adminOrganization(orgId),
-        queryFn: async ({ signal }) =>
-            dataOrThrow(await client.call(apiRoutes.adminGetOrganization, { params: { orgId } }, signal)),
     });
 }
 

@@ -2,12 +2,12 @@ import { EngineId } from '@ptbk/protocol';
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import type {
-    AdminMeterSummary,
-    AdminOrganization,
-    AdminOrganizationDetail,
+import {
+    adminOrganizationRoutes,
+    type AdminMeterSummary,
+    type AdminOrganization,
+    type AdminOrganizationDetail,
 } from '../../../../shared/api/admin-organizations';
-import { apiRoutes } from '../../../../shared/api/routes';
 import type { MeterId } from '../../../../shared/metering';
 import { expectNoAxeViolations } from '../../../testing/axe';
 import { session } from '../../../testing/fixtures';
@@ -63,7 +63,7 @@ describe('the staff organizations list (D-44)', () => {
         const app = renderApp({
             path: '/admin/organizations',
             session: ADMIN,
-            script: (api) => api.on(apiRoutes.adminListOrganizations, page([organization(), QUIET_ORG])),
+            script: (api) => api.on(adminOrganizationRoutes.adminListOrganizations, page([organization(), QUIET_ORG])),
         });
         const table = within(await screen.findByRole('table', { name: 'Organizations' }));
         const acme = within((await table.findByRole('link', { name: 'Acme' })).closest('tr') as HTMLElement);
@@ -78,7 +78,7 @@ describe('the staff organizations list (D-44)', () => {
         expect(quiet.getByText('No owner')).toBeTruthy();
         expect(quiet.getByText('Billing off')).toBeTruthy();
         expect(quiet.queryByText('Over limit')).toBeNull();
-        expect(app.api.callsTo(apiRoutes.adminListOrganizations)).toEqual([{ query: {} }]);
+        expect(app.api.callsTo(adminOrganizationRoutes.adminListOrganizations)).toEqual([{ query: {} }]);
         await expectNoAxeViolations(app.container);
     });
 
@@ -86,15 +86,15 @@ describe('the staff organizations list (D-44)', () => {
         const app = renderApp({
             path: '/admin/organizations?over=1&q=acme&sort=bogus&cursor=x',
             session: ADMIN,
-            script: (api) => api.on(apiRoutes.adminListOrganizations, page([organization()])),
+            script: (api) => api.on(adminOrganizationRoutes.adminListOrganizations, page([organization()])),
         });
         expect(await screen.findByRole('link', { name: 'Acme' })).toBeTruthy();
-        expect(app.api.callsTo(apiRoutes.adminListOrganizations)).toEqual([
+        expect(app.api.callsTo(adminOrganizationRoutes.adminListOrganizations)).toEqual([
             { query: { search: 'acme', filter: 'over-limit' } },
         ]);
         await app.user.selectOptions(screen.getByRole('combobox', { name: 'Sort' }), 'Name');
         await waitFor(() => {
-            expect(app.api.callsTo(apiRoutes.adminListOrganizations).at(-1)).toEqual({
+            expect(app.api.callsTo(adminOrganizationRoutes.adminListOrganizations).at(-1)).toEqual({
                 query: { search: 'acme', filter: 'over-limit', sort: 'name' },
             });
         });
@@ -105,14 +105,16 @@ describe('the staff organizations list (D-44)', () => {
             path: '/admin/organizations',
             session: ADMIN,
             script: (api) =>
-                api.on(apiRoutes.adminListOrganizations, (input) =>
+                api.on(adminOrganizationRoutes.adminListOrganizations, (input) =>
                     input.query.search === undefined ? page([organization()]) : page([]),
                 ),
         });
         await screen.findByRole('link', { name: 'Acme' });
         await app.user.type(screen.getByRole('searchbox', { name: 'Search name or owner email' }), 'nobody');
         expect(await screen.findByText('No organization matches', {}, { timeout: 3000 })).toBeTruthy();
-        expect(app.api.callsTo(apiRoutes.adminListOrganizations).at(-1)).toEqual({ query: { search: 'nobody' } });
+        expect(app.api.callsTo(adminOrganizationRoutes.adminListOrganizations).at(-1)).toEqual({
+            query: { search: 'nobody' },
+        });
         await app.user.click(screen.getByRole('button', { name: 'Show all' }));
         expect(await screen.findByRole('link', { name: 'Acme' })).toBeTruthy();
     });
@@ -121,12 +123,14 @@ describe('the staff organizations list (D-44)', () => {
         const app = renderApp({
             path: '/admin/organizations',
             session: ADMIN,
-            script: (api) => api.on(apiRoutes.adminListOrganizations, page([organization()], '50')),
+            script: (api) => api.on(adminOrganizationRoutes.adminListOrganizations, page([organization()], '50')),
         });
         await screen.findByRole('link', { name: 'Acme' });
         await app.user.click(screen.getByRole('button', { name: /next/i }));
         await waitFor(() => {
-            expect(app.api.callsTo(apiRoutes.adminListOrganizations).at(-1)).toEqual({ query: { cursor: '50' } });
+            expect(app.api.callsTo(adminOrganizationRoutes.adminListOrganizations).at(-1)).toEqual({
+                query: { cursor: '50' },
+            });
         });
     });
 
@@ -134,7 +138,7 @@ describe('the staff organizations list (D-44)', () => {
         renderApp({
             path: '/admin/organizations',
             session: ADMIN,
-            script: (api) => api.on(apiRoutes.adminListOrganizations, problem(500, 'internal')),
+            script: (api) => api.on(adminOrganizationRoutes.adminListOrganizations, problem(500, 'internal')),
         });
         expect(await screen.findByText('The organizations could not be loaded.', {}, { timeout: 5000 })).toBeTruthy();
     });
@@ -142,7 +146,7 @@ describe('the staff organizations list (D-44)', () => {
     it('does not exist for anyone else, and asks the API for nothing', async () => {
         const app = renderApp({ path: '/admin/organizations', session: session() });
         expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeTruthy();
-        expect(app.api.callsTo(apiRoutes.adminListOrganizations)).toEqual([]);
+        expect(app.api.callsTo(adminOrganizationRoutes.adminListOrganizations)).toEqual([]);
     });
 
     it('is linked from the admin tools, with billing off too', async () => {
@@ -191,7 +195,7 @@ describe('one organization for staff (D-44)', () => {
         const app = renderApp({
             path: `/admin/organizations/${ACME}`,
             session: ADMIN,
-            script: (api) => api.on(apiRoutes.adminGetOrganization, ok(detail())),
+            script: (api) => api.on(adminOrganizationRoutes.adminGetOrganization, ok(detail())),
         });
         expect(await screen.findByRole('heading', { name: 'Acme', level: 1 })).toBeTruthy();
         expect(screen.getByText('cfo@acme.test')).toBeTruthy();
@@ -200,7 +204,9 @@ describe('one organization for staff (D-44)', () => {
         const projects = within(screen.getByRole('link', { name: 'Sales bots' }).closest('tr') as HTMLElement);
         expect(projects.getByText('12 of 10, over the limit')).toBeTruthy();
         expect(screen.getByText('peak 12')).toBeTruthy();
-        expect(app.api.callsTo(apiRoutes.adminGetOrganization)).toContainEqual({ params: { orgId: ACME } });
+        expect(app.api.callsTo(adminOrganizationRoutes.adminGetOrganization)).toContainEqual({
+            params: { orgId: ACME },
+        });
         await expectNoAxeViolations(app.container);
     });
 
@@ -208,7 +214,7 @@ describe('one organization for staff (D-44)', () => {
         renderApp({
             path: `/admin/organizations/${QUIET}`,
             session: ADMIN,
-            script: (api) => api.on(apiRoutes.adminGetOrganization, problem(404, 'not-found')),
+            script: (api) => api.on(adminOrganizationRoutes.adminGetOrganization, problem(404, 'not-found')),
         });
         expect(await screen.findByText('No organization has this ID.')).toBeTruthy();
     });
@@ -219,7 +225,7 @@ describe('one organization for staff (D-44)', () => {
             session: ADMIN,
             script: (api) =>
                 api.on(
-                    apiRoutes.adminGetOrganization,
+                    adminOrganizationRoutes.adminGetOrganization,
                     ok(
                         detail({
                             organization: QUIET_ORG,
@@ -239,6 +245,6 @@ describe('one organization for staff (D-44)', () => {
     it('treats a malformed ID as a missing page', async () => {
         const app = renderApp({ path: '/admin/organizations/NOT-AN-ID', session: ADMIN });
         expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeTruthy();
-        expect(app.api.callsTo(apiRoutes.adminGetOrganization)).toEqual([]);
+        expect(app.api.callsTo(adminOrganizationRoutes.adminGetOrganization)).toEqual([]);
     });
 });
