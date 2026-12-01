@@ -17,7 +17,12 @@ import { HOME_TASK_LIMIT } from '../features/home/use-home-tasks';
 import { runListQueryOptions } from '../features/runs/runs-queries';
 import { securityOverviewQueryOptions } from '../features/security/security-queries';
 import { taskListQueryOptions } from '../features/tasks/tasks-queries';
-import { inviteListQueryOptions, memberListQueryOptions } from '../features/members/members-queries';
+import {
+    accessRequestListQueryOptions,
+    inviteListQueryOptions,
+    memberListQueryOptions,
+} from '../features/members/members-queries';
+import { openHelpRequestsQueryOptions, WATCH_REQUIREMENT } from '../features/browser/browser-queries';
 import { walletQueryOptions } from '../features/wallet/wallet-queries';
 import { meQueryOptions } from '../features/session/session-queries';
 
@@ -63,6 +68,11 @@ export const Route = createFileRoute('/')({
         // The guide's line sits above the composer; it decides what to show from these.
         if (access.can('agents.read')) {
             section(queryClient.query(agentListQueryOptions(engineApi, { origin: 'content', limit: 1 })));
+        }
+        // "Needs you" waits for its every source before it draws, so its own lists belong in the wait too.
+        if (isAllowed(WATCH_REQUIREMENT, access)) section(queryClient.query(openHelpRequestsQueryOptions(engineApi)));
+        if (isAllowed({ capability: KNOWN_CAPABILITIES.accessRequests, permission: 'members.manage' }, access)) {
+            section(queryClient.query(accessRequestListQueryOptions(engineApi)));
         }
         if (isAllowed({ capability: KNOWN_CAPABILITIES.wallet, permission: 'wallet.manage' }, access)) {
             section(queryClient.query(walletQueryOptions(engineApi)));
