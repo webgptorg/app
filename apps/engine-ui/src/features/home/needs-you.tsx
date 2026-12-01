@@ -60,7 +60,8 @@ function NeedsYouItem({
 /** The question's own words, from the thread's newest entries (the cache the thread itself reads). */
 function QuestionQuote({ chat, messageId }: { readonly chat: ReadChat; readonly messageId: string }) {
     const entries = useInfiniteQuery(chatEntriesQueryOptions(useEngineApi(), chat.id));
-    if (entries.isPending) return <Skeleton className="h-4 w-2/3" />;
+    // A line of text tall, as the quote mostly is: a shorter placeholder grew every question item when it arrived.
+    if (entries.isPending) return <Skeleton className="h-5 w-2/3" />;
     const message = entries.data?.pages
         .flatMap((page) => page.items)
         .find((entry) => entry.type === 'message' && entry.id === messageId);
@@ -225,20 +226,20 @@ export function NeedsYou({ chats }: { readonly chats: readonly ReadChat[] | unde
         chats === undefined || tasks === undefined || requests === undefined || help === undefined || pending;
     const count = asking.length + waitingTasks.length + (help?.length ?? 0) + waitingPeople.length + items.length;
     const empty = count === 0;
+    // Drawn once every source has answered: items arriving one by one grew the section, and moved all of Home below it,
+    // once per source.
     return (
-        <Section title={m.home_needs_you()} {...(empty ? {} : { count })}>
+        <Section title={m.home_needs_you()} {...(loading || empty ? {} : { count })}>
             {probes}
-            {empty ? (
-                loading ? (
-                    <Skeleton shape="block" className="h-14 w-full" />
-                ) : (
-                    <EmptyState
-                        variant="inline"
-                        headingLevel={3}
-                        icon={<CircleCheck aria-hidden />}
-                        title={m.home_needs_you_empty()}
-                    />
-                )
+            {loading ? (
+                <Skeleton shape="block" className="h-14 w-full" />
+            ) : empty ? (
+                <EmptyState
+                    variant="inline"
+                    headingLevel={3}
+                    icon={<CircleCheck aria-hidden />}
+                    title={m.home_needs_you_empty()}
+                />
             ) : (
                 <ul className="flex flex-col gap-2">
                     {asking.map((chat) => (
@@ -247,7 +248,7 @@ export function NeedsYou({ chats }: { readonly chats: readonly ReadChat[] | unde
                     {waitingTasks.map((task) => (
                         <TaskItem key={task.id} task={task} />
                     ))}
-                    <HelpRequestsSlot requests={help ?? []} />
+                    <HelpRequestsSlot requests={help} />
                     {waitingPeople.map((request) => (
                         <AccessRequestItem key={request.id} request={request} />
                     ))}

@@ -1,6 +1,6 @@
-import { Book } from 'ptbk';
+import { agentBookName } from '../language/agent-book';
 
-/** The public parser understands both canonical declarations and the former plain-name syntax. */
+/** Read the display name for both canonical declarations and the former plain-name syntax. */
 export function draftAgentName(source: string): string | null {
-    return Book.parse(source).name.slice(0, 256) || null;
+    return agentBookName(source);
 }

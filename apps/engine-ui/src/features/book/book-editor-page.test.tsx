@@ -2,7 +2,6 @@ import { AgentId, createProblem } from '@ptbk/engine-api';
 import type { Diagnostic, EngineApiClient, Permission } from '@ptbk/engine-api';
 import { createInMemoryEngine } from '@ptbk/engine-api/in-memory';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { Book, book } from 'ptbk';
 import { describe, expect, it, vi } from 'vitest';
 
 import { expectNoAxeViolations } from '../../testing/axe';
@@ -442,12 +441,13 @@ describe('agent Book and model settings', { timeout: TIMEOUT_MS }, () => {
         const app = await openEditor();
         const initial = await app.real.getSource(AGENT, AbortSignal.timeout(1000));
         if (initial.kind !== 'ok') throw new Error('Missing test Book');
-        const text = book`
-            AGENT Ada
-            PERSONA Research
-            MODEL harness=OPENAI_CODEX model=original thinking=high provider=OpenAI
-            NOTE Keep the exact text.
-        `.toString();
+        const text = [
+            'AGENT Ada',
+            'PERSONA Research',
+            'MODEL harness=OPENAI_CODEX model=original thinking=high provider=OpenAI',
+            'NOTE Keep the exact text.',
+            '',
+        ].join('\n');
         replaceBook(text);
         await app.user.click(screen.getByRole('tab', { name: 'Settings' }));
         const group = await screen.findByRole('region', { name: 'Model' }, WAIT);
@@ -467,12 +467,12 @@ describe('agent Book and model settings', { timeout: TIMEOUT_MS }, () => {
         await app.user.click(screen.getByRole('tab', { name: 'Book' }));
         await screen.findByTestId('book-editor', {}, WAIT);
         const updated = bookText();
-        expect(Book.parse(updated).model.constraint.rows).toEqual([
-            { harness: 'OPENAI_CODEX', model: 'custom-v2', thinking: 'high', provider: 'OpenAI' },
-            { harness: 'CLAUDE_CODE', thinking: 'max' },
-        ]);
-        expect(updated).toContain('PERSONA Research');
-        expect(updated).toContain('NOTE Keep the exact text.');
+        expect(updated).toBe(
+            text.replace(
+                'MODEL harness=OPENAI_CODEX model=original thinking=high provider=OpenAI',
+                'MODEL\nharness=OPENAI_CODEX model=custom-v2 thinking=high provider=OpenAI\nharness=CLAUDE_CODE thinking=max',
+            ),
+        );
         await app.user.click(screen.getByRole('button', { name: 'Save' }));
         await waitFor(() => {
             expect(app.spies.updateSource).toHaveBeenCalledWith(

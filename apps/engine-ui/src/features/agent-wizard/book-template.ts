@@ -1,14 +1,11 @@
-import { Book } from 'ptbk';
+import { newAgentBook } from '../book/language/agent-book';
 
 export interface Brief {
     readonly name: string;
     readonly description: string;
 }
 
-/** The engine's writer keeps names and literal persona text representable in Book notation. */
+/** The first draft follows the engine's Book syntax. The engine validates it at creation. */
 export function bookTemplate({ name, description }: Brief): string {
-    const agent = Book.create('agent', name);
-    const persona = description.replace(/\s+/g, ' ').trim();
-    if (persona) agent.addCommitment('PERSONA', persona);
-    return agent.toString();
+    return newAgentBook(name, description);
 }

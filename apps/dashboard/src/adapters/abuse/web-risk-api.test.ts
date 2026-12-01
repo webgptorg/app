@@ -39,7 +39,7 @@ describe('createWebRiskApi computeDiff', () => {
             versionToken: 'Gg4IBBADIgYQgBAiAQEoAQ==',
         });
         expect(calls[0]?.init).toMatchObject({
-            redirect: 'error',
+            redirect: 'manual',
             headers: { Accept: 'application/json', 'User-Agent': 'test-agent', 'X-Goog-Api-Key': API_KEY },
         });
         await client.computeDiff('MALWARE', null, signal);

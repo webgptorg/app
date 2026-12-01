@@ -1,33 +1,32 @@
 import { Button, Dialog, Field, Input, Select } from '@ptbk/ui';
-import { Book } from 'ptbk';
-import type { ModelRow } from 'ptbk';
 import { useId, useState } from 'react';
 
 import { m } from '../../paraglide/messages';
+import { agentBookModel, type ModelRow } from './language/agent-book';
 
-const harnessNames = {
-    OPENAI_CODEX: 'OpenAI Codex',
-    CLAUDE_CODE: 'Claude Code',
-    GITHUB_COPILOT: 'GitHub Copilot',
-    OPENCODE: 'OpenCode',
-    GEMINI: 'Gemini',
-    QWEN_CODE: 'Qwen Code',
-} satisfies Record<NonNullable<ModelRow['harness']>, string>;
-const thinkingLevels = ['low', 'medium', 'high', 'xhigh', 'max'] as const satisfies readonly ModelRow['thinking'][];
+const harnessNames = new Map([
+    ['OPENAI_CODEX', 'OpenAI Codex'],
+    ['CLAUDE_CODE', 'Claude Code'],
+    ['GITHUB_COPILOT', 'GitHub Copilot'],
+    ['OPENCODE', 'OpenCode'],
+    ['GEMINI', 'Gemini'],
+    ['QWEN_CODE', 'Qwen Code'],
+]);
+const thinkingLevels: readonly string[] = ['low', 'medium', 'high', 'xhigh', 'max'];
 
-// Examples follow the harness defaults in this version of ptbk. Any model ID can be entered.
-const suggestedModels = {
-    OPENAI_CODEX: 'gpt-5-codex',
-    CLAUDE_CODE: 'sonnet',
-    GITHUB_COPILOT: 'claude-sonnet-5.5',
-    OPENCODE: 'anthropic/claude-sonnet-4-5',
-    GEMINI: 'gemini-2.5-pro',
-    QWEN_CODE: 'qwen3-coder-plus',
-} satisfies Record<NonNullable<ModelRow['harness']>, string>;
+// Examples for the supported harnesses. The engine validates the entered ID.
+const suggestedModels = new Map([
+    ['OPENAI_CODEX', 'gpt-5-codex'],
+    ['CLAUDE_CODE', 'sonnet'],
+    ['GITHUB_COPILOT', 'claude-sonnet-5.5'],
+    ['OPENCODE', 'anthropic/claude-sonnet-4-5'],
+    ['GEMINI', 'gemini-2.5-pro'],
+    ['QWEN_CODE', 'qwen3-coder-plus'],
+]);
 
 function rowLabel(row: ModelRow): string {
     const parts = [
-        row.harness && harnessNames[row.harness],
+        row.harness && (harnessNames.get(row.harness) ?? row.harness),
         row.model,
         row.thinking,
         row.provider,
@@ -46,12 +45,13 @@ function RowDialog({
     onApply: (next: ModelRow) => void;
     onClose: () => void;
 }) {
-    const [harness, setHarness] = useState<NonNullable<ModelRow['harness']> | ''>(row.harness ?? '');
+    const [harness, setHarness] = useState(row.harness ?? '');
     const [model, setModel] = useState(row.model ?? '');
-    const [thinking, setThinking] = useState<NonNullable<ModelRow['thinking']> | ''>(row.thinking ?? '');
+    const [thinking, setThinking] = useState(row.thinking ?? '');
     const [invalid, setInvalid] = useState(false);
     const modelList = useId();
-    const suggestions = harness ? [suggestedModels[harness]] : Object.values(suggestedModels);
+    const suggestion = suggestedModels.get(harness);
+    const suggestions = harness === '' ? [...suggestedModels.values()] : suggestion === undefined ? [] : [suggestion];
     return (
         <Dialog
             open
@@ -93,14 +93,14 @@ function RowDialog({
                             {...control}
                             value={harness}
                             onChange={(event) => {
-                                const chosen = Object.keys(harnessNames).find(
-                                    (key) => key === event.target.value,
-                                ) as ModelRow['harness'];
-                                setHarness(chosen ?? '');
+                                setHarness(event.target.value);
                             }}
                         >
                             <option value="">{m.model_any_harness()}</option>
-                            {Object.entries(harnessNames).map(([id, label]) => (
+                            {row.harness && !harnessNames.has(row.harness) && (
+                                <option value={row.harness}>{row.harness}</option>
+                            )}
+                            {[...harnessNames].map(([id, label]) => (
                                 <option key={id} value={id}>
                                     {label}
                                 </option>
@@ -136,10 +136,13 @@ function RowDialog({
                             {...control}
                             value={thinking}
                             onChange={(event) => {
-                                setThinking(thinkingLevels.find((level) => level === event.target.value) ?? '');
+                                setThinking(event.target.value);
                             }}
                         >
                             <option value="">{m.model_any_thinking()}</option>
+                            {row.thinking && !thinkingLevels.includes(row.thinking) && (
+                                <option value={row.thinking}>{row.thinking}</option>
+                            )}
                             {thinkingLevels.map((level) => (
                                 <option key={level} value={level}>
                                     {level}
@@ -163,31 +166,20 @@ export function ModelSettings({
     onChange: (source: string) => void;
 }) {
     const [editing, setEditing] = useState<number | null>(null);
-    const agent = Book.parse(source);
-    const rows = agent.model.constraint.rows;
-    // Old agents may have a bare name. A temporary declaration lets the shared writer change MODEL while preserving the original header byte-for-byte.
-    const legacy =
-        agent.document.legacy?.plainHeader &&
-        (!agent.document.legacy.entity || agent.document.legacy.entity === 'agent');
-    const canChange = editable && (agent.kind === 'agent' || legacy) && agent.model.diagnostics.length === 0;
+    const draft = agentBookModel(source);
+    if (draft === null) return <p className="text-sm text-text-muted">{m.model_repair_book()}</p>;
+    const { rows } = draft;
     const replace = (next: readonly ModelRow[]) => {
-        const prefix = legacy ? 'AGENT Legacy\n' : '';
-        const updated = Book.parse(prefix + source)
-            .setModel(next)
-            .toString();
-        onChange(updated.slice(prefix.length));
+        onChange(draft.replace(next));
         setEditing(null);
     };
-    if (agent.model.diagnostics.length > 0 || (agent.kind !== 'agent' && !legacy)) {
-        return <p className="text-sm text-text-muted">{m.model_repair_book()}</p>;
-    }
     return (
         <div className="grid gap-3">
             <ul className="grid gap-2">
                 {rows.map((row, index) => (
                     <li key={index} className="flex flex-wrap items-center gap-2">
                         <span className="me-auto break-all text-sm">{rowLabel(row)}</span>
-                        {canChange && (
+                        {editable && (
                             <Button
                                 size="sm"
                                 onClick={() => {
@@ -197,7 +189,7 @@ export function ModelSettings({
                                 {m.model_edit()}
                             </Button>
                         )}
-                        {canChange && rows.length > 1 && (
+                        {editable && rows.length > 1 && (
                             <Button
                                 size="sm"
                                 variant="ghost"
@@ -211,7 +203,7 @@ export function ModelSettings({
                     </li>
                 ))}
             </ul>
-            {canChange && (
+            {editable && (
                 <div className="flex flex-wrap gap-2">
                     <Button
                         size="sm"
@@ -234,7 +226,7 @@ export function ModelSettings({
                     )}
                 </div>
             )}
-            {canChange && editing !== null && (
+            {editable && editing !== null && (
                 <RowDialog
                     row={rows[editing] ?? {}}
                     onClose={() => {

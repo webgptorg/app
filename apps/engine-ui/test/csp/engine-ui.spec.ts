@@ -296,6 +296,45 @@ test.describe('the built bundle under the engine CSP', () => {
         });
     }
 
+    test('a thread draws its replies as markdown from the start, never plain first', async ({ page, visit }) => {
+        // Plain, the replies' blank lines made the thread hundreds of pixels taller; the later swap moved every message
+        // on screen, however briefly the plain text was there.
+        await page.addInitScript(() => {
+            const plain: string[] = [];
+            Object.assign(window, { __plainReplies: plain });
+            new MutationObserver((records) => {
+                for (const node of records.flatMap((record) => [...record.addedNodes])) {
+                    if (node.textContent?.includes('region.\n\nRevenue') === true) plain.push(node.nodeName);
+                }
+            }).observe(document, { childList: true, subtree: true });
+        });
+        expectCleanPage(await visit(`/chats/${FAKE_LONG_CHAT_ID}`));
+        await expect(page.getByText('Revenue grew in every region.', { exact: true }).first()).toBeVisible();
+        expect(await page.evaluate(() => (window as { __plainReplies?: string[] }).__plainReplies)).toEqual([]);
+    });
+
+    test('/security keeps its trust panel and checklist in place when the checks arrive', async ({ page, visit }) => {
+        // Held until the skeletons are drawn, as on a slow engine.
+        const overviewHeld = Promise.withResolvers<undefined>();
+        await page.route(
+            (url) => url.pathname === `${ENGINE_API_PREFIX}/security`,
+            async (route) => {
+                await overviewHeld.promise;
+                await route.fallback();
+            },
+        );
+        const visited = visit('/security');
+        const checklist = page.getByRole('region', { name: 'Verification' });
+        await expect(checklist.locator('[aria-busy="true"]')).toBeVisible();
+        const trust = page.locator('#trust');
+        const before = { trust: await trust.boundingBox(), checklist: await checklist.boundingBox() };
+        overviewHeld.resolve(undefined);
+        await expect(checklist.getByRole('listitem').first()).toBeVisible();
+        expect(await trust.boundingBox()).toEqual(before.trust);
+        expect((await checklist.boundingBox())?.y).toBe(before.checklist?.y);
+        expectCleanPage(await visited);
+    });
+
     test('/tasks gives a long task name the free width and no sideways scroll at 1280 px', async ({ page, visit }) => {
         await page.setViewportSize({ width: 1280, height: 800 });
         const report = await visit('/tasks');
