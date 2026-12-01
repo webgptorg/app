@@ -30,6 +30,11 @@ import { engineLabelSchema } from '../engine-label';
 import { LINK_CODE_LIMITS } from '../link-code-limits';
 import { teamNameSchema } from '../team-name';
 import { teamUsageViewSchema, usageViewSchema } from './usage';
+import {
+    adminOrganizationDetailSchema,
+    adminOrganizationListQuerySchema,
+    adminOrganizationPageSchema,
+} from './admin-organizations';
 import { environmentSchema } from '../environment';
 import { docsAnchorSchema, installPathIdSchema, installPathLabelKeySchema } from '../install-paths';
 import { installationOptionSchema } from '../engine-installation';
@@ -836,6 +841,28 @@ export const apiRoutes = {
         rateLimit: null,
         input: NO_INPUT,
         output: z.strictObject({ organizations: z.array(problemOrganizationSchema) }),
+        errorCodes: [],
+    }),
+
+    /** D-44: every organization with its owners, plan or licence and meters against its limits, for sales. */
+    adminListOrganizations: defineRoute({
+        method: 'GET',
+        path: '/api/admin/organizations',
+        auth: 'session',
+        permission: 'admin.organizations.read',
+        rateLimit: null,
+        input: { ...NO_INPUT, query: adminOrganizationListQuerySchema },
+        output: adminOrganizationPageSchema,
+        errorCodes: [],
+    }),
+    adminGetOrganization: defineRoute({
+        method: 'GET',
+        path: '/api/admin/organizations/:orgId',
+        auth: 'session',
+        permission: 'admin.organizations.read',
+        rateLimit: null,
+        input: { ...NO_INPUT, params: z.strictObject({ orgId: idSchema }) },
+        output: adminOrganizationDetailSchema,
         errorCodes: [],
     }),
 

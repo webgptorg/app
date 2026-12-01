@@ -41,6 +41,9 @@ import type { HeartbeatEngineReader } from '../domain/status/heartbeat-engine-re
 import type { RouteContract } from '../shared/api/contract';
 import { syntheticWebhookSecret, TEST_OFF_PLAN, TEST_PLANS } from './billing-fixtures';
 import { createFixedEntitlements } from '../domain/billing/entitlements';
+import { ADVISORY_ORG_PLANS, createFixedOrgPlans, createSubscriptionOrgPlans } from '../domain/billing/org-plans';
+import type { OrganizationDirectoryStore } from '../domain/admin/organization-directory';
+import { createMemoryOrganizationDirectoryStore } from './memory-organization-directory-store';
 import { createAdvisoryEntitlements } from '../domain/licensing/advisory-entitlements';
 import type { WebsiteLicensingStore } from '../domain/licensing/website-licensing-store';
 import { createFakeWebsite, FAKE_HANDOFF_URL, type FakeWebsite } from './fake-website';
@@ -225,6 +228,8 @@ export function createAuthHarness(options: {
     readonly usageStore?: Pick<UsageStore, 'insertEvents'>;
     /** The meters' store; by default one over the harness's in-memory stores. */
     readonly metering?: MeteringStore;
+    /** The staff console's reads (D-44); in memory over the harness's own state unless given. */
+    readonly organizationDirectory?: OrganizationDirectoryStore;
     readonly engineInstallation?: EngineInstallRelease;
     readonly installReleases?: EngineInstallReleaseSource;
 }): AuthHarness {
@@ -282,9 +287,10 @@ export function createAuthHarness(options: {
               : { BILLING_PLANS: TEST_PLANS, STRIPE_WEBHOOK_SECRET: webhookSecret }),
         ...(options.heartbeat === undefined ? {} : { HEARTBEAT: options.heartbeat }),
     });
+    const catalogue = createPlanCatalogue(planCatalogueSchema.parse(TEST_PLANS));
     const testBilling = createTestBilling({
         clock,
-        catalogue: createPlanCatalogue(planCatalogueSchema.parse(TEST_PLANS)),
+        catalogue,
         dashboardOrigin: ORIGIN,
         logger,
         webhookSecret,
@@ -357,10 +363,18 @@ export function createAuthHarness(options: {
         links: authLinks(ORIGIN),
         devOutbox: options.email === 'cloudflare' ? null : outbox,
         ...(config.billing.adapter === 'off'
-            ? { billing: null, entitlements: createFixedEntitlements(config.billing.grant) }
+            ? {
+                  billing: null,
+                  entitlements: createFixedEntitlements(config.billing.grant),
+                  orgPlans: createFixedOrgPlans(config.billing.grant),
+              }
             : config.billing.adapter === 'website'
-              ? { billing: null, entitlements: createAdvisoryEntitlements() }
-              : { billing: testBilling.billing, entitlements: testBilling.entitlements }),
+              ? { billing: null, entitlements: createAdvisoryEntitlements(), orgPlans: ADVISORY_ORG_PLANS }
+              : {
+                    billing: testBilling.billing,
+                    entitlements: testBilling.entitlements,
+                    orgPlans: createSubscriptionOrgPlans({ store: testBilling.store, catalogue }),
+                }),
         licensing:
             config.licenses === null
                 ? null
@@ -384,6 +398,21 @@ export function createAuthHarness(options: {
         relayPresence,
         usage: usageRecorder,
         metering,
+        organizationDirectory:
+            options.organizationDirectory ??
+            createMemoryOrganizationDirectoryStore({
+                orgs: () => authState?.orgs.values() ?? [],
+                users: () => authState?.users.values() ?? [],
+                memberships: () => authState?.memberships ?? [],
+                activeDays: () => [
+                    ...[...usage.state.engineDays.values()].map(({ orgId, day }) => ({ orgId, day })),
+                    ...[...usage.state.people].map((key) => {
+                        const [day = '', orgId = ''] = key.split('|');
+                        return { orgId, day };
+                    }),
+                ],
+                meterDays: () => ('days' in metering ? (metering as MemoryMeteringStore).days.values() : []),
+            }),
         notifications,
         notificationStore,
         unsubscribeTokens,

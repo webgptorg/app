@@ -2,7 +2,9 @@ import type { FakeEmailSender } from '../adapters/email/fake-email-sender';
 import type { AuthLinks } from '../domain/auth/auth-deps';
 import type { AuthStore } from '../domain/auth/auth-store';
 import type { BillingService } from '../domain/billing/billing-service';
+import type { OrganizationDirectoryStore } from '../domain/admin/organization-directory';
 import type { Entitlements } from '../domain/billing/entitlements';
+import type { OrgPlans } from '../domain/billing/org-plans';
 import type { Authorizer } from '../domain/authz/authorizer';
 import type { DashboardAction } from '../domain/authz/policy';
 import type { CustomHostnameStore } from '../domain/custom-hostnames/custom-hostname-store';
@@ -90,6 +92,9 @@ export interface DashboardDeps {
     readonly usage: UsageRecorder;
     /** What the meters count and their daily history (ADR 0025). */
     readonly metering: MeteringStore;
+    /** Every organization for the staff console (D-44), and the plans they hold, read once per request. */
+    readonly organizationDirectory: OrganizationDirectoryStore;
+    readonly orgPlans: OrgPlans;
     /**
      * Wherever licences are read (`config.licenses`, ADR 0021): the link to a website account and the last licence
      * read, and the two website APIs the App calls server to server, each behind its port. Null otherwise, and then no

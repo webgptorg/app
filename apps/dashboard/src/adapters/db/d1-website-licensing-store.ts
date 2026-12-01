@@ -1,7 +1,8 @@
 import { and, asc, eq, gt, isNotNull, lte, sql } from 'drizzle-orm';
 import { SQLiteSyncDialect } from 'drizzle-orm/sqlite-core';
 
-import { websiteLicenseSchema } from '../../domain/licensing/license-contract';
+import { orgIdSchema } from '../../domain/ids';
+import { websiteLicenseSchema, type StoredLicense } from '../../domain/licensing/license-contract';
 import type { Clock } from '../../domain/ports/clock';
 import type { WebsiteLicensingStore } from '../../domain/licensing/website-licensing-store';
 import type { Database } from './client';
@@ -23,6 +24,14 @@ export function createD1WebsiteLicensingStore(
     deps: { readonly websiteOrigin: string; readonly clock: Clock },
 ): WebsiteLicensingStore {
     const licenseSchema = websiteLicenseSchema(deps.websiteOrigin);
+    const storedLicense = (row: { readonly account: string; readonly snapshot: string }): StoredLicense | null => {
+        try {
+            const parsed = licenseSchema.safeParse(JSON.parse(row.snapshot));
+            return parsed.success ? { account: row.account, license: parsed.data } : null;
+        } catch {
+            return null;
+        }
+    };
 
     return {
         async createState(state) {
@@ -122,15 +131,24 @@ export function createD1WebsiteLicensingStore(
                 .from(websiteLicenseSnapshots)
                 .where(eq(websiteLicenseSnapshots.orgId, orgId))
                 .get();
-            if (row === undefined) {
-                return null;
-            }
-            try {
-                const parsed = licenseSchema.safeParse(JSON.parse(row.snapshot));
-                return parsed.success ? { account: row.account, license: parsed.data } : null;
-            } catch {
-                return null;
-            }
+            return row === undefined ? null : storedLicense(row);
+        },
+
+        async listLicenses() {
+            const rows = await db
+                .select({
+                    orgId: websiteLicenseSnapshots.orgId,
+                    account: websiteLicenseSnapshots.subject,
+                    snapshot: websiteLicenseSnapshots.snapshot,
+                })
+                .from(websiteLicenseSnapshots)
+                .all();
+            return new Map(
+                rows.flatMap((row) => {
+                    const stored = storedLicense(row);
+                    return stored === null ? [] : [[orgIdSchema.parse(row.orgId), stored] as const];
+                }),
+            );
         },
 
         async saveLicense(orgId, { account, license }) {
