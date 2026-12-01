@@ -225,10 +225,13 @@ export function VerificationCard({ query }: { readonly query: UseQueryResult<Ove
             />
         );
     } else {
+        // One placeholder per check, each as tall as a closed row, so a healthy engine's list takes the same space.
         content = (
-            <div aria-busy="true" className="flex flex-col gap-3">
+            <div aria-busy="true" className="flex flex-col divide-y divide-hairline">
                 {Array.from({ length: 7 }, (_, index) => (
-                    <Skeleton key={index} className="h-7 w-full" />
+                    <div key={index} className="py-2.5">
+                        <Skeleton className="h-5 w-full" />
+                    </div>
                 ))}
             </div>
         );
