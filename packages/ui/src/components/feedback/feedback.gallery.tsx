@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import type { GalleryEntry } from '../../gallery-entry';
+import { TEST_FEEDBACK_TEXTS } from '../../testing/test-messages';
 import { Button } from '../button/button';
 import { FeedbackDialog } from './feedback-dialog';
 import type { Mark, RasterImage } from './raster';
@@ -31,7 +32,7 @@ function EditorDemo() {
         { tool: 'redact', x: 220, y: 80, width: 200, height: 28 },
         { tool: 'highlight', x: 210, y: 130, width: 360, height: 44 },
     ]);
-    return <ScreenshotEditor image={image} marks={marks} onMarksChange={setMarks} />;
+    return <ScreenshotEditor image={image} marks={marks} onMarksChange={setMarks} texts={TEST_FEEDBACK_TEXTS} />;
 }
 
 function DialogDemo() {
@@ -55,6 +56,7 @@ function DialogDemo() {
                 title="Send feedback"
                 description="It goes to Promptbook support, with your name, after you send it."
                 sendLabel="Send"
+                texts={TEST_FEEDBACK_TEXTS}
                 onSend={(report) => {
                     const size = report.screenshot === null ? 'none' : String(report.screenshot.width);
                     setSent(`${report.message} / screenshot ${size}`);

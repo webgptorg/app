@@ -2,16 +2,28 @@ import { Eraser, Highlighter, Undo2, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 
-import { useUiMessages } from '../../i18n/ui-provider';
 import { Button } from '../button/button';
 import { SegmentedControl } from '../segmented-control/segmented-control';
 import { flatten, markBetween } from './raster';
 import type { Mark, MarkTool, RasterImage } from './raster';
 
+/** The editor's words, from the app's catalogue; they come in with the dialog, which apps load on demand. */
+export interface ScreenshotEditorTexts {
+    /** The canvas's accessible name. */
+    readonly screenshot: string;
+    readonly screenshotHelp: string;
+    readonly tool: string;
+    readonly redact: string;
+    readonly highlight: string;
+    readonly undo: string;
+    readonly clear: string;
+}
+
 export interface ScreenshotEditorProps {
     readonly image: RasterImage;
     readonly marks: readonly Mark[];
     readonly onMarksChange: (marks: readonly Mark[]) => void;
+    readonly texts: ScreenshotEditorTexts;
 }
 
 interface Point {
@@ -24,8 +36,7 @@ interface Point {
  * data or blob URL, no inline style. What the canvas shows is {@link flatten} of the image and its marks, the same
  * pixels that are sent.
  */
-export function ScreenshotEditor({ image, marks, onMarksChange }: ScreenshotEditorProps) {
-    const messages = useUiMessages();
+export function ScreenshotEditor({ image, marks, onMarksChange, texts }: ScreenshotEditorProps) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const [tool, setTool] = useState<MarkTool>('redact');
     const [start, setStart] = useState<Point | null>(null);
@@ -59,13 +70,13 @@ export function ScreenshotEditor({ image, marks, onMarksChange }: ScreenshotEdit
         <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-2">
                 <SegmentedControl<MarkTool>
-                    aria-label={messages.feedbackTool()}
+                    aria-label={texts.tool}
                     size="sm"
                     value={tool}
                     onChange={setTool}
                     options={[
-                        { value: 'redact', label: messages.feedbackRedact() },
-                        { value: 'highlight', label: messages.feedbackHighlight() },
+                        { value: 'redact', label: texts.redact },
+                        { value: 'highlight', label: texts.highlight },
                     ]}
                 />
                 <span aria-hidden="true" className="text-text-subtle">
@@ -81,7 +92,7 @@ export function ScreenshotEditor({ image, marks, onMarksChange }: ScreenshotEdit
                         }}
                     >
                         <Undo2 aria-hidden="true" className="size-4" />
-                        {messages.feedbackUndo()}
+                        {texts.undo}
                     </Button>
                     <Button
                         variant="ghost"
@@ -92,7 +103,7 @@ export function ScreenshotEditor({ image, marks, onMarksChange }: ScreenshotEdit
                         }}
                     >
                         <X aria-hidden="true" className="size-4" />
-                        {messages.feedbackClear()}
+                        {texts.clear}
                     </Button>
                 </div>
             </div>
@@ -102,7 +113,7 @@ export function ScreenshotEditor({ image, marks, onMarksChange }: ScreenshotEdit
                     width={image.width}
                     height={image.height}
                     role="img"
-                    aria-label={messages.feedbackScreenshot()}
+                    aria-label={texts.screenshot}
                     className="block h-auto w-full cursor-crosshair touch-none"
                     onPointerDown={(event) => {
                         event.currentTarget.setPointerCapture(event.pointerId);
@@ -118,7 +129,7 @@ export function ScreenshotEditor({ image, marks, onMarksChange }: ScreenshotEdit
                     }}
                 />
             </div>
-            <p className="text-xs text-text-muted">{messages.feedbackScreenshotHelp()}</p>
+            <p className="text-xs text-text-muted">{texts.screenshotHelp}</p>
         </div>
     );
 }

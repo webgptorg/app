@@ -85,19 +85,4 @@ export interface UiMessages {
 
     readonly language: () => string;
     readonly languageCurrent: (params: { readonly language: string }) => string;
-
-    readonly feedbackMessage: () => string;
-    readonly feedbackAddScreenshot: () => string;
-    readonly feedbackRetakeScreenshot: () => string;
-    readonly feedbackRemoveScreenshot: () => string;
-    readonly feedbackScreenshot: () => string;
-    readonly feedbackScreenshotHelp: () => string;
-    readonly feedbackTool: () => string;
-    readonly feedbackRedact: () => string;
-    readonly feedbackHighlight: () => string;
-    readonly feedbackUndo: () => string;
-    readonly feedbackClear: () => string;
-    readonly feedbackCaptureDeclined: () => string;
-    readonly feedbackCaptureFailed: () => string;
-    readonly feedbackSendFailed: () => string;
 }

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { expectNoAxeViolations } from '../../testing/axe';
 import { canvasPixels, installCanvasStub } from '../../testing/canvas';
 import { renderUi } from '../../testing/render';
+import { TEST_FEEDBACK_TEXTS } from '../../testing/test-messages';
 import type * as CaptureModule from './capture';
 import type { CaptureOutcome } from './capture';
 import { FeedbackDialog, FeedbackFields } from './feedback-dialog';
@@ -58,6 +59,7 @@ function Harness(props: { onSend: (report: FeedbackReport) => Promise<void>; med
                 title="Send feedback"
                 description="It goes to support."
                 sendLabel="Send"
+                texts={TEST_FEEDBACK_TEXTS}
                 onSend={props.onSend}
                 mediaDevices={props.mediaDevices}
             />
@@ -181,6 +183,7 @@ function FieldsHarness({ initial }: { initial: FeedbackScreenshot | null }) {
             onMessageChange={setMessage}
             screenshot={screenshot}
             onScreenshotChange={setScreenshot}
+            texts={TEST_FEEDBACK_TEXTS}
         />
     );
 }
@@ -196,7 +199,7 @@ describe('FeedbackFields', () => {
 
 function EditorHarness({ image }: { image: RasterImage }) {
     const [marks, setMarks] = useState<FeedbackScreenshot['marks']>([]);
-    return <ScreenshotEditor image={image} marks={marks} onMarksChange={setMarks} />;
+    return <ScreenshotEditor image={image} marks={marks} onMarksChange={setMarks} texts={TEST_FEEDBACK_TEXTS} />;
 }
 
 describe('ScreenshotEditor', () => {

@@ -14,6 +14,7 @@ import { FEEDBACK_MESSAGE_MAX } from './handoff';
 import { flatten } from './raster';
 import type { Mark, RasterImage } from './raster';
 import { ScreenshotEditor } from './screenshot-editor';
+import type { ScreenshotEditorTexts } from './screenshot-editor';
 
 /** A screenshot and the marks drawn on it, kept apart until sending so undo can take a mark back. */
 export interface FeedbackScreenshot {
@@ -29,6 +30,21 @@ export interface FeedbackReport {
 
 export type CaptureProblem = Exclude<CaptureOutcome['kind'], 'captured'>;
 
+/**
+ * Every word of the reporter. A prop rather than `UiMessages`: the reporter is loaded on demand, and its words come
+ * with it instead of weighing on every app's entry bundle.
+ */
+export interface FeedbackTexts extends ScreenshotEditorTexts {
+    /** The message field's label. */
+    readonly message: string;
+    readonly addScreenshot: string;
+    readonly retakeScreenshot: string;
+    readonly removeScreenshot: string;
+    readonly captureDeclined: string;
+    readonly captureFailed: string;
+    readonly sendFailed: string;
+}
+
 export interface FeedbackFieldsProps {
     readonly message: string;
     readonly onMessageChange: (message: string) => void;
@@ -37,6 +53,7 @@ export interface FeedbackFieldsProps {
     /** Offers "Add screenshot"; without it there is no capture, e.g. where the screenshot came from elsewhere. */
     readonly onAddScreenshot?: (() => void) | undefined;
     readonly captureProblem?: CaptureProblem | null | undefined;
+    readonly texts: FeedbackTexts;
 }
 
 /** The message and the screenshot with its editor, without a frame: in a dialog, or on a page that received a report. */
@@ -47,15 +64,12 @@ export function FeedbackFields({
     onScreenshotChange,
     onAddScreenshot,
     captureProblem,
+    texts,
 }: FeedbackFieldsProps) {
-    const messages = useUiMessages();
-    const problemText = {
-        declined: messages.feedbackCaptureDeclined,
-        failed: messages.feedbackCaptureFailed,
-    };
+    const problemText = { declined: texts.captureDeclined, failed: texts.captureFailed };
     return (
         <div className="flex flex-col gap-4">
-            <Field label={messages.feedbackMessage()} required>
+            <Field label={texts.message} required>
                 {(control) => (
                     <Textarea
                         {...control}
@@ -75,16 +89,17 @@ export function FeedbackFields({
                     onMarksChange={(marks) => {
                         onScreenshotChange({ ...screenshot, marks });
                     }}
+                    texts={texts}
                 />
             )}
             {captureProblem === null || captureProblem === undefined ? null : (
-                <Banner tone="info">{problemText[captureProblem]()}</Banner>
+                <Banner tone="info">{problemText[captureProblem]}</Banner>
             )}
             <div className="flex flex-wrap gap-2">
                 {onAddScreenshot === undefined ? null : (
                     <Button variant="secondary" size="sm" onClick={onAddScreenshot}>
                         <Camera aria-hidden="true" className="size-4" />
-                        {screenshot === null ? messages.feedbackAddScreenshot() : messages.feedbackRetakeScreenshot()}
+                        {screenshot === null ? texts.addScreenshot : texts.retakeScreenshot}
                     </Button>
                 )}
                 {screenshot === null ? null : (
@@ -96,7 +111,7 @@ export function FeedbackFields({
                         }}
                     >
                         <Trash2 aria-hidden="true" className="size-4" />
-                        {messages.feedbackRemoveScreenshot()}
+                        {texts.removeScreenshot}
                     </Button>
                 )}
             </div>
@@ -119,6 +134,7 @@ export interface FeedbackDialogProps {
     /** Where the report goes, in a sentence; shown under the title. */
     readonly description: string;
     readonly sendLabel: string;
+    readonly texts: FeedbackTexts;
     /**
      * Called on the person's click only. Resolving closes the dialog and forgets the report; rejecting keeps it open
      * with a note, so nothing typed is lost.
@@ -139,6 +155,7 @@ export function FeedbackDialog({
     title,
     description,
     sendLabel,
+    texts,
     onSend,
     mediaDevices = globalThis.navigator.mediaDevices,
     children,
@@ -215,9 +232,10 @@ export function FeedbackDialog({
                 onScreenshotChange={setScreenshot}
                 onAddScreenshot={canCaptureTab(mediaDevices) ? addScreenshot(mediaDevices) : undefined}
                 captureProblem={captureProblem}
+                texts={texts}
             />
             {children}
-            {sendFailed ? <Banner tone="danger">{messages.feedbackSendFailed()}</Banner> : null}
+            {sendFailed ? <Banner tone="danger">{texts.sendFailed}</Banner> : null}
         </Dialog>
     );
 }

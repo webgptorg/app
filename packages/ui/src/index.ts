@@ -152,9 +152,10 @@ export type {
     FeedbackFieldsProps,
     FeedbackReport,
     FeedbackScreenshot,
+    FeedbackTexts,
 } from './components/feedback/feedback-dialog';
 export { ScreenshotEditor } from './components/feedback/screenshot-editor';
-export type { ScreenshotEditorProps } from './components/feedback/screenshot-editor';
+export type { ScreenshotEditorProps, ScreenshotEditorTexts } from './components/feedback/screenshot-editor';
 export { flatten, MAX_SCREENSHOT_WIDTH } from './components/feedback/raster';
 export type { Mark, MarkTool, RasterImage } from './components/feedback/raster';
 export { decodeJpeg, encodeJpeg, encodeJpegToFit, isJpegDataUrl } from './components/feedback/jpeg';
