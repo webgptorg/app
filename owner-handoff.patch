@@ -1,0 +1,661 @@
+From 63b91175248acdb51fcafa61df75b71b2c5fee86 Mon Sep 17 00:00:00 2001
+From: Sebastian Pravda <sebastian.pravda@gmail.com>
+Date: Wed, 2 Dec 2026 23:38:09 +0100
+Subject: [PATCH] App: owner setup handoff from the pairing tab (ADR 0023)
+
+Keep the registration answer's ownerSetupCommitment as a second setup
+slot for 30 minutes, signal ownerHandoff "ready" at once, audit the
+handoff and skip the desktop auto-open while it is live.
+PTBK_OWNER_HANDOFF=off switches it off.
+
+Claude-Session: https://claude.ai/code/session_01R2sfjbjxnMqHnH8NbjPYSo
+---
+ src/app/connection.ts           | 53 +++++++++++++++++--
+ src/app/heartbeat.ts            |  3 ++
+ src/app/registration.ts         | 15 ++++--
+ src/app/settings.ts             | 12 +++++
+ src/app/web/access.ts           | 72 +++++++++++++++++++++-----
+ src/app/web/gateway.ts          |  9 ++--
+ src/cli/commands/connect.ts     |  5 +-
+ src/cli/owner-setup.ts          |  6 ++-
+ test/app-connection.test.mjs    | 32 +++++++++++-
+ test/app-owner-handoff.test.mjs | 91 +++++++++++++++++++++++++++++++++
+ test/owner-setup.test.mjs       | 14 +++++
+ 11 files changed, 282 insertions(+), 30 deletions(-)
+ create mode 100644 test/app-owner-handoff.test.mjs
+
+diff --git a/src/app/connection.ts b/src/app/connection.ts
+index 736a9c5..d9452ea 100644
+--- a/src/app/connection.ts
++++ b/src/app/connection.ts
+@@ -7,8 +7,8 @@ import { HEARTBEAT_INTERVAL_MS, buildHeartbeat, hostFigures, nextHeartbeatSeq, s
+ import { loadEngineIdentity, type EngineIdentity } from './identity.js';
+ import type { TestTlsOptions } from './net.js';
+ import { CONFORMANCE_BUILD } from './build.js';
+-import { engineVersion, forgetRegistration, parseAppLink, readRegistration, registerEngine, storeRegistration, type StoredRegistration } from './registration.js';
+-import { DEFAULT_DASHBOARD_URL, appSettings, isTunnelMode, type AppSettings, type RelayEndpoint } from './settings.js';
++import { engineVersion, forgetRegistration, parseAppLink, readRegistration, registerEngine, storeRegistration, type RegistrationOutcome, type StoredRegistration } from './registration.js';
++import { DEFAULT_DASHBOARD_URL, appSettings, isTunnelMode, ownerHandoffEnabled, type AppSettings, type RelayEndpoint } from './settings.js';
+ import { RelayLink } from './tunnel/relay-link.js';
+ import { AccessStore, type Actor } from './web/access.js';
+ import { SESSION_COOKIE_NAME } from './web/gateway.js';
+@@ -115,7 +115,15 @@ export type AppPairingOutcome =
+  * @private App connection
+  */
+ export type SetupLinkOutcome =
+-    | { readonly kind: 'issued'; readonly url: string; readonly expiresAt: string; readonly engineId: string; readonly fingerprint: string }
++    | {
++          readonly kind: 'issued';
++          readonly url: string;
++          readonly expiresAt: string;
++          readonly engineId: string;
++          readonly fingerprint: string;
++          /** The pairing tab holds the handoff secret (ADR 0023) and opens the setup page itself, so nothing else opens it. */
++          readonly handoff?: true;
++      }
+     | { readonly kind: 'not-ready'; readonly missing: string }
+     | { readonly kind: 'owner-exists'; readonly hostname: string };
+ 
+@@ -169,6 +177,10 @@ export class AppConnection {
+     private clockSkew?: { readonly seconds: number; readonly measuredAt: string };
+     private heartbeat?: AppHeartbeatView;
+     private heartbeatTimer?: NodeJS.Timeout;
++    /** Sends a heartbeat now, or right after the one in flight. */
++    private beatNow?: () => void;
++    /** Whether the last readiness check found `ownerHandoff: "ready"`. */
++    private handoffSignalled = false;
+     private dashboardUrl = DEFAULT_DASHBOARD_URL;
+     private running = false;
+     /** Serializes start, reload and stop. */
+@@ -219,6 +231,7 @@ export class AppConnection {
+                 return;
+             }
+             await storeRegistration(this.options.directory, outcome.registration);
++            await this.acceptOwnerHandoff(outcome);
+             this.disconnect();
+             await this.load();
+             result = { outcome: 'linked', app: this.view() };
+@@ -316,6 +329,7 @@ export class AppConnection {
+                 try {
+                     await storeRegistration(this.options.directory, outcome.registration);
+                     this.registration = outcome.registration;
++                    await this.acceptOwnerHandoff(outcome);
+                     this.options.log?.(`Linked to your Promptbook account as ${outcome.registration.hostname}.`, 'info');
+                     await this.connect(identity, outcome.registration, settings.relays);
+                 } catch (error) {
+@@ -335,9 +349,25 @@ export class AppConnection {
+             if (this.access && !this.access.hasOwner) this.options.log?.('No owner yet. Run `ptbk connect --setup-link` in this project to get the setup link.', 'info');
+             this.options.log?.(`Ready: https://${hostname}/`, 'info');
+         }
++        // The pairing tab waits for exactly this beat (ADR 0023); the next interval may be a minute away.
++        const handoff = this.ownerHandoffReady();
++        if (handoff && !this.handoffSignalled) this.beatNow?.();
++        this.handoffSignalled = handoff;
+         this.options.onChange();
+     }
+ 
++    /** Keeps the pairing tab's commitment as the second setup slot; it never goes into the stored registration. */
++    private async acceptOwnerHandoff(outcome: Extract<RegistrationOutcome, { kind: 'registered' }>): Promise<void> {
++        if (!outcome.ownerSetupCommitment || !ownerHandoffEnabled(this.options.env)) return;
++        const access = await this.projectAccess();
++        if (await access.acceptOwnerHandoff(outcome.ownerSetupCommitment, outcome.registration.registeredAt)) this.options.log?.('The Promptbook App tab that paired this engine can open its owner setup for the next 30 minutes.', 'info');
++    }
++
++    /** `ownerHandoff: "ready"`: a live handoff slot, no owner, and an address that serves `/setup`. */
++    private ownerHandoffReady(): boolean {
++        return Boolean(this.access?.ownerHandoffLive) && ownerHandoffEnabled(this.options.env) && this.notReadyReason() === undefined;
++    }
++
+     /** What still keeps browsers from opening the engine's address, if anything. */
+     private notReadyReason(): string | undefined {
+         if (!this.registration) return this.registering ? 'The engine is still linking with the Promptbook App.' : 'This project is not linked to the Promptbook App; run `ptbk connect --link <code>` first.';
+@@ -361,7 +391,7 @@ export class AppConnection {
+         const registration = this.registration!;
+         if (access.hasOwner) return { kind: 'owner-exists', hostname: registration.hostname };
+         const { secret, expiresAt } = await access.createSetupSecret();
+-        return { kind: 'issued', url: `https://${registration.hostname}/setup#${secret}`, expiresAt: expiresAt.toISOString(), engineId: this.identity?.engineId ?? registration.engineId, fingerprint: this.identity?.fingerprint.formatted ?? '' };
++        return { kind: 'issued', url: `https://${registration.hostname}/setup#${secret}`, expiresAt: expiresAt.toISOString(), engineId: this.identity?.engineId ?? registration.engineId, fingerprint: this.identity?.fingerprint.formatted ?? '', ...(this.ownerHandoffReady() ? { handoff: true as const } : {}) };
+     }
+ 
+     /**
+@@ -411,6 +441,7 @@ export class AppConnection {
+         const web = this.options.web;
+         if (!web) return;
+         const access = await this.projectAccess();
++        if (!ownerHandoffEnabled(this.options.env)) await access.dropOwnerHandoff();
+         this.access = access;
+         web.onAccess?.(access);
+         this.origin = new EngineOrigin({
+@@ -462,6 +493,7 @@ export class AppConnection {
+         );
+         for (const link of this.links) link.start();
+         let beating = false;
++        let beatAgain = false;
+         const beat = async (): Promise<void> => {
+             if (beating) return;
+             beating = true;
+@@ -475,7 +507,7 @@ export class AppConnection {
+                 const memberKey = registration.memberKey ? decodeBase64Url(registration.memberKey) : undefined;
+                 if (access && memberKey) await access.settle();
+                 const acknowledgments = access?.acks() ?? [];
+-                const input = { engineId: identity.engineId, seq, ts: new Date().toISOString(), version, uptimeS: Math.floor(process.uptime()), ...host, ...figures, members };
++                const input = { engineId: identity.engineId, seq, ts: new Date().toISOString(), version, uptimeS: Math.floor(process.uptime()), ...host, ...figures, members, ...(this.ownerHandoffReady() ? { ownerHandoff: 'ready' as const } : {}) };
+                 const v2 = Boolean(access && memberKey);
+                 const body = v2 ? protocol.buildHeartbeatV2({ ...input, accessRequests: access!.accessRequests().length, acks: acknowledgments }) : buildHeartbeat(input);
+                 const { revocations, ...result } = await sendHeartbeat({ identity, dashboardUrl: registration.dashboardUrl, body, env: this.options.env, tls: this.options.tls, v2 });
+@@ -496,6 +528,15 @@ export class AppConnection {
+                 beating = false;
+             }
+             this.options.onChange();
++            // A beat asked for while this one was in flight carries what changed since it was built.
++            if (beatAgain && this.registration === registration) {
++                beatAgain = false;
++                void beat();
++            }
++        };
++        this.beatNow = () => {
++            if (beating) beatAgain = true;
++            else void beat();
+         };
+         void beat();
+         this.heartbeatTimer = setInterval(() => void beat(), this.heartbeatIntervalMs());
+@@ -515,6 +556,8 @@ export class AppConnection {
+         this.registering = undefined;
+         clearInterval(this.heartbeatTimer);
+         this.heartbeatTimer = undefined;
++        this.beatNow = undefined;
++        this.handoffSignalled = false;
+         for (const link of this.links) link.stop();
+         this.links = [];
+         this.origin?.stop();
+diff --git a/src/app/heartbeat.ts b/src/app/heartbeat.ts
+index 0223c8c..b437b54 100644
+--- a/src/app/heartbeat.ts
++++ b/src/app/heartbeat.ts
+@@ -61,6 +61,8 @@ export type HeartbeatInput = {
+     readonly agents: number;
+     readonly members: number;
+     readonly setup?: 'pending' | 'done';
++    /** `ready` while the pairing tab may send the owner to `/setup` (ADR 0023 of the platform). */
++    readonly ownerHandoff?: 'ready';
+ };
+ 
+ /**
+@@ -98,6 +100,7 @@ export function buildHeartbeat(input: HeartbeatInput): Uint8Array {
+         agents: count(input.agents),
+         members: count(input.members),
+         ...(input.setup !== undefined ? { setup: input.setup } : {}),
++        ...(input.ownerHandoff !== undefined ? { ownerHandoff: input.ownerHandoff } : {}),
+     });
+     const bytes = new TextEncoder().encode(body);
+     if (bytes.length > HEARTBEAT_MAX_BODY_BYTES) throw new RangeError('The heartbeat body exceeds its size limit.');
+diff --git a/src/app/registration.ts b/src/app/registration.ts
+index 0079d07..101ac1f 100644
+--- a/src/app/registration.ts
++++ b/src/app/registration.ts
+@@ -125,7 +125,12 @@ export async function signRegistration(identity: EngineIdentity, linkCode: strin
+  * @private App connection
+  */
+ export type RegistrationOutcome =
+-    | { readonly kind: 'registered'; readonly registration: StoredRegistration }
++    | {
++          readonly kind: 'registered';
++          readonly registration: StoredRegistration;
++          /** The pairing tab's `base64url(SHA-256(S))` (ADR 0023 of the platform); kept apart so it is never stored with the registration. */
++          readonly ownerSetupCommitment: string | null;
++      }
+     | {
+           readonly kind: 'refused';
+           /** The problem code, or `unavailable`/`invalid-response`/`identity-mismatch` for what the engine detected. */
+@@ -169,7 +174,7 @@ function problemCode(body: Buffer): string | undefined {
+  * Reads the known fields of a `RegisterEngineResponse` tolerantly (unknown fields are dropped), or `undefined` when a
+  * known field is invalid.
+  */
+-function readRegisterResponse(body: Buffer): { engineId: string; hostname: string; relays: string[]; memberKey: string | null } | undefined {
++function readRegisterResponse(body: Buffer): { engineId: string; hostname: string; relays: string[]; memberKey: string | null; ownerSetupCommitment: string | null } | undefined {
+     let parsed: Record<string, unknown>;
+     try {
+         parsed = JSON.parse(body.toString('utf8')) as Record<string, unknown>;
+@@ -183,7 +188,9 @@ function readRegisterResponse(body: Buffer): { engineId: string; hostname: strin
+     if (relays.length < 1 || relays.length > MAX_RELAYS || relays.some((relay) => !relay) || new Set(relays).size !== relays.length) return undefined;
+     const memberKey = parsed.memberKey === undefined || parsed.memberKey === null ? null : parsed.memberKey;
+     if (memberKey !== null && !isBase64UrlOfLength(memberKey, 32)) return undefined;
+-    return { engineId: parsed.engineId, hostname, relays: relays as string[], memberKey };
++    const ownerSetupCommitment = parsed.ownerSetupCommitment === undefined || parsed.ownerSetupCommitment === null ? null : parsed.ownerSetupCommitment;
++    if (ownerSetupCommitment !== null && !isBase64UrlOfLength(ownerSetupCommitment, 32)) return undefined;
++    return { engineId: parsed.engineId, hostname, relays: relays as string[], memberKey, ownerSetupCommitment };
+ }
+ 
+ /**
+@@ -274,7 +281,7 @@ async function interpretRegistration(status: number, body: Buffer, identity: Eng
+         if (check.kind !== 'ok') {
+             return { kind: 'refused', code: check.kind, status, final: true, message: `The Promptbook App answered with ${check.kind === 'engine-id-mismatch' ? 'an engine ID this engine’s key does not derive' : 'a hostname outside the engine domain'}; the registration was refused and nothing was stored.` };
+         }
+-        return { kind: 'registered', registration: { v: 1, engineId: answer.engineId, hostname: answer.hostname, relays: answer.relays, memberKey: answer.memberKey, dashboardUrl: settings.dashboardUrl, engineDomain: check.engineDomain, registeredAt: new Date().toISOString() } };
++        return { kind: 'registered', registration: { v: 1, engineId: answer.engineId, hostname: answer.hostname, relays: answer.relays, memberKey: answer.memberKey, dashboardUrl: settings.dashboardUrl, engineDomain: check.engineDomain, registeredAt: new Date().toISOString() }, ownerSetupCommitment: answer.ownerSetupCommitment };
+     }
+     const code = problemCode(body);
+     const known = code ? REGISTRATION_MESSAGES[code] : undefined;
+diff --git a/src/app/settings.ts b/src/app/settings.ts
+index 48c7669..8134206 100644
+--- a/src/app/settings.ts
++++ b/src/app/settings.ts
+@@ -100,6 +100,16 @@ export function isTunnelMode(env: NodeJS.ProcessEnv = process.env): boolean {
+     return env.PTBK_MODE === 'tunnel';
+ }
+ 
++/**
++ * Whether the pairing tab may hand the owner setup to its own secret (ADR 0023 of the platform): on unless
++ * `PTBK_OWNER_HANDOFF=off`, which leaves the terminal's setup link as the only way to the owner seat.
++ *
++ * @private App connection
++ */
++export function ownerHandoffEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
++    return env.PTBK_OWNER_HANDOFF !== 'off';
++}
++
+ /**
+  * Reads the App connection settings from an environment. Refuses switched-off certificate verification, which would
+  * let anyone in the path impersonate the dashboard or a relay.
+@@ -110,6 +120,8 @@ export function appSettings(env: NodeJS.ProcessEnv = process.env): AppSettings {
+     if (env.NODE_TLS_REJECT_UNAUTHORIZED === '0') {
+         throw new PtbkError('NODE_TLS_REJECT_UNAUTHORIZED=0 switches off certificate verification, which the App connection refuses. Trust an inspecting proxy with NODE_EXTRA_CA_CERTS instead.', { kind: 'configuration' });
+     }
++    // Refused before registering: a typo must not leave the handoff on for an operator who meant to switch it off.
++    if (env.PTBK_OWNER_HANDOFF && env.PTBK_OWNER_HANDOFF !== 'on' && env.PTBK_OWNER_HANDOFF !== 'off') throw new PtbkError('PTBK_OWNER_HANDOFF must be on or off.', { kind: 'configuration' });
+     const dashboardUrl = env.PTBK_DASHBOARD_URL ? parseOrigin(env.PTBK_DASHBOARD_URL, 'PTBK_DASHBOARD_URL') : DEFAULT_DASHBOARD_URL;
+     let engineDomain: string | undefined = APP_BUILD_PROFILE === 'staging' ? 'engines.ptbk.link' : undefined;
+     if (env.PTBK_ENGINE_DOMAIN) {
+diff --git a/src/app/web/access.ts b/src/app/web/access.ts
+index 04516ff..3892d15 100644
+--- a/src/app/web/access.ts
++++ b/src/app/web/access.ts
+@@ -1,7 +1,7 @@
+ import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+ import { api, protocol } from '../../vendor/app-platform.js';
+ import { PtbkError } from '../../common/errors.js';
+-import { encodeBase64Url } from '../encoding.js';
++import { decodeBase64Url, encodeBase64Url } from '../encoding.js';
+ import { ensurePrivateDirectory, readPrivateFile, writePrivateFile } from '../files.js';
+ 
+ /**
+@@ -37,6 +37,21 @@ export const STEP_UP_WINDOW_MS = 5 * 60_000;
+  */
+ export const SETUP_LINK_LIFETIME_MS = 30 * 60_000;
+ 
++/**
++ * How long the pairing tab's setup secret is accepted, counted from registration (`OWNER_HANDOFF_LIFETIME_MS` of the
++ * platform, ADR 0023).
++ *
++ * @private App gateway
++ */
++export const OWNER_HANDOFF_LIFETIME_MS = 30 * 60_000;
++
++/**
++ * Which setup slot opened the owner seat: the engine's own link, or the pairing tab's handoff (ADR 0023).
++ *
++ * @private App gateway
++ */
++export type SetupSlot = 'setup-link' | 'owner-handoff';
++
+ /**
+  * `lastSeenAt` is persisted at most this often per session.
+  */
+@@ -189,10 +204,10 @@ export type StoredInvite = { readonly id: string; readonly role: Role; readonly
+ type Joining = { request: AccessRequest; ticketId: string | null; dashboardUserId: string | null; codeDigest: string; pollDigest: string | null; attempts: number; state: 'pending' | 'approved' | 'declined'; credential?: NewPasskey; memberId?: string; passkeyId?: string };
+ 
+ /** Content-free access audit entries, in a durable hash chain. @private App gateway */
+-export type AccessAudit = { readonly id: string; readonly seq: number; readonly at: string; readonly actor: { readonly kind: 'member'; readonly memberId: string } | { readonly kind: 'system' }; readonly action: string; readonly target: { readonly kind: string; readonly id: string; readonly name: null } | null; readonly outcome: 'success' | 'denied' | 'failed'; readonly client: StoredSession['client']; readonly prevHash: string | null; readonly details: { readonly code: string } | { readonly method: 'account' | 'api-key' } | null; readonly hash: string };
++export type AccessAudit = { readonly id: string; readonly seq: number; readonly at: string; readonly actor: { readonly kind: 'member'; readonly memberId: string } | { readonly kind: 'system' }; readonly action: string; readonly target: { readonly kind: string; readonly id: string; readonly name: null } | null; readonly outcome: 'success' | 'denied' | 'failed'; readonly client: StoredSession['client']; readonly prevHash: string | null; readonly details: { readonly code: string } | { readonly method: 'account' | 'api-key' } | { readonly via: 'owner-handoff' } | null; readonly hash: string };
+ 
+-/** The additive v2 migration preserves every existing member, passkey, session and pending setup secret. */
+-type AccessState = { v: 2; orgId: string; members: StoredMember[]; passkeys: StoredPasskey[]; sessions: StoredSession[]; setup?: { secretDigest: string; expiresAt: string }; joining: Joining[]; spent: { id: string; until: number }[]; acks: HeartbeatAck[]; revocations: HeartbeatAck[]; invites: StoredInvite[]; dashboardRemovals: boolean; audit: AccessAudit[] };
++/** The additive v2 migration preserves every existing member, passkey, session and pending setup secret. `handoff` is the pairing tab's slot, kept like `setup`. */
++type AccessState = { v: 2; orgId: string; members: StoredMember[]; passkeys: StoredPasskey[]; sessions: StoredSession[]; setup?: { secretDigest: string; expiresAt: string }; handoff?: { secretDigest: string; expiresAt: string }; joining: Joining[]; spent: { id: string; until: number }[]; acks: HeartbeatAck[]; revocations: HeartbeatAck[]; invites: StoredInvite[]; dashboardRemovals: boolean; audit: AccessAudit[] };
+ 
+ /**
+  * What the gateway resolved for one request: the member, session and permissions handlers decide by.
+@@ -333,6 +348,7 @@ export class AccessStore {
+     private prune(state: AccessState, now = Date.now()): void {
+         state.sessions = state.sessions.filter(session => this.sessionAlive(session, state, now));
+         if (state.setup && Date.parse(state.setup.expiresAt) <= now) delete state.setup;
++        if (state.handoff && Date.parse(state.handoff.expiresAt) <= now) delete state.handoff;
+         for (const entry of state.joining) if (entry.state === 'pending' && Date.parse(entry.request.expiresAt) <= now) this.closeRequest(state, entry);
+         state.joining = state.joining.filter(entry => entry.state === 'pending' || Date.parse(entry.request.expiresAt) + 86_400_000 > now);
+         state.spent = state.spent.filter(entry => entry.until > now);
+@@ -378,10 +394,34 @@ export class AccessStore {
+         return { secret, expiresAt };
+     }
+ 
+-    /** Checks the unconsumed setup secret. */
+-    public setupSecretValid(secret: string): boolean { return this.setupValid(this.state, secret); }
+-    /** The setup check repeated inside the serialized transaction. */
+-    private setupValid(state: AccessState, secret: string): boolean { return Boolean(state.setup && Date.parse(state.setup.expiresAt) > Date.now() && /^[A-Za-z0-9_-]{22}$/.test(secret) && digestsEqual(digest(secret), state.setup.secretDigest)); }
++    /**
++     * Keeps the pairing tab's commitment (`base64url(SHA-256(S))`, ADR 0023) as a second setup slot until 30 minutes after
++     * registration. Ignored once the engine has an owner; nothing else ever re-arms it.
++     */
++    public async acceptOwnerHandoff(commitment: string, registeredAt: string): Promise<boolean> {
++        const sha256 = decodeBase64Url(commitment);
++        const expiresAt = Date.parse(registeredAt) + OWNER_HANDOFF_LIFETIME_MS;
++        if (sha256?.length !== 32 || !(expiresAt > Date.now())) return false;
++        return await this.mutate(state => {
++            if (state.members.some(member => member.role === 'owner' && member.status === 'active')) return false;
++            state.handoff = { secretDigest: Buffer.from(sha256).toString('hex'), expiresAt: new Date(expiresAt).toISOString() };
++            return true;
++        });
++    }
++    /** Drops the handoff slot (the handoff was switched off after it was accepted). */
++    public async dropOwnerHandoff(): Promise<void> { await this.mutate(state => { delete state.handoff; }); }
++    /** Whether the pairing tab's secret could still set up the owner. */
++    public get ownerHandoffLive(): boolean { return Boolean(this.state.handoff && Date.parse(this.state.handoff.expiresAt) > Date.now() && !this.hasOwner); }
++
++    /** Checks the unconsumed setup secret against both slots. */
++    public setupSecretValid(secret: string): boolean { return this.setupSlot(this.state, secret) !== undefined; }
++    /** The setup check repeated inside the serialized transaction; a wrong, expired and spent secret are alike. */
++    private setupSlot(state: AccessState, secret: string): SetupSlot | undefined {
++        if (!/^[A-Za-z0-9_-]{22}$/.test(secret)) return undefined;
++        const candidate = digest(secret);
++        const opens = (slot?: { readonly secretDigest: string; readonly expiresAt: string }): boolean => Boolean(slot && Date.parse(slot.expiresAt) > Date.now() && digestsEqual(candidate, slot.secretDigest));
++        return opens(state.setup) ? 'setup-link' : opens(state.handoff) ? 'owner-handoff' : undefined;
++    }
+ 
+     /** The explicit local reset ends all access, including invitations and waiting ceremonies. */
+     public async resetOwner(): Promise<void> {
+@@ -389,7 +429,7 @@ export class AccessStore {
+             for (const member of state.members) member.status = 'disabled';
+             for (const entry of state.joining) this.closeRequest(state, entry);
+             state.passkeys = []; state.sessions = []; state.invites = [];
+-            delete state.setup;
++            delete state.setup; delete state.handoff;
+         });
+     }
+ 
+@@ -404,13 +444,17 @@ export class AccessStore {
+         state.members.push(member); return member;
+     }
+ 
+-    /** Consumes setup and stores its owner/credential atomically. */
+-    public async completeSetup(secret: string, credential: NewPasskey): Promise<{ readonly member: StoredMember; readonly passkey: StoredPasskey }> {
++    /** Consumes setup (both slots) and stores its owner/credential atomically, audited with the slot that opened it. */
++    public async completeSetup(secret: string, credential: NewPasskey, client: StoredSession['client'] = null): Promise<{ readonly member: StoredMember; readonly passkey: StoredPasskey; readonly via: SetupSlot }> {
+         return await this.mutate(state => {
+-            if (!this.setupValid(state, secret) || state.members.some(member => member.status === 'active' && member.role === 'owner')) throw new PtbkError('The setup link is no longer valid.', { kind: 'usage' });
++            const via = this.setupSlot(state, secret);
++            if (!via || state.members.some(member => member.status === 'active' && member.role === 'owner')) throw new PtbkError('The setup link is no longer valid.', { kind: 'usage' });
+             const member = this.addMemberTo(state, { displayName: 'Owner', role: 'owner' });
+             const passkey = this.storePasskey(state, member.id, credential);
+-            delete state.setup; return { member, passkey };
++            delete state.setup; delete state.handoff;
++            // Marked, so an owner claimed by code served on the App's origin stays visible (ADR 0023).
++            this.auditIn(state, 'passkey.register', { memberId: member.id, client }, 'passkey', passkey.id, 'success', undefined, via === 'owner-handoff' ? { via } : undefined);
++            return { member, passkey, via };
+         });
+     }
+ 
+@@ -602,7 +646,7 @@ export class AccessStore {
+     }
+ 
+     /** Adds a content-free hash-chained audit record to the same transaction as the access change. */
+-    private auditIn(state: AccessState, action: string, actor?: Actor, kind?: string, id?: string, outcome: AccessAudit['outcome'] = 'success', code?: string, details?: AccessAudit['details']): void {
++    private auditIn(state: AccessState, action: string, actor?: { readonly memberId: string; readonly client: StoredSession['client'] }, kind?: string, id?: string, outcome: AccessAudit['outcome'] = 'success', code?: string, details?: AccessAudit['details']): void {
+         const previous = state.audit.at(-1);
+         const entry: Omit<AccessAudit, 'hash'> = { id: newOpaqueId(), seq: (previous?.seq ?? 0) + 1, at: new Date().toISOString(), actor: actor ? { kind: 'member', memberId: actor.memberId } : { kind: 'system' }, action, target: kind && id ? { kind, id, name: null } : null, outcome, client: actor?.client ?? null, prevHash: previous?.hash ?? null, details: code ? { code } : details ?? null };
+         const hash = digest(JSON.stringify([entry.id, entry.seq, entry.at, entry.actor, entry.action, entry.target, entry.outcome, entry.client, entry.prevHash, entry.details]));
+diff --git a/src/app/web/gateway.ts b/src/app/web/gateway.ts
+index 6576da0..5668f44 100644
+--- a/src/app/web/gateway.ts
++++ b/src/app/web/gateway.ts
+@@ -490,7 +490,7 @@ export class Gateway {
+         const info = verification.registrationInfo;
+         if (!verification.verified || !info) return problem(400, 'passkey-not-verified');
+         const attachment = (body?.response as { authenticatorAttachment?: unknown } | undefined)?.authenticatorAttachment;
+-        const { member, passkey } = await this.options.access.completeSetup(secret, {
++        const { member, passkey, via } = await this.options.access.completeSetup(secret, {
+             credentialId: info.credential.id,
+             name: 'Passkey',
+             publicKey: encodeBase64Url(info.credential.publicKey),
+@@ -499,11 +499,14 @@ export class Gateway {
+             attachment: attachment === 'platform' || attachment === 'cross-platform' ? attachment : null,
+             backedUp: info.credentialBackedUp,
+             rpId: connection.hostname,
+-        });
++        }, client);
+         const { token } = await this.options.access.signIn(member.id, passkey.id, client);
+         this.options.audit?.({ action: 'passkey.registered', memberId: member.id, outcome: 'success', client, target: { kind: 'passkey', id: passkey.id } });
+         this.options.audit?.({ action: 'auth.sign-in', memberId: member.id, outcome: 'success', client });
+-        this.options.log?.('The engine owner set up App access with a passkey.', 'info');
++        if (via === 'owner-handoff') {
++            const reset = this.options.onboarding ? `ptbk connect --onboarding ${this.options.engineId} --reset-owner` : 'ptbk connect --reset-owner';
++            this.options.log?.(`The engine owner was set up from the Promptbook App tab that paired this engine. If that was not you, run \`${reset}\` on this host.`, 'warning');
++        } else this.options.log?.('The engine owner set up App access with a passkey.', 'info');
+         return Response.json({ next: '/' }, { headers: { 'set-cookie': sessionCookie(token), 'cache-control': 'no-store' } });
+     }
+ 
+diff --git a/src/cli/commands/connect.ts b/src/cli/commands/connect.ts
+index 34b7128..1f751c1 100644
+--- a/src/cli/commands/connect.ts
++++ b/src/cli/commands/connect.ts
+@@ -2,7 +2,8 @@ import { CONFORMANCE_BUILD } from '../../app/build.js';
+ import { storedAppView, type AppPairingOutcome, type SetupLinkOutcome } from '../../app/connection.js';
+ import { loadEngineIdentity } from '../../app/identity.js';
+ import { forgetRegistration, parseAppLink, readRegistration, registerEngine, storeRegistration, type RegistrationOutcome } from '../../app/registration.js';
+-import { appDirectory, appSettings } from '../../app/settings.js';
++import { appDirectory, appSettings, ownerHandoffEnabled } from '../../app/settings.js';
++import { AccessStore } from '../../app/web/access.js';
+ import { EXIT, PtbkError, errorMessage, usageError } from '../../common/errors.js';
+ import { IpcError } from '../../common/ipc.js';
+ import type { AppConnectionView } from '../../engine/snapshot.js';
+@@ -175,6 +176,8 @@ export default async function connect(context: CommandContext): Promise<number>
+         return EXIT.failure;
+     }
+     await storeRegistration(directory, outcome.registration);
++    // A stopped engine finds the pairing tab's slot when it starts; a live one would overwrite this process's write.
++    if (outcome.ownerSetupCommitment && service.state === 'stopped' && ownerHandoffEnabled(context.env)) await (await AccessStore.open(directory)).acceptOwnerHandoff(outcome.ownerSetupCommitment, outcome.registration.registeredAt);
+     const reload = await reloadEngine(project);
+     const view = reload.kind === 'reloaded' ? reload.view : await currentView(project, context.env);
+     if (json) printJson({ outcome: 'linked', app: view });
+diff --git a/src/cli/owner-setup.ts b/src/cli/owner-setup.ts
+index 9a93cd8..af27f0f 100644
+--- a/src/cli/owner-setup.ts
++++ b/src/cli/owner-setup.ts
+@@ -12,7 +12,8 @@ export function localSetupBrowser(env: NodeJS.ProcessEnv, platform: NodeJS.Platf
+ 
+ /**
+  * Shows the owner secret only on the requesting terminal. This never uses an engine logger or a dashboard snapshot.
+- * Browser launch failure leaves the printable link usable.
++ * Browser launch failure leaves the printable link usable. While the pairing tab holds the handoff (ADR 0023), it opens
++ * the setup page itself, so a second page here would only race it.
+  * @private owner setup
+  */
+ export async function showOwnerSetup(context: CommandContext, setup: Extract<SetupLinkOutcome, { kind: 'issued' }>, reset = false): Promise<void> {
+@@ -22,5 +23,6 @@ export async function showOwnerSetup(context: CommandContext, setup: Extract<Set
+     terminal.write(`Open this one-time link before ${new Date(setup.expiresAt).toLocaleTimeString()}. Whoever uses it first becomes the owner.\n\n${setup.url}\n\n`);
+     terminal.write(encodeQR(setup.url, 'ascii', { border: 4 }) + '\n');
+     terminal.write(`Before creating the passkey, check engine ${setup.engineId} and fingerprint ${setup.fingerprint}.\n`);
+-    if (flag(context, 'open') !== false && localSetupBrowser(context.env)) await openInBrowser(setup.url, context.env);
++    if (setup.handoff) terminal.write('The Promptbook App tab that paired this engine opens the setup page by itself.\n');
++    else if (flag(context, 'open') !== false && localSetupBrowser(context.env)) await openInBrowser(setup.url, context.env);
+ }
+diff --git a/test/app-connection.test.mjs b/test/app-connection.test.mjs
+index 8f18a9e..86fa40d 100644
+--- a/test/app-connection.test.mjs
++++ b/test/app-connection.test.mjs
+@@ -68,6 +68,17 @@ test('signed heartbeat bodies carry only the pending/done setup enum in v1 and v
+     assert.equal(Object.hasOwn(JSON.parse(new TextDecoder().decode(buildHeartbeat(base))), 'setup'), false);
+ });
+ 
++test('signed heartbeat bodies carry ownerHandoff only while it is ready, in v1 and v2', () => {
++    const base = { engineId: signed.key.engineId, seq: 1, ts: '2026-11-27T10:00:00Z', version: '1.0.0', uptimeS: 0,
++        diskPct: 10, ramPct: 20, cpuLoad: 'low', update: 'none', agents: 0, members: 0, setup: 'pending' };
++    const v1 = JSON.parse(new TextDecoder().decode(buildHeartbeat({ ...base, ownerHandoff: 'ready' })));
++    assert.equal(protocol.Heartbeat.parse(v1).ownerHandoff, 'ready');
++    assert.deepEqual(Object.keys(v1).slice(-2), ['setup', 'ownerHandoff'], 'in the schema’s order');
++    const v2 = JSON.parse(new TextDecoder().decode(protocol.buildHeartbeatV2({ ...base, ownerHandoff: 'ready', accessRequests: 0, acks: [] })));
++    assert.equal(protocol.HeartbeatV2.parse(v2).ownerHandoff, 'ready');
++    assert.equal(Object.hasOwn(JSON.parse(new TextDecoder().decode(buildHeartbeat(base))), 'ownerHandoff'), false);
++});
++
+ test('golden vectors: registration and heartbeat signatures, engine ID and fingerprint', async () => {
+     const { key, registration, heartbeat } = signed;
+     const identity = await identityFromSeed(key.seedHex, key.publicKeyHex);
+@@ -340,7 +351,7 @@ async function fakeApp(t) {
+             const engineId = input.linkCode === linkCode('m') ? 'aaaaaaaaaaaaaaaaaaaaaaaaaa' : deriveEngineId(publicKey);
+             app.engines.set(engineId, publicKey);
+             response.writeHead(200, { 'content-type': 'application/json' });
+-            response.end(JSON.stringify({ engineId, hostname: `${engineId}.${app.engineDomain}`, relays: ['relay-1.localhost'], memberKey: null, futureField: true }));
++            response.end(JSON.stringify({ engineId, hostname: `${engineId}.${app.engineDomain}`, relays: ['relay-1.localhost'], memberKey: null, ...(app.ownerSetupCommitment === undefined ? {} : { ownerSetupCommitment: app.ownerSetupCommitment }), futureField: true }));
+             return;
+         }
+         const beat = /^\/v1\/engines\/([a-z2-7]{26})\/heartbeat$/.exec(request.url ?? '');
+@@ -451,6 +462,25 @@ test('registration: signed, verified against the own key, stored privately witho
+     assert.equal((await storedAppView(directory, app.env)).state, 'unlinked');
+ });
+ 
++test('registration: the pairing tab’s commitment comes back beside the registration and is never stored with it', async (t) => {
++    const app = await fakeApp(t);
++    const root = await temporaryDirectory(t, 'ptbk app handoff registration');
++    const directory = join(root, 'app');
++    const identity = await loadEngineIdentity(directory, { create: true });
++    const settings = appSettings(app.env);
++    app.ownerSetupCommitment = createHash('sha256').update(randomBytes(16).toString('base64url')).digest('base64url');
++    const outcome = await registerEngine({ identity, linkCode: linkCode('h'), settings, env: app.env, tls });
++    assert.equal(outcome.kind, 'registered', outcome.message);
++    assert.equal(outcome.ownerSetupCommitment, app.ownerSetupCommitment);
++    await storeRegistration(directory, outcome.registration);
++    assert.ok(!(await filesText(directory)).includes(app.ownerSetupCommitment), 'the commitment is not part of the stored registration');
++    app.ownerSetupCommitment = null;
++    assert.equal((await registerEngine({ identity, linkCode: linkCode('i'), settings, env: app.env, tls })).ownerSetupCommitment, null);
++    app.ownerSetupCommitment = 'not a commitment';
++    const malformed = await registerEngine({ identity, linkCode: linkCode('j'), settings, env: app.env, tls });
++    assert.deepEqual({ kind: malformed.kind, code: malformed.code }, { kind: 'refused', code: 'invalid-response' });
++});
++
+ test('heartbeat: signed exact body, refusals and clock skew reported', async (t) => {
+     const app = await fakeApp(t);
+     const root = await temporaryDirectory(t, 'ptbk app heartbeat');
+diff --git a/test/app-owner-handoff.test.mjs b/test/app-owner-handoff.test.mjs
+new file mode 100644
+index 0000000..cb6691e
+--- /dev/null
++++ b/test/app-owner-handoff.test.mjs
+@@ -0,0 +1,91 @@
++import assert from 'node:assert/strict';
++import { createHash, randomBytes } from 'node:crypto';
++import { readFile } from 'node:fs/promises';
++import { join } from 'node:path';
++import { test } from 'node:test';
++import { deriveEngineFingerprint } from '../dist/app/identity.js';
++import { appSettings, ownerHandoffEnabled } from '../dist/app/settings.js';
++import { AccessStore, OWNER_HANDOFF_LIFETIME_MS } from '../dist/app/web/access.js';
++import { Gateway } from '../dist/app/web/gateway.js';
++import { createPasskey } from './fixtures/webauthn.mjs';
++import { temporaryDirectory } from './helpers.mjs';
++
++/** The pairing tab's secret `S` and what the App hands the engine: base64url(SHA-256 of the text of S) (ADR 0023). */
++function pairingTab() {
++    const secret = randomBytes(16).toString('base64url');
++    return { secret, commitment: createHash('sha256').update(secret).digest('base64url') };
++}
++
++/** Real gateway, passkey verification and persistence without a network listener. */
++async function fixture(t, gatewayOptions = {}) {
++    const root = await temporaryDirectory(t, 'owner handoff');
++    const access = await AccessStore.open(root);
++    const engineId = 'aaaaaaaaaaaaaaaaaaaaaaaaaa';
++    const host = `${engineId}.engine.test`;
++    const logs = [];
++    const gateway = new Gateway({ access, engineId, fingerprint: deriveEngineFingerprint(engineId), api: async () => new Response(null, { status: 404 }), documents: async () => new Response('signed in'), log: (text, level) => logs.push({ text, level }), ...gatewayOptions });
++    const call = async (path, body) => {
++        const response = await gateway.handle(new Request(`https://${host}${path}`, { method: 'POST', headers: { host, origin: `https://${host}`, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' }, body: JSON.stringify(body) }), { hostname: host, clientIp: '203.0.113.7' });
++        const text = await response.text();
++        const body = text ? JSON.parse(text) : null;
++        return { status: response.status, code: body?.code, body };
++    };
++    const setUp = async (secret) => {
++        const options = await call('/setup/options', { secret });
++        return options.status === 200 ? await call('/setup/verify', { secret, response: await createPasskey(options.body.options, `https://${host}`) }) : options;
++    };
++    const audit = async () => JSON.parse(await readFile(join(root, 'access.json'), 'utf8')).audit;
++    return { root, access, call, setUp, audit, logs };
++}
++
++test('owner handoff: the pairing tab’s secret sets up the owner once, spends both slots and is audited as the handoff', async t => {
++    const { root, access, call, setUp, audit, logs } = await fixture(t);
++    const tab = pairingTab();
++    const own = await access.createSetupSecret();
++    assert.equal(await access.acceptOwnerHandoff(tab.commitment, new Date().toISOString()), true);
++    assert.equal(access.ownerHandoffLive, true);
++    for (const secret of [pairingTab().secret, tab.commitment]) {
++        const refused = await call('/setup/options', { secret });
++        assert.deepEqual([refused.status, refused.code], [403, 'setup-link-invalid'], 'a wrong secret and the commitment itself');
++    }
++    const owner = await setUp(tab.secret);
++    assert.equal(owner.status, 200, JSON.stringify(owner));
++    assert.equal(access.ownerHandoffLive, false);
++    for (const secret of [tab.secret, own.secret]) assert.equal((await call('/setup/options', { secret })).code, 'owner-exists');
++    const entry = (await audit()).find(item => item.action === 'passkey.register');
++    assert.deepEqual({ details: entry.details, ip: entry.client.ip, actor: entry.actor.kind }, { details: { via: 'owner-handoff' }, ip: '203.0.113.7', actor: 'member' });
++    assert.ok(logs.some(({ text, level }) => level === 'warning' && text.includes('ptbk connect --reset-owner')), 'the terminal says the owner came through the App tab');
++    await access.resetOwner();
++    for (const secret of [tab.secret, own.secret]) assert.equal((await call('/setup/options', { secret })).code, 'setup-link-invalid', 'the first owner spent both slots');
++    const stored = await readFile(join(root, 'access.json'), 'utf8');
++    assert.ok(!stored.includes(tab.secret) && !stored.includes(tab.commitment), 'only the hex digest is kept');
++});
++
++test('owner handoff: expiry, an owner, a new setup link and an owner reset', async t => {
++    const { root, access, call, setUp, audit } = await fixture(t);
++    const late = pairingTab();
++    assert.equal(await access.acceptOwnerHandoff(late.commitment, new Date(Date.now() - OWNER_HANDOFF_LIFETIME_MS - 1000).toISOString()), false);
++    assert.equal((await call('/setup/options', { secret: late.secret })).code, 'setup-link-invalid', 'expired like a wrong secret');
++
++    const tab = pairingTab();
++    assert.equal(await access.acceptOwnerHandoff(tab.commitment, new Date().toISOString()), true);
++    await access.createSetupSecret();
++    assert.equal((await call('/setup/options', { secret: tab.secret })).status, 200, '--setup-link replaces only the engine’s own slot');
++    assert.equal((await AccessStore.open(root)).ownerHandoffLive, true, 'a restart keeps the slot');
++    await access.resetOwner();
++    assert.equal(access.ownerHandoffLive, false);
++    assert.equal((await call('/setup/options', { secret: tab.secret })).code, 'setup-link-invalid', '--reset-owner drops the handoff slot');
++
++    const own = await access.createSetupSecret();
++    assert.equal((await setUp(own.secret)).status, 200);
++    assert.equal((await audit()).find(item => item.action === 'passkey.register').details, null, 'the terminal link is not marked');
++    assert.equal(await access.acceptOwnerHandoff(pairingTab().commitment, new Date().toISOString()), false, 'an engine with an owner ignores the commitment');
++    assert.equal(access.ownerHandoffLive, false);
++});
++
++test('owner handoff: PTBK_OWNER_HANDOFF switches it off and refuses anything but on or off', () => {
++    assert.equal(ownerHandoffEnabled({}), true);
++    assert.equal(ownerHandoffEnabled({ PTBK_OWNER_HANDOFF: 'on' }), true);
++    assert.equal(ownerHandoffEnabled({ PTBK_OWNER_HANDOFF: 'off' }), false);
++    assert.throws(() => appSettings({ PTBK_OWNER_HANDOFF: 'no' }), /PTBK_OWNER_HANDOFF must be on or off/);
++});
+diff --git a/test/owner-setup.test.mjs b/test/owner-setup.test.mjs
+index 3571c4f..99c5de7 100644
+--- a/test/owner-setup.test.mjs
++++ b/test/owner-setup.test.mjs
+@@ -71,6 +71,20 @@ test('owner setup: a local opener receives the complete link as one argument; --
+     assert.equal(await readFile(captured, 'utf8'), 'unchanged');
+ });
+ 
++test('owner setup: while the pairing tab holds the handoff, the link is printed and no browser opens', { skip: process.platform === 'win32' }, async (t) => {
++    const directory = await temporaryDirectory(t, 'owner setup handoff');
++    const path = join(directory, 'browser');
++    const captured = join(directory, 'arguments.json');
++    await writeFile(path, `#!${process.execPath}\nimport('node:fs').then(fs => fs.writeFileSync(process.env.SETUP_ARGUMENTS, 'opened'));\n`);
++    await chmod(path, 0o755);
++    const c = context({ ...process.env, DISPLAY: ':1', SSH_CONNECTION: '', SSH_CLIENT: '', SSH_TTY: '', PTBK_LOGIN_LOCATION: 'local', PTBK_NO_OPEN: '', PTBK_BROWSER: path, SETUP_ARGUMENTS: captured });
++    await showOwnerSetup(c, { ...setup, handoff: true });
++    await new Promise((resolve) => setTimeout(resolve, 1000));
++    assert.equal(await readFile(captured, 'utf8').catch(() => 'not opened'), 'not opened');
++    assert.ok(c.lines.join('').includes(setup.url));
++    assert.match(c.lines.join(''), /App tab that paired this engine opens the setup page/);
++});
++
+ test('owner setup: browser launch failure preserves the printable link', async () => {
+     const c = context({ DISPLAY: ':1', PTBK_BROWSER: '/missing/owner-setup-browser' });
+     await showOwnerSetup(c, setup);
+-- 
+2.50.1 (Apple Git-155)
+
