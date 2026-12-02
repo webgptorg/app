@@ -145,6 +145,31 @@ export { Dialog } from './components/dialog/dialog';
 export type { DialogProps, DialogSize } from './components/dialog/dialog';
 export { ConfirmDialog } from './components/confirm-dialog/confirm-dialog';
 export type { ConfirmDialogProps } from './components/confirm-dialog/confirm-dialog';
+export { FeedbackDialog, FeedbackFields, feedbackReport } from './components/feedback/feedback-dialog';
+export type {
+    CaptureProblem,
+    FeedbackDialogProps,
+    FeedbackFieldsProps,
+    FeedbackReport,
+    FeedbackScreenshot,
+} from './components/feedback/feedback-dialog';
+export { ScreenshotEditor } from './components/feedback/screenshot-editor';
+export type { ScreenshotEditorProps } from './components/feedback/screenshot-editor';
+export { flatten, MAX_SCREENSHOT_WIDTH } from './components/feedback/raster';
+export type { Mark, MarkTool, RasterImage } from './components/feedback/raster';
+export { decodeJpeg, encodeJpeg, encodeJpegToFit, isJpegDataUrl } from './components/feedback/jpeg';
+export type { JpegDataUrl, JpegEncoder } from './components/feedback/jpeg';
+export {
+    decodeHandoffFragment,
+    encodeHandoffFragment,
+    FEEDBACK_MESSAGE_MAX,
+    FEEDBACK_PATH,
+    feedbackHandoffSchema,
+    HANDOFF_MAX_LENGTH,
+    pageAddress,
+    prepareHandoff,
+} from './components/feedback/handoff';
+export type { FeedbackHandoff, PreparedHandoff } from './components/feedback/handoff';
 export { Drawer } from './components/drawer/drawer';
 export type { DrawerProps, DrawerSide, DrawerSize } from './components/drawer/drawer';
 export { CommandPalette } from './components/command-palette/command-palette';

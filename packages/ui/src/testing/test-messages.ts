@@ -73,4 +73,20 @@ export const TEST_MESSAGES: UiMessages = {
     engineUnknown: () => 'Status unknown',
     language: () => 'Language',
     languageCurrent: ({ language }) => `Language: ${language}`,
+    feedbackMessage: () => 'What happened?',
+    feedbackAddScreenshot: () => 'Add a screenshot of this tab',
+    feedbackRetakeScreenshot: () => 'Take the screenshot again',
+    feedbackRemoveScreenshot: () => 'Remove the screenshot',
+    feedbackScreenshot: () => 'Screenshot to send',
+    feedbackScreenshotHelp: () =>
+        'Drag across the picture to black out what nobody should see, or to highlight a part. This is exactly what will be sent.',
+    feedbackTool: () => 'Drawing tool',
+    feedbackRedact: () => 'Black out',
+    feedbackHighlight: () => 'Highlight',
+    feedbackUndo: () => 'Undo',
+    feedbackClear: () => 'Clear marks',
+    feedbackCaptureDeclined: () =>
+        "No screenshot: sharing this tab wasn't allowed. You can send the report without one.",
+    feedbackCaptureFailed: () => "The screenshot couldn't be taken. You can send the report without one.",
+    feedbackSendFailed: () => 'Not sent. Try again in a moment.',
 };
