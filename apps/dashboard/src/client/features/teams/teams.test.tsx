@@ -275,6 +275,10 @@ describe('teams list', () => {
                 api.on(apiRoutes.createTeam, ({ body }) => {
                     const created = team({ name: teamNameSchema.parse(body.name), engineIds: [], memberCount: 1 });
                     api.on(apiRoutes.listTeams, ok({ teams: [created] }));
+                    api.on(
+                        apiRoutes.getTeam,
+                        ok({ team: created, members: [], removing: [], refused: [], invites: [] }),
+                    );
                     return ok({ team: created });
                 });
                 api.on(
@@ -310,7 +314,10 @@ describe('teams list', () => {
             path: `/engines/new?team=${TEAM_ID}`,
             session: ADMIN,
             script: (api) => {
-                api.on(apiRoutes.listTeams, ok({ teams: [team({ engineIds: [] })] }));
+                api.on(
+                    apiRoutes.getTeam,
+                    ok({ team: team({ engineIds: [] }), members: [], removing: [], refused: [], invites: [] }),
+                );
                 api.on(
                     apiRoutes.linkEligibility,
                     ok({
