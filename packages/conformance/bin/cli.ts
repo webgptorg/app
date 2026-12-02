@@ -48,6 +48,8 @@ Starting the engine (the harness plays the dashboard, the relays and the release
                               or --mock-control, the engine API checks that need a session skip
   --engine-ca-file <file>     The CA the engine's own certificates chain to under test ({dataDir} for its data
                               directory); with --engine-session-cmd
+  --engine-unlink-cmd <cmd>   The engine's unlink command (ptbk unlink), run next to a running engine with its
+                              environment; without it the unlink checks skip
   --mock-control              The engine is the mock engine: sessions from its dev-only control listener
 
 Options:
@@ -125,6 +127,7 @@ async function run(argv: readonly string[], io: CliIo): Promise<number> {
             'mock-control': { type: 'boolean', default: false },
             'engine-session-cmd': { type: 'string' },
             'engine-ca-file': { type: 'string' },
+            'engine-unlink-cmd': { type: 'string' },
             help: { type: 'boolean', default: false },
         },
     }) as { values: Record<string, string | string[] | boolean | undefined> };
@@ -194,19 +197,26 @@ async function run(argv: readonly string[], io: CliIo): Promise<number> {
                   ? createMockEngineTargetFactory()
                   : undefined;
         const productionCmd = values['engine-production-cmd'];
+        const unlinkCmd = values['engine-unlink-cmd'];
         result = await runPlatformConformance({
             ...common,
             command: { command: engineCmd, cwd: engineCwd },
             ...(typeof productionCmd === 'string'
                 ? { productionCommand: { command: productionCmd, cwd: engineCwd } }
                 : {}),
+            ...(typeof unlinkCmd === 'string' ? { unlinkCommand: { command: unlinkCmd, cwd: engineCwd } } : {}),
             suites,
             expectations: { heartbeatIntervalMs: intervalS * 1000 },
             ...(targets === undefined ? {} : { targets }),
             parentEnv: io.env,
         });
     } else {
-        for (const flag of ['engine-cwd', 'engine-production-cmd', 'heartbeat-interval-s'] as const) {
+        for (const flag of [
+            'engine-cwd',
+            'engine-production-cmd',
+            'heartbeat-interval-s',
+            'engine-unlink-cmd',
+        ] as const) {
             if (values[flag] !== undefined) throw new UsageError(`--${flag} needs --engine-cmd`);
         }
         if (values['mock-control'] === true) throw new UsageError('--mock-control needs --engine-cmd');

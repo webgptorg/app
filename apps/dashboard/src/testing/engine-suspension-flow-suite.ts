@@ -79,7 +79,7 @@ export function describeEngineSuspensionFlows(name: string, makeFixture: () => E
             return harness.browser({ ip: '198.51.100.7' }).request('POST', REGISTER_PATH, request);
         }
 
-        async function registry(engineId: EngineId): Promise<RegistryEntry> {
+        async function registryAnswer(engineId: EngineId): Promise<TestResponse> {
             const token = newRelayToken(cryptoRandom);
             const now = harness.clock.nowMs();
             await fixture.addRelayToken({
@@ -91,9 +91,13 @@ export function describeEngineSuspensionFlows(name: string, makeFixture: () => E
                 lastUsedAt: null,
                 revokedAt: null,
             });
-            const response = await harness
+            return harness
                 .browser({ ip: '192.0.2.50' })
                 .request('GET', registryPath(engineId), undefined, { Authorization: `Bearer ${token}` });
+        }
+
+        async function registry(engineId: EngineId): Promise<RegistryEntry> {
+            const response = await registryAnswer(engineId);
             expect(response.status).toBe(200);
             return RegistryEntry.parse(response.body);
         }
@@ -235,28 +239,28 @@ export function describeEngineSuspensionFlows(name: string, makeFixture: () => E
             expect(await fixture.engineAudit(engine.engineId)).toHaveLength(2);
         });
 
-        it('never lifts an owner revocation', async () => {
+        it('never lifts a removal, and the registry never returns the removed engine', async () => {
             await stepUp(owner);
-            expect((await owner.request('POST', `/api/engines/${engine.engineId}/revoke`)).status).toBe(200);
+            expect((await owner.request('POST', `/api/engines/${engine.engineId}/remove`)).status).toBe(200);
             const browser = await admin();
-            expectProblem(await unsuspend(browser), 409, 'owner-revoked');
+            expectProblem(await unsuspend(browser), 409, 'engine-removed');
             expect((await suspend(browser)).body).toMatchObject({
                 engine: { status: 'suspended', suspendedBy: 'owner' },
             });
-            expectProblem(await unsuspend(browser), 409, 'owner-revoked');
+            expectProblem(await unsuspend(browser), 409, 'engine-removed');
             expect(await fixture.engineAudit(engine.engineId)).toEqual([]);
-            expect((await registry(engine.engineId)).status).toBe('suspended');
+            expectProblem(await registryAnswer(engine.engineId), 404, 'not-found');
             expectProblem(await register(engine), 403, 'engine-suspended');
             expect(await ownerView()).toMatchObject({ status: 'suspended', suspendedBy: 'owner' });
         });
 
-        it('keeps an engine revoked that its owner revoked while the platform had it suspended', async () => {
+        it('keeps an engine removed that its owner removed while the platform had it suspended', async () => {
             const browser = await admin();
             expect((await suspend(browser)).status).toBe(200);
             await stepUp(owner);
-            expect((await owner.request('POST', `/api/engines/${engine.engineId}/revoke`)).status).toBe(200);
-            expectProblem(await unsuspend(browser), 409, 'owner-revoked');
-            expect((await registry(engine.engineId)).status).toBe('suspended');
+            expect((await owner.request('POST', `/api/engines/${engine.engineId}/remove`)).status).toBe(200);
+            expectProblem(await unsuspend(browser), 409, 'engine-removed');
+            expectProblem(await registryAnswer(engine.engineId), 404, 'not-found');
             expect((await fixture.engineAudit(engine.engineId)).map((entry) => entry.action)).toEqual([
                 'admin.engine.suspend',
             ]);

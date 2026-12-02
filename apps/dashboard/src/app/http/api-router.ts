@@ -6,6 +6,7 @@ import type { LicenseGate, LicenseService } from '../../domain/licensing/license
 import type { DashboardDeps } from '../deps';
 import { renderEmail } from '../i18n/render-email';
 import { bindAdminEngineRoutes } from './admin-engine-routes';
+import { bindAdminOrganizationRoutes } from './admin-organization-routes';
 import { bindAdminHostnameRoutes } from './admin-hostname-routes';
 import { bindAuthRoutes } from './auth-routes';
 import { bindBillingRoutes } from './billing-routes';
@@ -60,6 +61,7 @@ export function createApiRouter(
     bindUsageRoutes(router, API_MOUNT, deps);
     bindNotificationRoutes(router, API_MOUNT, deps);
     bindAdminEngineRoutes(router, API_MOUNT, deps);
+    bindAdminOrganizationRoutes(router, API_MOUNT, deps);
     bindAdminHostnameRoutes(router, API_MOUNT, deps);
     const { devOutbox } = deps;
     // Not mounted at all otherwise: the fake adapter, and with it this route, exists only in dev (config.ts).

@@ -1,7 +1,14 @@
 /** The agent editor's small Book syntax snapshot. The engine validates all Book writes. */
 const MODEL_FIELDS = ['harness', 'model', 'thinking', 'provider', 'origin', 'runtime'] as const;
 type ModelField = (typeof MODEL_FIELDS)[number];
-export type ModelRow = Partial<Record<ModelField, string>>;
+export type ModelRow = Partial<Record<ModelField, string>> & Record<string, string | undefined>;
+
+interface ModelSyntax {
+    readonly modelFields: readonly string[];
+    readonly modelAliases: readonly string[];
+}
+
+const LEGACY_MODEL_SYNTAX: ModelSyntax = { modelFields: MODEL_FIELDS, modelAliases: ['MODELS'] };
 
 const UPPER_WORD = /^\p{Lu}[\p{Lu}\p{M}]*$/u;
 const FENCE = /^[ \t]{0,3}(`{3,}|~{3,})/;
@@ -47,14 +54,14 @@ export function agentBookName(source: string): string | null {
     return name ? name.slice(0, 256) : null;
 }
 
-function modelRow(line: string): ModelRow | undefined {
+function modelRow(line: string, fields: readonly string[]): ModelRow | undefined {
     const text = line.trim();
     if (text === '*') return {};
     const row: ModelRow = {};
-    const seen = new Set<ModelField>();
+    const seen = new Set<string>();
     for (const token of text.split(/\s+/)) {
         const [key, value] = token.match(/^([^=]+)=(\S+)$/)?.slice(1) ?? [];
-        const field = MODEL_FIELDS.find((modelField) => modelField === key?.toLowerCase());
+        const field = fields.find((modelField) => modelField === key?.toLowerCase());
         if (!field || !value || seen.has(field)) return;
         seen.add(field);
         if (value !== '*') row[field] = value;
@@ -62,14 +69,17 @@ function modelRow(line: string): ModelRow | undefined {
     return row;
 }
 
-function formatRow(row: ModelRow): string {
+function formatRow(row: ModelRow, fields: readonly string[]): string {
     return (
-        MODEL_FIELDS.flatMap((field) => {
-            const value = row[field];
-            if (value === undefined) return [];
-            if (!/^\S+$/.test(value)) throw new Error('Each MODEL field requires one value');
-            return [`${field}=${value}`];
-        }).join(' ') || '*'
+        fields
+            .flatMap((field) => {
+                if (!Object.hasOwn(row, field)) return [];
+                const value = row[field];
+                if (value === undefined) return [];
+                if (!/^\S+$/.test(value)) throw new Error('Each MODEL field requires one value');
+                return [`${field}=${value}`];
+            })
+            .join(' ') || '*'
     );
 }
 
@@ -79,7 +89,8 @@ interface ModelDraft {
 }
 
 /** Find the one model block outside literal content, and keep the rest of the draft byte-for-byte. */
-export function agentBookModel(source: string): ModelDraft | null {
+export function agentBookModel(source: string, syntax: ModelSyntax = LEGACY_MODEL_SYNTAX): ModelDraft | null {
+    const fields = [...new Set(syntax.modelFields)];
     const lines = source.match(/[^\n]*\n|[^\n]+$/g) ?? [];
     const header = lines.findIndex((line) => line.trim() !== '');
     const name = lines[header]?.replace(/^\uFEFF/, '').trim() ?? '';
@@ -111,7 +122,7 @@ export function agentBookModel(source: string): ModelDraft | null {
                 (part.keyword === 'ENTITY' && /^(?:TASK|CHAT)$/i.test(part.value))
             )
                 return null;
-            inModel = part.keyword === 'MODEL';
+            inModel = part.keyword === 'MODEL' || syntax.modelAliases.includes(part.keyword);
             if (!inModel) continue;
             if (start !== undefined) return null;
             start = index;
@@ -119,7 +130,7 @@ export function agentBookModel(source: string): ModelDraft | null {
         }
         const value = part?.value ?? line.replace(/^\\/, '').trim();
         if (!inModel || !value) continue;
-        const row = modelRow(value);
+        const row = modelRow(value, fields);
         if (!row) return null;
         rows.push(row);
         end = index + 1;
@@ -130,10 +141,11 @@ export function agentBookModel(source: string): ModelDraft | null {
         rows: rows.length ? rows : [{}],
         replace(next) {
             const newline = source.includes('\r\n') ? '\r\n' : '\n';
-            const alternatives = [...new Set(next.map(formatRow))];
+            const alternatives = [...new Set(next.map((row) => formatRow(row, fields)))];
             const [first, ...other] = alternatives;
             if (first === undefined) throw new Error('MODEL needs at least one alternative');
-            if (start !== undefined && rows.map(formatRow).join('\n') === alternatives.join('\n')) return source;
+            if (start !== undefined && rows.map((row) => formatRow(row, fields)).join('\n') === alternatives.join('\n'))
+                return source;
             const block = other.length === 0 ? `MODEL ${first}` : ['MODEL', ...alternatives].join(newline);
             if (start === undefined)
                 return source.endsWith('\n') ? `${source}${block}${newline}` : `${source}${newline}${block}`;

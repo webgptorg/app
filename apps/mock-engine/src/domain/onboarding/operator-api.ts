@@ -20,6 +20,11 @@ export interface OperatorApi {
     setupLink(): Promise<SetupLinkAnswer>;
     /** Revokes every passkey and session; data stays. */
     resetOwner(): Promise<ResetAnswer>;
+    /**
+     * Picks up a removal that `unlink` just stored (ADR 0028): the engine stops its heartbeats and tunnels. Nothing
+     * the platform sends reaches this; only the host's own `unlink` asks.
+     */
+    removal(): Promise<RemovalAnswer>;
 }
 
 export interface LinkOptions {
@@ -58,6 +63,10 @@ export const OperatorStatus = z.strictObject({
         .nullable(),
     /** What the address still lacks; empty once a browser can reach the engine. */
     addressGaps: z.array(AddressGapSchema).max(3),
+    /** Set once the dashboard removed this identity (ADR 0028): no heartbeats or tunnels until linked again. */
+    removed: z.strictObject({ dashboardUrl: z.url().max(2048), at: Iso }).nullable(),
+    /** The last heartbeat was refused with `engine-suspended` for a platform suspension, which may be lifted. */
+    suspended: z.boolean(),
 });
 export type OperatorStatus = z.infer<typeof OperatorStatus>;
 
@@ -66,6 +75,8 @@ export const LinkAnswer = z.discriminatedUnion('outcome', [
     z.strictObject({ outcome: z.literal('already-linked') }),
     /** No `registration.json` (yet), or one this engine refuses: nothing changed. */
     z.strictObject({ outcome: z.literal('not-registered') }),
+    /** The running engine still has the identity that was removed; a restart picks up the new one. */
+    z.strictObject({ outcome: z.literal('removed') }),
 ]);
 export type LinkAnswer = z.infer<typeof LinkAnswer>;
 
@@ -79,6 +90,9 @@ export const SetupLinkAnswer = z.discriminatedUnion('outcome', [
     z.strictObject({ outcome: z.literal('not-ready'), missing: z.array(AddressGapSchema).min(1).max(3) }),
 ]);
 export type SetupLinkAnswer = z.infer<typeof SetupLinkAnswer>;
+
+export const RemovalAnswer = z.strictObject({ removed: z.boolean() });
+export type RemovalAnswer = z.infer<typeof RemovalAnswer>;
 
 export const ResetAnswer = z.strictObject({ passkeys: z.int().min(0), sessions: z.int().min(0) });
 export type ResetAnswer = z.infer<typeof ResetAnswer>;

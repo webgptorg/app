@@ -6,6 +6,28 @@ import { defineRoute } from './route';
 
 export const ENGINE_MODES = ['tunnel', 'direct', 'local'] as const;
 
+const BookKeyword = z
+    .string()
+    .max(96)
+    .regex(/^[A-Z][A-Z0-9_]*(?: [A-Z][A-Z0-9_]*)*$/);
+const ModelField = z
+    .string()
+    .max(32)
+    .regex(/^[a-z][a-z0-9-]*$/);
+const ModelOption = z
+    .string()
+    .max(64)
+    .regex(/^[A-Za-z0-9_-]+$/);
+
+/** Vocabulary from the running Book language, not an inventory of installed tools or subscriptions. */
+const BookLanguageInfo = z.strictObject({
+    keywords: z.array(BookKeyword).min(1).max(512),
+    modelAliases: z.array(BookKeyword).max(16),
+    modelFields: z.array(ModelField).min(1).max(32),
+    harnesses: z.array(ModelOption).max(64),
+    thinkingLevels: z.array(ModelOption).max(32),
+});
+
 export const EngineInfo = z.strictObject({
     name: z.string().min(1).max(128),
     /**
@@ -26,6 +48,8 @@ export const EngineInfo = z.strictObject({
      * client does not know are kept but never match `supports`.
      */
     capabilities: z.array(CapabilityRef).max(64).default([]),
+    /** Optional editor hints. Engines that do not send them continue to use the client's legacy vocabulary. */
+    bookLanguage: BookLanguageInfo.optional(),
 });
 export type EngineInfo = z.infer<typeof EngineInfo>;
 

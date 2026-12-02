@@ -44,6 +44,8 @@ export const RULE_ADAPTERS = {
     'presence-relay': 'binding',
     'heartbeat-ip': 'binding',
     'heartbeat-engine': 'durable-object',
+    'unlink-ip': 'durable-object',
+    'unlink-engine': 'durable-object',
 } as const satisfies Readonly<Record<RateLimitRuleName, 'binding' | 'durable-object'>>;
 
 export function routeByRule(adapters: Readonly<Record<'binding' | 'durable-object', RateLimiter>>): RateLimiter {

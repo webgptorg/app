@@ -1,5 +1,5 @@
 import { AgentId, createProblem } from '@ptbk/engine-api';
-import type { Diagnostic, EngineApiClient, Permission } from '@ptbk/engine-api';
+import type { Diagnostic, EngineApiClient, EngineInfo, Permission } from '@ptbk/engine-api';
 import { createInMemoryEngine } from '@ptbk/engine-api/in-memory';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -31,16 +31,23 @@ type Agents = EngineApiClient['agents'];
 interface Setup {
     readonly permissions?: readonly Permission[];
     readonly coreOnly?: boolean;
+    readonly bookLanguage?: EngineInfo['bookLanguage'];
     /** Replaces client methods, e.g. to hold an answer back. */
     readonly agents?: Partial<Agents>;
 }
 
-function setup({ permissions, agents = {}, coreOnly = false }: Setup = {}) {
+function setup({ permissions, agents = {}, coreOnly = false, bookLanguage }: Setup = {}) {
     const engine = createInMemoryEngine({
         clock: { now: () => TEST_NOW },
         ...(coreOnly ? { capabilities: [] } : {}),
         seed: {
-            engine: { name: 'Test engine', hostname: 'engine.localhost', dashboardUrl: null, mode: 'local' },
+            engine: {
+                name: 'Test engine',
+                hostname: 'engine.localhost',
+                dashboardUrl: null,
+                mode: 'local',
+                ...(bookLanguage !== undefined ? { bookLanguage } : {}),
+            },
             agents: [{ id: AGENT, source: SOURCE }],
         },
         ...(permissions === undefined ? {} : { member: { id: 'member-owner', permissions, role: 'member' } }),
@@ -89,6 +96,26 @@ async function saveElsewhere(real: Agents, source: string) {
 }
 
 describe('the book editor page', { timeout: TIMEOUT_MS }, () => {
+    it('highlights a commitment from the paired engine even when editing is unavailable', async () => {
+        await openEditor({
+            coreOnly: true,
+            bookLanguage: {
+                keywords: ['PERSONA', 'ENGINE NOTE'],
+                modelAliases: [],
+                modelFields: ['model'],
+                harnesses: [],
+                thinkingLevels: [],
+            },
+        });
+        appendToBook('\nENGINE NOTE keep this');
+        await waitFor(() => {
+            const tokens = [...editorView().contentDOM.querySelectorAll('.tok-keyword')].map(
+                (element) => element.textContent,
+            );
+            expect(tokens).toContain('ENGINE NOTE');
+        });
+    });
+
     it('says "not found" for an agent ID that cannot be one', async () => {
         renderWithProviders({ path: '/agents/not%20an%20id/book' });
         expect(await screen.findByRole('heading', { level: 1, name: 'Agent not found' }, WAIT)).toBeDefined();

@@ -79,7 +79,7 @@ function isCanonicalWebOrigin(value: string): boolean {
  */
 // The message names no example URL: this schema ships in the UI bundle, which must contain no external URL.
 export const TabOrigin = z.string().max(300).refine(isCanonicalWebOrigin, {
-    message: 'Expected a canonical web origin: scheme and host, no path',
+    error: 'Expected a canonical web origin: scheme and host, no path',
 });
 
 /**
@@ -110,7 +110,7 @@ export const LiveKey = z
     .string()
     .max(16)
     .refine((key) => NAMED_KEYS.has(key) || PRINTABLE_CHARACTER.test(key), {
-        message: 'Expected a named key or one printable character',
+        error: 'Expected a named key or one printable character',
     });
 
 export const POINTER_ACTIONS = ['move', 'down', 'up'] as const;
@@ -157,7 +157,7 @@ export const LiveClientMessage = z.discriminatedUnion('type', [
             .array(z.int().min(1).max(255))
             .min(1)
             .max(8)
-            .refine((versions) => new Set(versions).size === versions.length, { message: 'Each version once' }),
+            .refine((versions) => new Set(versions).size === versions.length, { error: 'Each version once' }),
     }),
     /** The viewer's drawing size, so frames are no larger than shown; `visible: false` pauses frames (hidden tab). */
     z.strictObject({

@@ -237,14 +237,15 @@ Contracts change in a new version alongside the old one ([rule 5](../../AGENTS.m
 
 ## Dashboard UI
 
-- **Teams** replaces Engines in the navigation. Each row shows the team name, its engine's status dot, the number of people, and Open.
-  - Org owners and admins see every team, plus "New team". Members see their own teams.
-- **Creating a team:** a name, then the existing link flow (install command), which now binds the new engine to the team. The creator is the first member and becomes engine owner through the setup secret, as today.
+- **Projects** in the navigation lists the projects grouped by team (ADR 0026). A team with one project is one row, as in v1: the team's name, its project's status, the number of people, and Open. A team with several shows its name, linking to the team page, over a row per project; one without projects says so, with "Link a project" for whoever may.
+  - Org owners and admins see every team, plus "New team". Members and team admins see their own teams.
+- **Creating a team:** a name, then the existing link flow (install command), which binds the new project to the team. The creator is the first member and becomes engine owner through the setup secret, as today. Team admins link through the same flow, into their own team.
 - **Team page:**
-  - a header with the name, the engine status and Open;
-  - a People section. Each person shows their state (Invited / Waiting for approval / Has access / Removing…) and has a ⋯ menu with "Remove from team";
-  - an "Invite people" button;
-  - the engine details as they are today.
+  - a header with the team's name, its number of projects and people, and a ⋯ menu with Rename and, for an empty team, Delete;
+  - a Projects section: each project with its status and Open, and "Link a project";
+  - a People section. Each person shows their org role, "Team admin" where they are one, and their state across the team's projects (Invited / Not opened yet / Waiting for approval / Has access / Access to 1 of 2 / Removing…), with a ⋯ menu: "Make team admin" or "Remove team admin" for org owners and admins, and "Remove from team";
+  - "Add people" (people already in the organization; team admins too) and "Invite people" (org owners and admins);
+  - a Usage section for org owners, admins and the team's admins: the team's projects, agents and people beside the organization's.
 - **Organization → People:**
   - lists each member with their org role and teams;
   - lists pending invites, which can be resent or revoked;

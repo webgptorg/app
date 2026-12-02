@@ -2,7 +2,7 @@ import vectors from '@ptbk/protocol/fingerprint-vectors.json';
 import { EngineId } from '@ptbk/protocol';
 import { buttonClassName } from '@ptbk/ui';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { apiRoutes, type EngineView, type TeamView } from '../../../shared/api/routes';
 import { createApiClient } from '../../api/api-client';
@@ -28,7 +28,7 @@ const OWNER_PERMISSIONS = {
         'engine.link',
         'engine.read',
         'engine.rename',
-        'engine.revoke',
+        'engine.remove',
     ],
 };
 const OWNER = session(OWNER_PERMISSIONS);
@@ -36,9 +36,9 @@ const OTHER_ID = 'q4ndy7ejw3zkp6ftr2hcm5sxlg';
 const OPEN_NAME = /^Open project/;
 const ENGINE_ACTIONS = /^Actions for project/;
 
-async function openRevoke(app: ReturnType<typeof renderApp>): Promise<void> {
+async function openRemove(app: ReturnType<typeof renderApp>): Promise<void> {
     await app.user.click(await screen.findByRole('button', { name: ENGINE_ACTIONS }));
-    await app.user.click(screen.getByRole('menuitem', { name: 'Revoke project' }));
+    await app.user.click(screen.getByRole('menuitem', { name: 'Remove project' }));
 }
 
 function engines(...list: EngineView[]) {
@@ -185,7 +185,7 @@ describe('engine list', () => {
         expect(screen.queryByText('Something went wrong')).toBeNull();
     });
 
-    it('shows revoked and suspended engines without an Open link', async () => {
+    it('shows removed and suspended engines without an Open link', async () => {
         const app = renderApp({
             path: '/engines/all',
             session: OWNER,
@@ -199,12 +199,12 @@ describe('engine list', () => {
             ),
         });
         expect(await screen.findByText('Suspended')).toBeTruthy();
-        await app.user.click(screen.getByRole('button', { name: 'Show revoked projects (1)' }));
-        expect(screen.getByText('Revoked')).toBeTruthy();
+        await app.user.click(screen.getByRole('button', { name: 'Show removed projects (1)' }));
+        expect(screen.getByText('Removed')).toBeTruthy();
         expect(screen.queryByRole('link', { name: OPEN_NAME })).toBeNull();
     });
 
-    it('lists engines by what needs attention, and keeps revoked ones behind a toggle', async () => {
+    it('lists engines by what needs attention, and keeps removed ones behind a toggle', async () => {
         const app = renderApp({
             path: '/engines/all',
             session: OWNER,
@@ -225,21 +225,21 @@ describe('engine list', () => {
                 .getAllByRole('link', { name: /…$/ })
                 .map((link) => link.textContent);
         expect(names()).toEqual(['ffffffff…', 'nnnnnnnn…']);
-        const toggle = screen.getByRole('button', { name: 'Show revoked projects (1)' });
+        const toggle = screen.getByRole('button', { name: 'Show removed projects (1)' });
         expect(toggle.getAttribute('aria-pressed')).toBe('false');
         await app.user.click(toggle);
         expect(toggle.getAttribute('aria-pressed')).toBe('true');
         expect(names()).toEqual(['ffffffff…', 'nnnnnnnn…', 'rrrrrrrr…']);
     });
 
-    it('shows a list of revoked engines only without hiding them', async () => {
+    it('shows a list of removed engines only without hiding them', async () => {
         renderApp({
             path: '/engines/all',
             session: OWNER,
             script: engines(engineView({ status: 'suspended', suspendedBy: 'owner' })),
         });
-        expect(await screen.findByText('Revoked')).toBeTruthy();
-        expect(screen.queryByRole('button', { name: /Show revoked projects/ })).toBeNull();
+        expect(await screen.findByText('Removed')).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Show removed projects/ })).toBeNull();
     });
 
     it('mutes what an offline engine last reported and drops its stale update notice', async () => {
@@ -365,13 +365,13 @@ describe('engine page', () => {
         expect(await screen.findByText(/belongs to another of your organizations/)).toBeTruthy();
     });
 
-    it('explains a revocation and offers neither Open nor Revoke', async () => {
+    it('explains a removal, how to link the server again, and offers neither Open nor Remove', async () => {
         renderApp({
             path: `/engines/${ENGINE_ID}`,
             session: OWNER,
             script: engine(engineView({ status: 'suspended', suspendedBy: 'owner' })),
         });
-        expect(await screen.findByText(/You revoked this project/)).toBeTruthy();
+        expect(await screen.findByText(/You removed this project.*link it as a new project/)).toBeTruthy();
         expect(screen.queryByRole('link', { name: OPEN_NAME })).toBeNull();
         expect(screen.queryByRole('button', { name: ENGINE_ACTIONS })).toBeNull();
     });
@@ -438,18 +438,18 @@ describe('engine page', () => {
         expect(screen.queryByText(/If its server is up/)).toBeNull();
     });
 
-    it("keeps revocation in the engine's overflow menu, never as a button on the page", async () => {
+    it("keeps removal in the engine's overflow menu, never as a button on the page", async () => {
         const app = renderApp({ path: `/engines/${ENGINE_ID}`, session: OWNER, script: engine(engineView()) });
         expect(await screen.findByRole('heading', { name: 'Last heartbeat' })).toBeTruthy();
-        expect(screen.queryByRole('button', { name: 'Revoke project' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Remove project' })).toBeNull();
         await app.user.click(screen.getByRole('button', { name: `Actions for project ${ENGINE_ID.slice(0, 8)}…` }));
-        const item = screen.getByRole('menuitem', { name: 'Revoke project' });
+        const item = screen.getByRole('menuitem', { name: 'Remove project' });
         expect(item.className).toContain('menu-danger');
         await app.user.click(item);
-        expect(await screen.findByRole('dialog', { name: `Revoke project ${ENGINE_ID.slice(0, 8)}…?` })).toBeTruthy();
+        expect(await screen.findByRole('dialog', { name: `Remove project ${ENGINE_ID.slice(0, 8)}…?` })).toBeTruthy();
     });
 
-    it('offers revocation only with engine.revoke', async () => {
+    it('offers removal only with engine.remove', async () => {
         renderApp({
             path: `/engines/${ENGINE_ID}`,
             session: session({ permissions: ['org.read', 'engine.read'] }),
@@ -463,7 +463,7 @@ describe('engine page', () => {
 describe('engine name', () => {
     const LABEL = 'Produkce – Brno' as NonNullable<EngineView['label']>;
 
-    it('names a labelled engine by its label in the list, the title and the revoke dialog', async () => {
+    it('names a labelled engine by its label in the list, the title and the remove dialog', async () => {
         const app = renderApp({
             path: '/engines/all',
             session: OWNER,
@@ -479,9 +479,8 @@ describe('engine name', () => {
         await app.user.click(screen.getByRole('link', { name: LABEL }));
         expect(await screen.findByRole('heading', { name: LABEL, level: 1 })).toBeTruthy();
         expect(screen.getByRole('link', { name: `Open project ${LABEL}, in a new tab` })).toBeTruthy();
-        await openRevoke(app);
-        const dialog = await screen.findByRole('dialog', { name: `Revoke project ${LABEL}?` });
-        expect(within(dialog).getByText(`Type ${ENGINE_ID.slice(0, 8)} to confirm`)).toBeTruthy();
+        await openRemove(app);
+        expect(await screen.findByRole('dialog', { name: `Remove project ${LABEL}?` })).toBeTruthy();
     });
 
     const teamWith = (name: string): TeamView => ({
@@ -824,98 +823,114 @@ describe('engine domain', () => {
     });
 });
 
-describe('revoke', () => {
-    function revokable(options: { readonly steppedUpUntil?: number } = {}) {
+describe('remove', () => {
+    function removable(options: { readonly steppedUpUntil?: number } = {}) {
         return renderApp({
             path: `/engines/${ENGINE_ID}`,
             session: session({ ...OWNER_PERMISSIONS, steppedUpUntil: options.steppedUpUntil ?? null }),
             script: (api) => {
-                const revoked = engineView({ status: 'suspended', suspendedBy: 'owner' });
-                // The server answers the revoked engine from then on, as the refetch after the mutation shows.
+                const removed = engineView({ status: 'suspended', suspendedBy: 'owner' });
+                // The server answers the removed engine from then on, as the refetch after the mutation shows.
                 api.on(apiRoutes.getEngine, () =>
-                    ok({ engine: api.callsTo(apiRoutes.revokeEngine).length > 0 ? revoked : engineView() }),
+                    ok({ engine: api.callsTo(apiRoutes.removeEngine).length > 0 ? removed : engineView() }),
                 );
-                api.on(apiRoutes.revokeEngine, ok({ engine: revoked }));
+                api.on(apiRoutes.removeEngine, ok({ engine: removed }));
                 api.on(apiRoutes.stepUpOptions, ok({ options: AUTHENTICATION_OPTIONS }));
                 api.on(apiRoutes.stepUpVerify, ok({ steppedUpUntil: NOW + 300_000 }));
             },
         });
     }
 
-    async function confirmIn(app: ReturnType<typeof revokable>, button: string | RegExp) {
-        await openRevoke(app);
-        const dialog = await screen.findByRole('dialog', { name: /^Revoke project/ });
-        await app.user.type(within(dialog).getByRole('textbox'), ENGINE_ID.slice(0, 8));
+    async function confirmIn(app: ReturnType<typeof removable>, button: string | RegExp) {
+        await openRemove(app);
+        const dialog = await screen.findByRole('dialog', { name: /^Remove project/ });
         await app.user.click(within(dialog).getByRole('button', { name: button }));
         return dialog;
     }
 
-    it('states the consequence and sends the request only after the engine ID’s first characters are typed', async () => {
-        const app = revokable();
-        await openRevoke(app);
-        const dialog = await screen.findByRole('dialog', { name: `Revoke project ${ENGINE_ID.slice(0, 8)}…?` });
-        expect(within(dialog).getByText(/within minutes. This cannot be undone/)).toBeTruthy();
-        expect(
-            within(dialog)
-                .getAllByRole('listitem')
-                .map((item) => item.textContent),
-        ).toEqual([expect.stringMatching(/address stops working/), expect.stringMatching(/link it with a new code/)]);
-        const confirm = within(dialog).getByRole('button', { name: 'Revoke with passkey' });
-        expect((confirm as HTMLButtonElement).disabled).toBe(true);
-        await app.user.type(within(dialog).getByRole('textbox'), ENGINE_ID.slice(0, 7));
-        expect((confirm as HTMLButtonElement).disabled).toBe(true);
-        await app.user.click(confirm);
-        expect(app.api.callsTo(apiRoutes.revokeEngine)).toHaveLength(0);
+    it('says what removing means, shows the uninstall command, and asks for the passkey before the call', async () => {
+        const app = removable();
+        app.passkeys.authenticate.mockReturnValueOnce(new Promise(() => undefined));
+        await openRemove(app);
+        const dialog = await screen.findByRole('dialog', { name: `Remove project ${ENGINE_ID.slice(0, 8)}…?` });
+        expect(within(dialog).getByText(/within minutes.*This cannot be undone/)).toBeTruthy();
+        expect(within(dialog).getByText(/removing the project is what stops the copy/)).toBeTruthy();
+        expect(within(dialog).getByText('To remove Promptbook from the server, run there:')).toBeTruthy();
+        expect(within(dialog).getByText('ptbk uninstall', { selector: 'code' })).toBeTruthy();
+        expect(within(dialog).queryByRole('textbox')).toBeNull();
         await expectNoAxeViolations(dialog);
-        await app.user.type(within(dialog).getByRole('textbox'), ENGINE_ID.charAt(7));
-        await app.user.click(confirm);
-        expect(await screen.findByText('Project revoked')).toBeTruthy();
-        expect(app.api.callsTo(apiRoutes.revokeEngine)).toEqual([{ params: { engineId: ENGINE_ID } }]);
+        await app.user.click(within(dialog).getByRole('button', { name: 'Remove with passkey' }));
+        expect(app.passkeys.authenticate).toHaveBeenCalledOnce();
+        expect(app.api.callsTo(apiRoutes.removeEngine)).toHaveLength(0);
+    });
+
+    it('copies the uninstall command', async () => {
+        const app = removable();
+        // After renderApp: user-event installs its own clipboard stub in setup().
+        const writeText = vi.fn(() => Promise.resolve());
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+        try {
+            await openRemove(app);
+            const dialog = await screen.findByRole('dialog', { name: /^Remove project/ });
+            await app.user.click(within(dialog).getByRole('button', { name: 'Copy command' }));
+            expect(writeText).toHaveBeenCalledWith('ptbk uninstall');
+            expect(await within(dialog).findByRole('button', { name: 'Copied' })).toBeTruthy();
+        } finally {
+            Reflect.deleteProperty(navigator, 'clipboard');
+        }
+    });
+
+    it('removes the project after the passkey, closes the dialog and shows it as removed', async () => {
+        const app = removable();
+        await confirmIn(app, 'Remove with passkey');
+        expect(await screen.findByText('Project removed')).toBeTruthy();
+        expect(app.api.callsTo(apiRoutes.removeEngine)).toEqual([{ params: { engineId: ENGINE_ID } }]);
         await waitFor(() => {
-            expect(screen.queryByRole('dialog', { name: /Revoke project/ })).toBeNull();
+            expect(screen.queryByRole('dialog', { name: /Remove project/ })).toBeNull();
         });
-        expect(await screen.findByText(/You revoked this project/)).toBeTruthy();
+        expect(await screen.findByText(/You removed this project/)).toBeTruthy();
+        expect(screen.getAllByText('Removed').length).toBeGreaterThan(0);
         expect(screen.queryByRole('button', { name: ENGINE_ACTIONS })).toBeNull();
     });
 
     it('runs the passkey check from the confirm button, without a second dialog on top', async () => {
-        const app = revokable();
-        await confirmIn(app, 'Revoke with passkey');
-        expect(await screen.findByText('Project revoked')).toBeTruthy();
+        const app = removable();
+        await confirmIn(app, 'Remove with passkey');
+        expect(await screen.findByText('Project removed')).toBeTruthy();
         expect(screen.queryByRole('dialog', { name: 'Confirm it is you' })).toBeNull();
         expect(app.passkeys.authenticate).toHaveBeenCalledOnce();
         expect(app.api.callsTo(apiRoutes.stepUpVerify)).toHaveLength(1);
-        expect(app.api.callsTo(apiRoutes.revokeEngine)).toHaveLength(1);
+        expect(app.api.callsTo(apiRoutes.removeEngine)).toHaveLength(1);
     });
 
-    it('reopens only the passkey check and revokes the project once', async () => {
-        const app = revokable();
+    it('reopens only the passkey check and removes the project once', async () => {
+        const app = removable();
         app.passkeys.authenticate.mockReturnValueOnce(new Promise(() => undefined));
-        const dialog = await confirmIn(app, 'Revoke with passkey');
-        expect(app.api.callsTo(apiRoutes.revokeEngine)).toHaveLength(0);
+        const dialog = await confirmIn(app, 'Remove with passkey');
+        expect(app.api.callsTo(apiRoutes.removeEngine)).toHaveLength(0);
         await app.user.click(within(dialog).getByRole('button', { name: 'Reopen passkey prompt' }));
-        expect(await screen.findByText('Project revoked')).toBeTruthy();
+        expect(await screen.findByText('Project removed')).toBeTruthy();
         expect(app.api.callsTo(apiRoutes.stepUpOptions)).toHaveLength(2);
         expect(app.api.callsTo(apiRoutes.stepUpVerify)).toHaveLength(1);
-        expect(app.api.callsTo(apiRoutes.revokeEngine)).toHaveLength(1);
+        expect(app.api.callsTo(apiRoutes.removeEngine)).toHaveLength(1);
     });
 
-    it('can leave a pending passkey check without revoking the project', async () => {
-        const app = revokable();
+    it('can leave a pending passkey check without removing the project', async () => {
+        const app = removable();
         app.passkeys.authenticate.mockReturnValueOnce(new Promise(() => undefined));
-        const dialog = await confirmIn(app, 'Revoke with passkey');
+        const dialog = await confirmIn(app, 'Remove with passkey');
         expect(within(dialog).getByRole('button', { name: 'Reopen passkey prompt' })).toBeTruthy();
         await app.user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
         expect(screen.queryByRole('dialog')).toBeNull();
         expect(app.api.callsTo(apiRoutes.stepUpVerify)).toHaveLength(0);
-        expect(app.api.callsTo(apiRoutes.revokeEngine)).toHaveLength(0);
+        expect(app.api.callsTo(apiRoutes.removeEngine)).toHaveLength(0);
     });
 
-    it('does not revoke after the person cancels while the server verifies the passkey', async () => {
-        const app = revokable();
+    it('does not remove after the person cancels while the server verifies the passkey', async () => {
+        const app = removable();
         const verification = Promise.withResolvers<ReturnType<typeof ok<{ steppedUpUntil: number }>>>();
         app.api.on(apiRoutes.stepUpVerify, () => verification.promise);
-        const dialog = await confirmIn(app, 'Revoke with passkey');
+        const dialog = await confirmIn(app, 'Remove with passkey');
         await waitFor(() => {
             expect(app.api.callsTo(apiRoutes.stepUpVerify)).toHaveLength(1);
         });
@@ -926,54 +941,54 @@ describe('revoke', () => {
             verification.resolve(ok({ steppedUpUntil: NOW + 300_000 }));
             await verification.promise;
         });
-        expect(app.api.callsTo(apiRoutes.revokeEngine)).toHaveLength(0);
+        expect(app.api.callsTo(apiRoutes.removeEngine)).toHaveLength(0);
     });
 
     it('asks for no passkey within the step-up window', async () => {
-        const app = revokable({ steppedUpUntil: NOW + 120_000 });
-        await confirmIn(app, 'Revoke permanently');
-        expect(await screen.findByText('Project revoked')).toBeTruthy();
+        const app = removable({ steppedUpUntil: NOW + 120_000 });
+        await confirmIn(app, 'Remove project');
+        expect(await screen.findByText('Project removed')).toBeTruthy();
         expect(app.passkeys.authenticate).not.toHaveBeenCalled();
         expect(app.api.callsTo(apiRoutes.stepUpOptions)).toEqual([]);
     });
 
     it('still checks in place when the API asks for a step-up the session did not expect', async () => {
-        const app = revokable({ steppedUpUntil: NOW + 120_000 });
-        app.api.once(apiRoutes.revokeEngine, problem(403, 'step-up-required'));
-        await confirmIn(app, 'Revoke permanently');
-        expect(await screen.findByText('Project revoked')).toBeTruthy();
+        const app = removable({ steppedUpUntil: NOW + 120_000 });
+        app.api.once(apiRoutes.removeEngine, problem(403, 'step-up-required'));
+        await confirmIn(app, 'Remove project');
+        expect(await screen.findByText('Project removed')).toBeTruthy();
         expect(screen.queryByRole('dialog', { name: 'Confirm it is you' })).toBeNull();
         expect(app.api.callsTo(apiRoutes.stepUpVerify)).toHaveLength(1);
-        expect(app.api.callsTo(apiRoutes.revokeEngine)).toHaveLength(2);
+        expect(app.api.callsTo(apiRoutes.removeEngine)).toHaveLength(2);
     });
 
     it('says in the dialog why the passkey check failed, sends nothing, and tries again from the same button', async () => {
-        const app = revokable();
+        const app = removable();
         app.passkeys.failNext('cancelled');
-        const dialog = await confirmIn(app, 'Revoke with passkey');
+        const dialog = await confirmIn(app, 'Remove with passkey');
         expect(await within(dialog).findByRole('alert')).toBeTruthy();
         expect(within(dialog).getByText(/passkey prompt was closed/)).toBeTruthy();
-        expect(app.api.callsTo(apiRoutes.revokeEngine)).toEqual([]);
-        expect(screen.queryByText('Project revoked')).toBeNull();
-        await app.user.click(within(dialog).getByRole('button', { name: 'Revoke with passkey' }));
-        expect(await screen.findByText('Project revoked')).toBeTruthy();
-        expect(app.api.callsTo(apiRoutes.revokeEngine)).toHaveLength(1);
+        expect(app.api.callsTo(apiRoutes.removeEngine)).toEqual([]);
+        expect(screen.queryByText('Project removed')).toBeNull();
+        await app.user.click(within(dialog).getByRole('button', { name: 'Remove with passkey' }));
+        expect(await screen.findByText('Project removed')).toBeTruthy();
+        expect(app.api.callsTo(apiRoutes.removeEngine)).toHaveLength(1);
     });
 
     it('explains the recovery cooldown and changes nothing', async () => {
         const app = renderApp({
             path: `/engines/${ENGINE_ID}`,
             session: session({
-                permissions: ['org.read', 'engine.read', 'engine.revoke'],
+                permissions: ['org.read', 'engine.read', 'engine.remove'],
                 recoveryCooldownEndsAt: NOW + 3_600_000,
                 steppedUpUntil: NOW + 120_000,
             }),
             script: (api) => {
                 engine(engineView())(api);
-                api.on(apiRoutes.revokeEngine, problem(403, 'recovery-cooldown'));
+                api.on(apiRoutes.removeEngine, problem(403, 'recovery-cooldown'));
             },
         });
-        await confirmIn(app, 'Revoke permanently');
+        await confirmIn(app, 'Remove project');
         expect(await screen.findByText(/recovered/i)).toBeTruthy();
         expect(screen.getAllByText('Online').length).toBeGreaterThan(0);
     });

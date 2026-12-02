@@ -29,4 +29,15 @@ describe('agent Book drafts', () => {
         expect(agentBookModel('Old task\nENTITY TASK\nMODEL *\n')).toBeNull();
         expect(agentBookModel('AGENT Ada\nNOTE Example\n```book\nMODEL *\n')).toBeNull();
     });
+
+    it('uses the engine’s MODEL aliases and fields without touching the rest of the draft', () => {
+        const source = 'AGENT Ada\nMODELS model=old region=eu\nPERSONA Write tests.\n';
+        const syntax = { modelAliases: ['MODELS'], modelFields: ['model', 'region'] };
+        expect(agentBookModel(source)).toBeNull();
+        const draft = agentBookModel(source, syntax);
+        expect(draft?.rows).toEqual([{ model: 'old', region: 'eu' }]);
+        expect(draft?.replace([{ model: 'new', region: 'eu' }])).toBe(
+            'AGENT Ada\nMODEL model=new region=eu\nPERSONA Write tests.\n',
+        );
+    });
 });

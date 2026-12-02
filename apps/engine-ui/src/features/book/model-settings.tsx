@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 
 import { m } from '../../paraglide/messages';
 import { agentBookModel, type ModelRow } from './language/agent-book';
+import { useEngineBookLanguage } from './language/use-engine-book-language';
 
 const harnessNames = new Map([
     ['OPENAI_CODEX', 'OpenAI Codex'],
@@ -12,7 +13,8 @@ const harnessNames = new Map([
     ['GEMINI', 'Gemini'],
     ['QWEN_CODE', 'Qwen Code'],
 ]);
-const thinkingLevels: readonly string[] = ['low', 'medium', 'high', 'xhigh', 'max'];
+const LEGACY_THINKING_LEVELS: readonly string[] = ['low', 'medium', 'high', 'xhigh', 'max'];
+const LEGACY_HARNESSES = [...harnessNames.keys()];
 
 // Examples for the supported harnesses. The engine validates the entered ID.
 const suggestedModels = new Map([
@@ -38,10 +40,14 @@ function rowLabel(row: ModelRow): string {
 
 function RowDialog({
     row,
+    harnesses,
+    thinkingLevels,
     onApply,
     onClose,
 }: {
     row: ModelRow;
+    harnesses: readonly string[];
+    thinkingLevels: readonly string[];
     onApply: (next: ModelRow) => void;
     onClose: () => void;
 }) {
@@ -97,12 +103,12 @@ function RowDialog({
                             }}
                         >
                             <option value="">{m.model_any_harness()}</option>
-                            {row.harness && !harnessNames.has(row.harness) && (
-                                <option value={row.harness}>{row.harness}</option>
+                            {row.harness && !harnesses.includes(row.harness) && (
+                                <option value={row.harness}>{harnessNames.get(row.harness) ?? row.harness}</option>
                             )}
-                            {[...harnessNames].map(([id, label]) => (
+                            {harnesses.map((id) => (
                                 <option key={id} value={id}>
-                                    {label}
+                                    {harnessNames.get(id) ?? id}
                                 </option>
                             ))}
                         </Select>
@@ -166,7 +172,8 @@ export function ModelSettings({
     onChange: (source: string) => void;
 }) {
     const [editing, setEditing] = useState<number | null>(null);
-    const draft = agentBookModel(source);
+    const language = useEngineBookLanguage();
+    const draft = agentBookModel(source, language);
     if (draft === null) return <p className="text-sm text-text-muted">{m.model_repair_book()}</p>;
     const { rows } = draft;
     const replace = (next: readonly ModelRow[]) => {
@@ -229,6 +236,8 @@ export function ModelSettings({
             {editable && editing !== null && (
                 <RowDialog
                     row={rows[editing] ?? {}}
+                    harnesses={language?.harnesses ?? LEGACY_HARNESSES}
+                    thinkingLevels={language?.thinkingLevels ?? LEGACY_THINKING_LEVELS}
                     onClose={() => {
                         setEditing(null);
                     }}

@@ -165,7 +165,7 @@ We never see the engine's setup secret. By default the dashboard tab that showed
 - **More devices:** synced passkeys (iCloud Keychain, Google Password Manager, 1Password) work on new devices automatically. For a non-synced device, the owner shows a one-time link QR from the engine UI.
 - **Revoke:** remove a passkey in the engine UI or with the engine CLI. All of its sessions end.
 - **Lose every device:** run `engine owner --reset` on the server. It revokes all passkeys and prints a fresh setup link. Nothing is lost, because the data never left the engine.
-- **Engine key compromised:** engine keys cannot rotate in place, because the engine ID is the key's hash. The owner revokes the engine in the dashboard, which suspends it so relays cut its tunnels, then sets it up again with a new identity.
+- **Engine key compromised:** engine keys cannot rotate in place, because the engine ID is the key's hash. The owner removes the project, with Remove project in the dashboard or `ptbk unlink` on the server, so relays cut its tunnels and its ID is never routed again, then sets it up again with a new identity ([ADR 0028](../adr/0028-clean-removal.md)).
 - **Members:** an organization invites people to a team and someone on the engine approves their access request ([teams](teams.md)); engines without a dashboard use the engine's own invite link (`POST /invites`), which the engine UI no longer creates. Either way the invitee registers their own passkey on the engine, and roles live on the engine.
 
 **Devices without a built-in passkey**
@@ -245,7 +245,7 @@ Our platform has no command channel into the engine. The limited API from the or
 
 The heartbeat carries no names, prompts, free text or error messages. The engine enforces the schema in open-source code, and the engine UI shows the owner the exact last payload sent. The schema is public and versioned, and any new field ships in the release notes. Agent count and availability are decided; further aggregated statistics stay open and are added only for a real product need.
 
-**The platform cannot:** create, read or change agents; start tasks; read logs or outputs; open a shell; add users or passkeys; or push config. It can only cut transport, stop billing and, unless the engine owner switches it off, remove members it brought in ([ADR 0018](../adr/0018-teams-and-member-access.md)).
+**The platform cannot:** create, read or change agents; start tasks; read logs or outputs; open a shell; add users or passkeys; or push config. It can only cut transport, stop billing, tell an engine it was removed, which stops it connecting ([ADR 0028](../adr/0028-clean-removal.md)), and, unless the engine owner switches it off, remove members it brought in ([ADR 0018](../adr/0018-teams-and-member-access.md)).
 
 **Engine-side rules from the original brief**, now enforced by the engine for its own UI:
 
@@ -262,7 +262,7 @@ We see who pays, which engines exist, whether they are healthy, and how much tra
 | Data | Source | Needed for | Proposed retention |
 | --- | --- | --- | --- |
 | Account email, billing details | Signup, Stripe | Account, invoices | While the account exists, plus legal minimum |
-| Engine ID, hostname, engine public key | Registration | Routing | While the engine exists |
+| Engine ID, hostname, engine public key | Registration | Routing | While the engine exists; for a removed engine, for good, so they are never routed again |
 | Heartbeat values | Engine | Status, alerts, billing | 30 days |
 | Open notification counts per person, project and kind | Engine heartbeat | Notifications | While open, then 30 days |
 | Engine IP, tunnel connect and disconnect times | Relay | Operations, abuse | 7 days |
@@ -510,7 +510,7 @@ GET /internal/v1/engines/{engineId}
       "status": "active" | "suspended" }
 ```
 
-The relay calls this when an engine authenticates its tunnel, using the engine ID the engine presents. It keeps a hostname → engine map only for engines connected to it, refreshes each entry every 5 minutes, and keeps stale entries for at most 24 hours if the dashboard is unreachable. After that the entry counts as unavailable and the relay refuses the tunnel. A relay never has to route a hostname whose engine has no tunnel to it, so no lookup by hostname is needed. `suspended` (abuse or unpaid) refuses the tunnel; an engine suspended while connected is cut off at the next 5-minute refresh, or within 24 hours during a dashboard outage.
+The relay calls this when an engine authenticates its tunnel, using the engine ID the engine presents. It keeps a hostname → engine map only for engines connected to it, refreshes each entry every 5 minutes, and keeps stale entries for at most 24 hours if the dashboard is unreachable. After that the entry counts as unavailable and the relay refuses the tunnel. A relay never has to route a hostname whose engine has no tunnel to it, so no lookup by hostname is needed. `suspended` (abuse or unpaid) refuses the tunnel, and a removed engine answers 404 like an unknown one; an engine suspended or removed while connected is cut off at the next 5-minute refresh, or within 24 hours during a dashboard outage.
 
 Each custom hostname has an entry in `claims`: an Ed25519 signature by the engine key over `"ptbk-hostname-v1" | hostname | engineId`. The relay routes a custom hostname only if its claim verifies and the hostname's DNS CNAME points to that engine's default hostname; if two connected engines claim the same hostname, it routes neither. Default hostnames need no claim, because they are derived from the key.
 

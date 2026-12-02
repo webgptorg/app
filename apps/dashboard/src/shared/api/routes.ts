@@ -303,7 +303,7 @@ export const engineViewSchema = z.strictObject({
     /** The version the engine registered with; the heartbeat carries the running one. */
     registeredVersion: EngineVersion,
     status: engineDisplayStatusSchema,
-    /** Who suspended it, when it is suspended: the owner (revoked, permanent) or the platform. */
+    /** Who suspended it, when it is suspended: `owner` for a removal (ADR 0028, permanent) or the platform. */
     suspendedBy: z.enum(['owner', 'platform']).nullable(),
     createdAt: timestampSchema,
     /** Null until the first heartbeat, and when the status could not be read. */
@@ -328,7 +328,7 @@ export const adminEngineViewSchema = z.strictObject({
     mode: RegistrationMode,
     registeredVersion: EngineVersion,
     status: z.enum(['active', 'suspended']),
-    /** Who suspended it: the owner (revoked, permanent) or the platform (can be lifted here). */
+    /** Who suspended it: `owner` for a removal (ADR 0028, permanent) or the platform (can be lifted here). */
     suspendedBy: z.enum(['owner', 'platform']).nullable(),
     createdAt: timestampSchema,
     updatedAt: timestampSchema,
@@ -852,7 +852,7 @@ export const apiRoutes = {
     }),
     /**
      * Relays close the engine's tunnel within one registry TTL and refuse new ones; heartbeats and registration are
-     * refused; its custom hostnames leave the registry. An engine already suspended (or revoked) stays as it is.
+     * refused; its custom hostnames leave the registry. An engine already suspended (or removed) stays as it is.
      */
     adminSuspendEngine: defineRoute({
         method: 'POST',
@@ -864,7 +864,7 @@ export const apiRoutes = {
         output: z.strictObject({ engine: adminEngineViewSchema }),
         errorCodes: [],
     }),
-    /** Lifts a platform suspension; `owner-revoked` (409) for an engine its owner revoked, which stays revoked. */
+    /** Lifts a platform suspension; `engine-removed` (409) for a removed engine (ADR 0028), which stays removed. */
     adminUnsuspendEngine: defineRoute({
         method: 'POST',
         path: '/api/admin/engines/:engineId/unsuspend',
@@ -873,7 +873,7 @@ export const apiRoutes = {
         rateLimit: null,
         input: suspensionInput,
         output: z.strictObject({ engine: adminEngineViewSchema }),
-        errorCodes: ['owner-revoked'],
+        errorCodes: ['engine-removed'],
     }),
 
     /** D-08: an engine's custom hostnames, for platform admins, with the CNAME target the customer must set. */
@@ -1029,14 +1029,15 @@ export const apiRoutes = {
         errorCodes: [],
     }),
     /**
-     * Permanent: relays stop routing the engine ID within their registry TTL. Sensitive (`recovery-cooldown`) and needs
-     * a fresh step-up (`step-up-required`); revoking an engine already revoked changes nothing.
+     * Removes the project for good (ADR 0028): relays stop routing the engine ID within their registry TTL, and its
+     * identity never comes back. Sensitive (`recovery-cooldown`) and needs a fresh step-up (`step-up-required`);
+     * removing a removed engine changes nothing. Its team stays.
      */
-    revokeEngine: defineRoute({
+    removeEngine: defineRoute({
         method: 'POST',
-        path: '/api/engines/:engineId/revoke',
+        path: '/api/engines/:engineId/remove',
         auth: 'session',
-        permission: 'engine.revoke',
+        permission: 'engine.remove',
         rateLimit: null,
         input: { ...NO_INPUT, params: engineParams },
         output: z.strictObject({ engine: engineViewSchema }),

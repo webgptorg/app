@@ -1,13 +1,14 @@
 /*
  * A tiny engine for the harness's self-test, run as `node fake-engine.ts` (type stripping, node:* imports only). It
- * implements registration and heartbeat from the guide with Node's own crypto, independently of @ptbk/protocol, so
- * the suites are proven against a second implementation. `FAKE_ENGINE_DEFECTS` (comma-separated) breaks one rule at
- * a time, and each check must fail for its defect.
+ * implements registration, heartbeat and removal (`node fake-engine.ts unlink` included) from the guide with Node's own
+ * crypto, independently of @ptbk/protocol, so the suites are proven against a second implementation.
+ * `FAKE_ENGINE_DEFECTS` (comma-separated) breaks one rule at a time, and each check must fail for its defect.
  */
-import { createHash, createPrivateKey, generateKeyPairSync, sign } from 'node:crypto';
+import { createHash, createPrivateKey, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import type { KeyObject } from 'node:crypto';
 import {
     closeSync,
+    existsSync,
     fsyncSync,
     lstatSync,
     mkdirSync,
@@ -229,7 +230,7 @@ function otherEngineId(engineId: string): string {
     return `${engineId.slice(0, -1)}${engineId.endsWith('a') ? 'b' : 'a'}`;
 }
 
-async function beat(key: KeyObject, engineId: string): Promise<number> {
+async function beat(key: KeyObject, engineId: string): Promise<{ readonly status: number; readonly reason: unknown }> {
     const sentId = defects.has('heartbeat-wrong-engine-id') ? otherEngineId(engineId) : engineId;
     const json = JSON.stringify({
         v: 1,
@@ -259,31 +260,127 @@ async function beat(key: KeyObject, engineId: string): Promise<number> {
         },
         body,
     });
-    await response.body?.cancel();
+    const reason = response.status === 403 ? suspensionReason(await response.text()) : null;
+    if (response.status !== 403) await response.body?.cancel();
     log('heartbeat.sent', { status: response.status });
-    return response.status;
+    return { status: response.status, reason };
+}
+
+const REMOVAL_FILE = join(dataDir, 'removed.json');
+let removedInMemory = false;
+
+/** Whether this engine knows it was removed; `forget-removal` keeps it in memory only, so a restart forgets. */
+function removed(): boolean {
+    if (defects.has('ignore-removed')) return false;
+    return removedInMemory || (!defects.has('forget-removal') && existsSync(REMOVAL_FILE));
+}
+
+function recordRemoval(): void {
+    removedInMemory = true;
+    if (!defects.has('forget-removal'))
+        writeFileSync(REMOVAL_FILE, JSON.stringify({ at: Date.now() }), { mode: 0o600 });
+    if (!defects.has('silent-removal')) log('engine.removed', { dashboard: new URL(dashboardUrl).host });
+}
+
+/** `unlink`: one signed request with a fresh nonce; exit 0 only once the dashboard removed the project. */
+async function unlink(key: KeyObject, engineId: string): Promise<number> {
+    if (removed()) return 0;
+    if (defects.has('unlink-no-request')) {
+        process.stdout.write('Nothing sent.\n');
+        return 1;
+    }
+    const nonce = defects.has('unlink-reused-nonce')
+        ? Buffer.alloc(16)
+        : randomBytes(defects.has('unlink-short-nonce') ? 15 : 16);
+    const body = Buffer.from(
+        JSON.stringify({
+            v: 1,
+            engineId,
+            ts: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+            nonce: base64url(nonce),
+        }),
+    );
+    const digest = createHash('sha256').update(body).digest();
+    const origin = defects.has('unlink-wrong-origin') ? 'https://app.ptbk.io' : new URL(dashboardUrl).origin;
+    const input = defects.has('unlink-heartbeat-context')
+        ? signingInput('ptbk-heartbeat-v1', digest)
+        : signingInput('ptbk-unlink-v1', origin, digest);
+    const signature = `ed25519=${base64url(sign(null, input, key))}`;
+    if (defects.has('unlink-log-secrets')) log('unlink.sent', { signature, nonce: base64url(nonce) });
+    const response = await fetch(new URL(`/v1/engines/${engineId}/unlink`, dashboardUrl), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Ptbk-Signature': signature },
+        body,
+    });
+    await response.body?.cancel();
+    if (response.status === 200) {
+        recordRemoval();
+        process.stdout.write('Removed.\n');
+        return defects.has('unlink-exit-1') ? 1 : 0;
+    }
+    if (response.status === 404) {
+        if (defects.has('unlink-ignores-404')) {
+            recordRemoval();
+            return 0;
+        }
+        process.stdout.write(
+            defects.has('unlink-silent-404') ? 'Not unlinked.\n' : 'Remove the project in the dashboard.\n',
+        );
+        return 11;
+    }
+    process.stdout.write(`Unlink refused with ${String(response.status)}.\n`);
+    return 1;
+}
+
+/** The answer's `reason`, read from a problem body; null when there is none. */
+function suspensionReason(text: string): unknown {
+    try {
+        return (JSON.parse(text) as { reason?: unknown }).reason ?? null;
+    } catch {
+        return null;
+    }
 }
 
 privateDirectory(dataDir);
 const key = loadOrCreateKey();
 const publicKey = Buffer.from(String(key.export({ format: 'jwk' }).x), 'base64url');
 const engineId = base32Lower(createHash('sha256').update(publicKey).digest()).slice(0, 26);
-const registration = await register(key, publicKey, engineId);
+if (process.argv[2] === 'unlink') {
+    const registered = JSON.parse(readFileSync(join(dataDir, 'registration.json'), 'utf8')) as Registration;
+    process.exit(await unlink(key, registered.engineId));
+}
 process.on('SIGTERM', () => process.exit(0));
-const tick = (): void => {
-    beat(key, registration.engineId)
-        .then((status) => {
-            if (status < 300) return;
-            if (defects.has('stop-on-error')) fatal(`heartbeat refused with ${String(status)}`);
-            if (defects.has('retry-failed-beat')) setTimeout(tick, 100);
-        })
-        .catch((error: unknown) => {
-            log('heartbeat.failed', { problem: error instanceof Error ? error.name : 'unknown' });
-        });
-};
-if (!defects.has('no-heartbeat')) {
-    tick();
-    setInterval(tick, intervalMs);
-} else {
+if (removed()) {
+    log('engine.removed', { dashboard: new URL(dashboardUrl).host });
     setInterval(() => undefined, intervalMs);
+} else {
+    const registration = await register(key, publicKey, engineId);
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const tick = (): void => {
+        // Another process (`unlink`) may have recorded the removal since the last beat.
+        if (removed()) {
+            clearInterval(timer);
+            return;
+        }
+        beat(key, registration.engineId)
+            .then(({ status, reason }) => {
+                if (status < 300) return;
+                if (status === 403 && reason === 'removed' && !defects.has('ignore-removed')) {
+                    recordRemoval();
+                    clearInterval(timer);
+                    return;
+                }
+                if (defects.has('stop-on-error')) fatal(`heartbeat refused with ${String(status)}`);
+                if (defects.has('retry-failed-beat')) setTimeout(tick, 100);
+            })
+            .catch((error: unknown) => {
+                log('heartbeat.failed', { problem: error instanceof Error ? error.name : 'unknown' });
+            });
+    };
+    if (!defects.has('no-heartbeat')) {
+        tick();
+        timer = setInterval(tick, intervalMs);
+    } else {
+        setInterval(() => undefined, intervalMs);
+    }
 }
