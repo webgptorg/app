@@ -15,6 +15,8 @@ import type { DashboardDeps, MockEngine } from '../src/app/start-mock-engine';
 import { startMockEngine } from '../src/app/start-mock-engine';
 import { SETUP_CHECK_MS } from '../src/domain/heartbeat/heartbeat-loop';
 import { registerEngine } from '../src/domain/registration/register';
+import { unlinkEngine } from '../src/domain/registration/unlink';
+import { EXIT_CODE } from '../src/app/exit-codes';
 import { oneTimeSecret } from '../src/domain/secret';
 import type { IdentityStore } from '../src/domain/identity/engine-identity';
 import type { RelayTarget } from '../src/domain/tunnel/relay-target';
@@ -85,6 +87,7 @@ function world(clockOffsetMs = 0): World {
         engineDomain: ENGINE_DOMAIN,
         relays: DASHBOARD_RELAYS,
         clockOffsetMs,
+        origin: DASHBOARD_URL,
     });
     return {
         clock,
@@ -409,5 +412,138 @@ describe('registration and heartbeat at startup', () => {
         await flush(3);
         expect(w.dashboard.heartbeats).toHaveLength(0);
         expect(w.dashboard.registerRequests).toHaveLength(0);
+    });
+});
+
+describe('removal (ADR 0028)', () => {
+    /** Answers the engine's going-away close on its tunnels, as the relay would. */
+    async function closedTunnels(engine: MockEngine): Promise<void> {
+        for (const connection of tunnels.get(engine) ?? []) {
+            await until(() => connection.closeCodes.length > 0);
+            connection.relayClose(1001);
+        }
+        tunnels.delete(engine);
+    }
+
+    const refusals = (w: World): number =>
+        w.logger.entries.filter((entry) => entry.event === 'heartbeat.refused').length;
+
+    it('stops its heartbeats and closes its tunnels for good after reason removed, and says why', async () => {
+        const w = world();
+        const { engine, dialer } = await start(w, linked(w.dashboard.issueLinkCode('org-a')));
+        await beats(w, 1);
+        w.dashboard.remove(engine.identity.engineId);
+        w.clock.advance(60_000);
+        await until(() => engine.removal !== null);
+        await closedTunnels(engine);
+        const removal = {
+            engineId: engine.identity.engineId,
+            dashboardUrl: DASHBOARD_URL,
+            removedAt: '2026-10-20T10:01:00Z',
+        };
+        expect(engine.removal).toEqual(removal);
+        await flush(5);
+        expect(await w.deps.registrations.loadRemoval()).toEqual(removal);
+        expect(engine.links).toEqual([]);
+        expect(engine.operator.status()).toMatchObject({
+            mode: 'local',
+            relays: [],
+            dashboardUrl: DASHBOARD_URL,
+            removed: { dashboardUrl: DASHBOARD_URL, at: '2026-10-20T10:01:00Z' },
+        });
+        expect(w.logger.entries).toContainEqual({
+            level: 'warn',
+            event: 'engine.removed',
+            fields: { dashboard: 'app.ptbk.test', removedAt: '2026-10-20T10:01:00Z' },
+        });
+        const info: { mode: string } = await read(engine, 'getEngine');
+        expect(info.mode).toBe('local');
+        const dials = dialer.dials.length;
+        engine.heartbeat?.beatNow();
+        w.clock.advance(600_000);
+        await flush(10);
+        expect(dialer.dials).toHaveLength(dials);
+        expect(refusals(w)).toBe(1);
+        expect(await engine.operator.link({ callerShowsSetupLink: false })).toEqual({ outcome: 'removed' });
+    });
+
+    it('stays removed across a restart: no registration, no relay, no heartbeat, whatever link code it holds', async () => {
+        const w = world();
+        const first = await start(w, linked(w.dashboard.issueLinkCode('org-a')));
+        await beats(w, 1);
+        w.dashboard.remove(first.engine.identity.engineId);
+        w.clock.advance(60_000);
+        await until(() => first.engine.removal !== null);
+        await closedTunnels(first.engine);
+        await flush(5);
+        await stop(first.engine);
+        const second = await start(w, linked(w.dashboard.issueLinkCode('org-a')));
+        expect(second.engine.removal?.engineId).toBe(first.engine.identity.engineId);
+        expect(second.engine.registration).toBeNull();
+        expect(second.dialer.dials).toEqual([]);
+        w.clock.advance(600_000);
+        await flush(10);
+        expect(w.dashboard.registerRequests).toHaveLength(1);
+        expect(refusals(w)).toBe(1);
+        expect(second.engine.operator.status().removed).not.toBeNull();
+    });
+
+    it('records a removal that a refused registration names, and then starts removed', async () => {
+        const w = world();
+        const first = await start(w, linked(w.dashboard.issueLinkCode('org-a')));
+        await beats(w, 1);
+        await stop(first.engine);
+        w.dashboard.remove(first.engine.identity.engineId);
+        (w.deps.registrations as ReturnType<typeof createMemoryRegistrationStore>).clear();
+        const refused = await start(w, linked(w.dashboard.issueLinkCode('org-a'))).catch((error: unknown) => error);
+        expect(refused).toBeInstanceOf(RegistrationFailedError);
+        expect((refused as RegistrationFailedError).exitCode).toBe(EXIT_CODE.identityRefused);
+        expect((refused as RegistrationFailedError).sentence).toContain('was removed');
+        expect((await w.deps.registrations.loadRemoval())?.engineId).toBe(first.engine.identity.engineId);
+        const again = await start(w, linked(w.dashboard.issueLinkCode('org-a')));
+        expect(again.engine.removal).not.toBeNull();
+        expect(w.dashboard.registerRequests).toHaveLength(2);
+    });
+
+    it('keeps beating on its interval after reason suspended, and says to contact support once', async () => {
+        const w = world();
+        const { engine } = await start(w, linked(w.dashboard.issueLinkCode('org-a')));
+        await beats(w, 1);
+        w.dashboard.suspend(engine.identity.engineId);
+        w.clock.advance(60_000);
+        await until(() => refusals(w) === 1);
+        w.clock.advance(60_000);
+        await until(() => refusals(w) === 2);
+        expect(engine.removal).toBeNull();
+        expect(engine.operator.status().suspended).toBe(true);
+        expect(engine.links[0]?.state().kind).toBe('ready');
+        expect(w.logger.entries.filter((entry) => entry.event === 'engine.suspended')).toHaveLength(1);
+    });
+
+    it('stops connecting when unlink stored a removal and tells the running engine', async () => {
+        const w = world();
+        const { engine } = await start(w, linked(w.dashboard.issueLinkCode('org-a')));
+        await beats(w, 1);
+        expect(await engine.operator.removal()).toEqual({ removed: false });
+        // What `unlink` does in its own process, against the same data directory.
+        const outcome = await unlinkEngine({
+            store: w.deps.registrations,
+            identity: engine.identity,
+            engineDomain: ENGINE_DOMAIN,
+            api: () => w.deps.api,
+            clock: w.clock,
+            random: createSeededRandom(5),
+            logger: w.logger,
+            signal: AbortSignal.timeout(5_000),
+        });
+        expect(outcome.kind).toBe('removed');
+        const answer = engine.operator.removal();
+        await closedTunnels(engine);
+        expect(await answer).toEqual({ removed: true });
+        expect(engine.links).toEqual([]);
+        w.clock.advance(600_000);
+        await flush(10);
+        expect(w.dashboard.heartbeats).toHaveLength(1);
+        expect(w.dashboard.unlinks.map((unlink) => unlink.status)).toEqual([200]);
     });
 });

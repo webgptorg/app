@@ -2,11 +2,14 @@ import type { FakeEmailSender } from '../adapters/email/fake-email-sender';
 import type { AuthLinks } from '../domain/auth/auth-deps';
 import type { AuthStore } from '../domain/auth/auth-store';
 import type { BillingService } from '../domain/billing/billing-service';
+import type { OrganizationDirectoryStore } from '../domain/admin/organization-directory';
 import type { Entitlements } from '../domain/billing/entitlements';
+import type { OrgPlans } from '../domain/billing/org-plans';
 import type { Authorizer } from '../domain/authz/authorizer';
 import type { DashboardAction } from '../domain/authz/policy';
 import type { CustomHostnameStore } from '../domain/custom-hostnames/custom-hostname-store';
 import type { PlatformEngineStore } from '../domain/engines/platform-engine-store';
+import type { UnlinkNonceStore } from '../domain/engines/unlink-nonce-store';
 import type { EngineStore } from '../domain/registration/engine-store';
 import type { EngineInstallReleaseSource } from '../domain/registration/engine-install-release-source';
 import type { LinkCodeStore } from '../domain/registration/link-code-store';
@@ -29,6 +32,7 @@ import type { Timer } from '../domain/ports/timer';
 import type { DashboardMetrics } from '../domain/monitoring/dashboard-metrics';
 import type { NotificationStore } from '../domain/notifications/notification-store';
 import type { Notifications } from '../domain/notifications/notifications';
+import type { RecipientDirectory } from '../domain/notifications/recipient-directory';
 import type { UnsubscribeTokens } from '../domain/notifications/unsubscribe-tokens';
 import type { UsageRecorder } from '../domain/usage/usage-recorder';
 import type { MeteringStore } from '../domain/metering/metering-store';
@@ -64,6 +68,8 @@ export interface DashboardDeps {
     readonly teams: TeamStore;
     /** Signs access tickets and member revocations; resolves to null without a configured key. */
     readonly memberKey: MemberKeySource;
+    /** Nonces of engines' signed unlinks, each kept for its lifetime (ADR 0028). */
+    readonly unlinkNonces: UnlinkNonceStore;
     /** Platform admins' unscoped read and suspension of any engine (I-05). */
     readonly platformEngines: PlatformEngineStore;
     readonly relayTokens: RelayTokenStore;
@@ -83,6 +89,8 @@ export interface DashboardDeps {
     readonly relayPresence: RelayPresenceStore;
     /** What producers tell people through (D-41): `notify` for platform kinds, `syncAttention` for engine counts. */
     readonly notifications: Notifications;
+    /** Who is who to a project, as notifications resolve it; the bell reads who removed a project through it. */
+    readonly recipients: RecipientDirectory;
     /** The bell's and the preferences' rows. */
     readonly notificationStore: NotificationStore;
     readonly unsubscribeTokens: UnsubscribeTokens;
@@ -90,6 +98,9 @@ export interface DashboardDeps {
     readonly usage: UsageRecorder;
     /** What the meters count and their daily history (ADR 0025). */
     readonly metering: MeteringStore;
+    /** Every organization for the staff console (D-44), and the plans they hold, read once per request. */
+    readonly organizationDirectory: OrganizationDirectoryStore;
+    readonly orgPlans: OrgPlans;
     /**
      * Wherever licences are read (`config.licenses`, ADR 0021): the link to a website account and the last licence
      * read, and the two website APIs the App calls server to server, each behind its port. Null otherwise, and then no

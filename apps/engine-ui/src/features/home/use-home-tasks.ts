@@ -6,7 +6,7 @@ import { useEngineApi } from '../../app/engine-api-context';
 import { useAllows } from '../../app/registry/use-visible-features';
 import { taskListQueryOptions } from '../tasks/tasks-queries';
 
-const HOME_TASK_LIMIT = 10;
+export const HOME_TASK_LIMIT = 10;
 
 /**
  * The first tasks in one state, for a Home section. Only with `tasks@1` and `tasks.read`, and never page-level: a

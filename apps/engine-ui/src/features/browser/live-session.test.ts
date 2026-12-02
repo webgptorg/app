@@ -219,8 +219,9 @@ describe('a live session over the in-memory engine', () => {
             },
             { ...session.getView().session, status: 'open', endReason: null },
         );
-        await flushLive();
-        expect(second.getView()).toMatchObject({ endReason: 'expired', connection: 'closed' });
+        await vi.waitFor(() => {
+            expect(second.getView()).toMatchObject({ endReason: 'expired', connection: 'closed' });
+        });
         expect(retries).toEqual([]);
     });
 

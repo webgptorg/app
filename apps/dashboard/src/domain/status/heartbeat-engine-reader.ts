@@ -8,6 +8,8 @@ export interface HeartbeatEngine {
     readonly orgId: OrgId;
     readonly publicKey: Ed25519PublicKey;
     readonly status: EngineStatus;
+    /** Why a suspended engine is refused, which its 403 tells it (ADR 0028). */
+    readonly statusReason: string | null;
     /** For the status emails' wording only; the owner's own name for it. */
     readonly label: EngineLabel | null;
 }

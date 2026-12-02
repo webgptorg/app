@@ -6,7 +6,7 @@ import { ENGINE_ID, engineView, linkCodeView, session } from '../../testing/fixt
 import { renderApp } from '../../testing/render-app';
 import { ok } from '../../testing/scripted-api';
 
-const OWNER = session({ locale: 'cs', permissions: ['org.read', 'engine.read', 'engine.link', 'engine.revoke'] });
+const OWNER = session({ locale: 'cs', permissions: ['org.read', 'engine.read', 'engine.link', 'engine.remove'] });
 
 // Paraglide resolves the first locale once per page load, so the Czech scenario lives in its own test file.
 describe('engines in Czech', () => {
@@ -17,7 +17,7 @@ describe('engines in Czech', () => {
         vi.restoreAllMocks();
     });
 
-    it('renders the list, the engine page and the revoke dialog without missing texts', async () => {
+    it('renders the list, the engine page and the remove dialog without missing texts', async () => {
         const app = renderApp({
             path: '/engines/all',
             session: OWNER,
@@ -45,10 +45,12 @@ describe('engines in Czech', () => {
         expect(screen.getByText('Nedostupný: žádné spojení s relayem')).toBeTruthy();
 
         await app.user.click(screen.getByRole('button', { name: `Akce pro projekt ${ENGINE_ID.slice(0, 8)}…` }));
-        await app.user.click(screen.getByRole('menuitem', { name: 'Odvolat projekt' }));
-        const dialog = await screen.findByRole('dialog', { name: `Odvolat projekt ${ENGINE_ID.slice(0, 8)}…?` });
-        expect(within(dialog).getByText(/Dostane nové ID i adresu/)).toBeTruthy();
-        expect(within(dialog).getByRole('button', { name: 'Odvolat přístupovým klíčem' })).toBeTruthy();
+        await app.user.click(screen.getByRole('menuitem', { name: 'Odebrat projekt' }));
+        const dialog = await screen.findByRole('dialog', { name: `Odebrat projekt ${ENGINE_ID.slice(0, 8)}…?` });
+        expect(within(dialog).getByText(/připojte ho jako nový projekt; jeho data zůstanou/)).toBeTruthy();
+        expect(within(dialog).getByText('Chcete-li Promptbook ze serveru odstranit, spusťte na něm:')).toBeTruthy();
+        expect(within(dialog).getByRole('button', { name: 'Kopírovat příkaz' })).toBeTruthy();
+        expect(within(dialog).getByRole('button', { name: 'Odebrat přístupovým klíčem' })).toBeTruthy();
         expect(document.body.textContent).not.toMatch(/engines_|engine_[a-z]/);
     });
 

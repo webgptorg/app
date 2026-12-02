@@ -37,7 +37,8 @@ export function createCrtShSource(deps: {
             const query = new URLSearchParams({ q: `%.${domain}`, output: 'json', exclude: 'expired' });
             const response = await deps.fetch(`https://crt.sh/?${query.toString()}`, {
                 headers: { Accept: 'application/json', 'User-Agent': deps.userAgent },
-                redirect: 'error',
+                // Workers reject `redirect: 'error'`; a 3xx under `manual` is simply not ok.
+                redirect: 'manual',
                 signal,
             });
             if (!response.ok) {

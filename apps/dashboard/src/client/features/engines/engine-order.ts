@@ -11,8 +11,8 @@ const ATTENTION: Readonly<Record<EngineView['status'], number>> = {
     suspended: 5,
 };
 
-/** Revoked by its owner: it can never come back, so the list keeps it out of the way. */
-export function isRevoked(engine: Pick<EngineView, 'suspendedBy'>): boolean {
+/** Removed by its owner: it can never come back, so the list keeps it out of the way. */
+export function isRemoved(engine: Pick<EngineView, 'suspendedBy'>): boolean {
     return engine.suspendedBy === 'owner';
 }
 

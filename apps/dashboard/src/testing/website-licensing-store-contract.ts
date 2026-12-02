@@ -143,5 +143,14 @@ export function describeWebsiteLicensingStoreContract(
             await fixture.store.saveLicense(orgId, second);
             expect(await fixture.store.readLicense(orgId)).toEqual(second);
         });
+
+        it('lists the licences kept, by organization', async () => {
+            const [first, second] = [await fixture.addOrg(), await fixture.addOrg()];
+            const stored = licenseFor(subject());
+            await fixture.store.saveLicense(first.orgId, stored);
+            const listed = await fixture.store.listLicenses();
+            expect(listed.get(first.orgId)).toEqual(stored);
+            expect(listed.has(second.orgId)).toBe(false);
+        });
     });
 }

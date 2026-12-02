@@ -81,7 +81,7 @@ export const OpenLiveAudioBody = z.strictObject({
         .array(LiveAudioFormat)
         .min(1)
         .max(LIVE_AUDIO_FORMATS.length)
-        .refine((formats) => new Set(formats).size === formats.length, { message: 'Each format may appear once' }),
+        .refine((formats) => new Set(formats).size === formats.length, { error: 'Each format may appear once' }),
 });
 export type OpenLiveAudioBody = z.infer<typeof OpenLiveAudioBody>;
 
@@ -116,7 +116,7 @@ function isCanonicalHttpsOrigin(value: string): boolean {
  */
 // The message names no example URL: this schema ships in the UI bundle, which must contain no external URL.
 export const BrowserOrigin = z.string().max(300).refine(isCanonicalHttpsOrigin, {
-    message: 'Expected a canonical https origin: scheme and host, no path',
+    error: 'Expected a canonical https origin: scheme and host, no path',
 });
 
 /** Binds manual sign-in to the selected account or the exact pending step on a wallet-sign-in engine. */
@@ -256,7 +256,7 @@ export const BrowserHelpRequest = z.strictObject({
         .string()
         .max(MAX_BROWSER_HELP_MESSAGE_LENGTH)
         .refine((text) => !HELP_MESSAGE_REFUSED.test(text), {
-            message: 'No control characters, line breaks or bidi controls',
+            error: 'No control characters, line breaks or bidi controls',
         }),
     status: BrowserHelpStatus,
     /** Set exactly when `status` is `resolved`. */

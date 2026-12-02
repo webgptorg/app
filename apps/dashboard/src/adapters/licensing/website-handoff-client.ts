@@ -21,7 +21,8 @@ export async function exchangeWebsiteTicket(input: {
     try {
         const response = await input.fetch(`${input.websiteOrigin}/api/v1/identity/exchange`, {
             method: 'POST',
-            redirect: 'error',
+            // Workers reject `redirect: 'error'`; a 3xx under `manual` is simply not ok.
+            redirect: 'manual',
             cache: 'no-store',
             headers: {
                 authorization: `Bearer ${input.secret}`,

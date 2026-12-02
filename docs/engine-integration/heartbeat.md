@@ -70,9 +70,9 @@ The dashboard checks, in this order, with `verifyHeartbeat`: body size, signatur
 | 409 `replayed-seq`                                                                         | `replayed-seq`                    | Its `seq` store went backwards: move `seq` forward with `max(lastSeq + 1, Date.now())`                                                                                                |
 | 401 `stale-timestamp` with `serverTime`                                                    | `stale-ts`                        | Read `serverTime` from the problem body, show the skew (local time minus `serverTime`, negative when the engine is behind) in the security panel, and tell the owner to fix the clock |
 
-Before `verifyHeartbeat` runs, the dashboard can also answer 429 `rate-limited` (per IP, then per engine), 413 `too-large` for a body over `HEARTBEAT_MAX_BODY_BYTES`, 400 `invalid-request` for a malformed engine ID, 404 `not-found` for an unknown engine and 403 `engine-suspended`. Log these and keep sending on the normal interval.
+Before `verifyHeartbeat` runs, the dashboard can also answer 429 `rate-limited` (per IP, then per engine), 413 `too-large` for a body over `HEARTBEAT_MAX_BODY_BYTES`, 400 `invalid-request` for a malformed engine ID, 404 `not-found` for an unknown engine and 403 `engine-suspended`. Log these and keep sending on the normal interval, except 403 `engine-suspended` with `reason: removed`: the engine was removed for good, so it stops heartbeats and tunnels ([Removal](identity-and-registration.md#removal)).
 
-`ProblemDetails` in `@ptbk/protocol` carries the optional `serverTime` field for exactly this case. The codes above are what the dashboard answers (D-05); they are not exported contract constants yet (see the [open points](README.md#open-points)). Read the problem with `TolerantProblemDetails` and act on `serverTime` when it is present.
+`ProblemDetails` in `@ptbk/protocol` carries the optional `serverTime` field for exactly this case, and `reason` (`removed` or `suspended`) with `engine-suspended`. The codes above are what the dashboard answers (D-05); they are not exported contract constants yet (see the [open points](README.md#open-points)). Read the problem with `TolerantProblemDetails` and act on `serverTime` when it is present.
 
 ## Contract exports
 
@@ -95,7 +95,8 @@ The `heartbeat` suite (C-08) starts the engine with the [launch contract](identi
 | `heartbeat.body.strict`                    | Every body is within `HEARTBEAT_MAX_BODY_BYTES`, a strict `Heartbeat` (percentages in tens), its `ts` within `HEARTBEAT_MAX_SKEW_MS`, its `version` the registered one                                            |
 | `heartbeat.seq.increasing-across-restarts` | `seq` strictly increases from beat to beat and across a restart                                                                                                                                                   |
 | `heartbeat.cadence.interval`               | Beats come every 60 s (5 s early to 10 s late), and a beat answered 503 is not retried before the next tick. Skips when the run overrides the interval                                                            |
-| `heartbeat.errors.keeps-sending`           | After 429, 403 `engine-suspended`, 404, 401 `bad-signature` and 401 `stale-timestamp` the engine keeps running and beats on the interval, never sooner                                                            |
+| `heartbeat.errors.keeps-sending`           | After 429, 403 `engine-suspended` (without `reason`, and with `reason: suspended`), 404, 401 `bad-signature` and 401 `stale-timestamp` the engine keeps running and beats on the interval, never sooner           |
+| `removal.heartbeat.stops`                  | After 403 `engine-suspended` with `reason: removed` the engine sends no further heartbeat; the `removal` suite also checks tunnels, a restart and the message ([Removal](identity-and-registration.md#removal))   |
 | `heartbeat.stale-ts.skew-shown`            | After `stale-timestamp` answers claiming the dashboard is 10 minutes ahead, the security panel (reached through the tunnel suite's relay) shows `clockSkew.seconds` of about −600; skips without a session source |
 
 The interval is not part of the launch contract. To iterate faster, give the engine a development setting of its own in the engine command and pass `--heartbeat-interval-s` with the same value. Only a run at the default interval passes the cadence check.
@@ -105,7 +106,7 @@ The interval is not part of the launch contract. To iterate faster, give the eng
 Reference implementation: merged (M-06).
 
 - [build-heartbeat.ts](../../apps/mock-engine/src/domain/heartbeat/build-heartbeat.ts): `buildHeartbeat` and `signHeartbeat` over the same bytes, `ts` from the clock in UTC seconds.
-- [heartbeat-loop.ts](../../apps/mock-engine/src/domain/heartbeat/heartbeat-loop.ts): one beat per interval; failures logged with the status code only, no retry, no backfill; the body kept verbatim for `GET /security`; the clock skew from a `stale-timestamp` answer.
+- [heartbeat-loop.ts](../../apps/mock-engine/src/domain/heartbeat/heartbeat-loop.ts): one beat per interval; failures logged with the status code only, no retry, no backfill; the body kept verbatim for `GET /security`; the clock skew from a `stale-timestamp` answer; stops for good after `reason: removed` (D-45).
 - [start-mock-engine.ts](../../apps/mock-engine/src/app/start-mock-engine.ts) starts it when the first tunnel is ready, or after one interval if none is; [owner.ts](../../apps/mock-engine/src/domain/onboarding/owner.ts) counts the members who can sign in (M-08).
 - [fs-seq-store.ts](../../apps/mock-engine/src/adapters/fs-seq-store.ts): `max(lastSeq + 1, now)`, persisted with a temporary file, `fsync`, rename and a directory `fsync` before the beat is built.
 - [os-system-stats.ts](../../apps/mock-engine/src/adapters/os-system-stats.ts): disk of the data directory, memory, and the 1-minute load per core as `low` (below 0.5), `medium` (below 1) or `high`.

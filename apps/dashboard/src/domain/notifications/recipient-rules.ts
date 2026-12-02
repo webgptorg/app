@@ -57,6 +57,8 @@ export function inAudience(person: DirectoryPerson, audience: Audience): boolean
             return person.sees;
         case 'project-managers':
             return person.manager;
+        case 'project-admins':
+            return person.role !== 'member';
         case 'org-managers':
             return person.role === 'org-owner' || person.role === 'org-admin';
         case 'person':

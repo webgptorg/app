@@ -1,3 +1,4 @@
+import { SuspensionReason } from '@ptbk/protocol';
 import { z } from 'zod';
 
 /** Codes any `/api` endpoint may answer besides its own; the client treats every other code as a contract breach. */
@@ -26,6 +27,8 @@ export const problemSchema = z.strictObject({
     correlationId: z.string().max(64).optional(),
     /** On a stale heartbeat timestamp only (C-03): the dashboard's clock, so the engine can show its skew. */
     serverTime: z.string().max(64).optional(),
+    /** On `engine-suspended` only (ADR 0028): `removed` for good, or `suspended` by the platform, which may be lifted. */
+    reason: SuspensionReason.optional(),
 });
 export type Problem = z.infer<typeof problemSchema>;
 

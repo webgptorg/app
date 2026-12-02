@@ -19,18 +19,19 @@ export function engineStatusLabel(engine: Pick<EngineView, 'status' | 'suspended
         case 'unknown':
             return m.engines_status_unknown();
         case 'suspended':
-            return engine.suspendedBy === 'owner' ? m.engines_status_revoked() : m.engines_status_suspended();
+            return engine.suspendedBy === 'owner' ? m.engines_status_removed() : m.engines_status_suspended();
     }
 }
 
-export function engineStatusTone(status: EngineView['status']): StatusTone {
-    switch (status) {
+/** A removed project is the owner's own choice and final, so it reads as settled rather than as an alarm. */
+export function engineStatusTone(engine: Pick<EngineView, 'status' | 'suspendedBy'>): StatusTone {
+    switch (engine.status) {
         case 'online':
             return 'success';
         case 'offline':
             return 'warning';
         case 'suspended':
-            return 'danger';
+            return engine.suspendedBy === 'owner' ? 'neutral' : 'danger';
         case 'never-seen':
         case 'owner-pending':
         case 'setup-pending':

@@ -51,7 +51,8 @@ export function createWebsiteLicenseHttpApi(deps: {
         try {
             response = await deps.fetch(url, {
                 ...init,
-                redirect: 'error',
+                // Workers reject `redirect: 'error'`; a 3xx under `manual` is simply not ok.
+                redirect: 'manual',
                 cache: 'no-store',
                 signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]),
             });

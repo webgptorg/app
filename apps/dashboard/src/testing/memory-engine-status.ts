@@ -92,7 +92,13 @@ export function createMemoryHeartbeatEngineReader(
             const engine = await engines.findForRegistration(engineId);
             return engine === null
                 ? null
-                : { orgId: engine.orgId, publicKey: engine.publicKey, status: engine.status, label: engine.label };
+                : {
+                      orgId: engine.orgId,
+                      publicKey: engine.publicKey,
+                      status: engine.status,
+                      statusReason: engine.statusReason,
+                      label: engine.label,
+                  };
         },
     };
 }

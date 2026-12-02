@@ -2275,7 +2275,6 @@
   "browser_sign_in_here": "Sign in manually",
   "browser_finish_sign_in": "Finish signing in with the provider and show the requested account on the original site. Then hand control back.",
   "browser_hand_back_busy": "A hand-back is already in progress. Please wait a moment.",
-  "browser_control_computer": "Control the whole computer",
   "browser_error_tab_full": "Too many people are in this tab. Try again in a moment.",
   "browser_error_tab_controlled": "Someone else is controlling this tab.",
   "browser_error_busy": "Another sign-in tab is open in this project. End it first.",
