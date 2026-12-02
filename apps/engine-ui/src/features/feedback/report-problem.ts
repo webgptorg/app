@@ -1,15 +1,30 @@
-import type { EngineInfo } from '@ptbk/engine-api';
-
 /**
  * Where "Report a problem" hands a report over: the dashboard this engine is linked to, only over https, and only for
  * an engine that tells its ID (API 1.1), which the dashboard needs to name the project. Otherwise there is no entry.
  */
 export function reportTarget(
-    engine: Pick<EngineInfo, 'dashboardUrl' | 'engineId'> | undefined,
-): { readonly dashboardUrl: string; readonly engineId: string } | null {
+    engine:
+        | { readonly dashboardUrl: string | null; readonly engineId: string | null; readonly hostname: string }
+        | undefined,
+): ReportTarget | null {
     if (engine?.dashboardUrl == null || engine.engineId === null) return null;
     if (!URL.canParse(engine.dashboardUrl) || new URL(engine.dashboardUrl).protocol !== 'https:') return null;
-    return { dashboardUrl: engine.dashboardUrl, engineId: engine.engineId };
+    return { dashboardUrl: engine.dashboardUrl, engineId: engine.engineId, hostname: engine.hostname };
+}
+
+export interface ReportTarget {
+    readonly dashboardUrl: string;
+    readonly engineId: string;
+    /** The hostname the engine serves this UI on, always over https once it is linked to a dashboard. */
+    readonly hostname: string;
+}
+
+/** The page a report is about: the engine's own https address and the path, never a query or fragment. */
+export function reportedPage(hostname: string, pathname: string): string {
+    // Set, not resolved: a path like `//other.example/x` stays a path on this host.
+    const url = new URL(`https://${hostname}`);
+    url.pathname = pathname;
+    return `${url.origin}${url.pathname}`;
 }
 
 export function openInNewTab(url: string): void {

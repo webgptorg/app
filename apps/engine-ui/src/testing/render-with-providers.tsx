@@ -60,6 +60,8 @@ export interface RenderWithProvidersOptions {
     readonly ticker?: ManualTicker;
     /** The reader's time zone; defaults to `TEST_TIME_ZONE`. */
     readonly timeZone?: string;
+    /** Records the tabs the app opens, e.g. the dashboard for "Report a problem". */
+    readonly openTab?: (url: string) => void;
 }
 
 /** The browser's zone in tests, fixed so times read the same on every machine. */
@@ -121,6 +123,7 @@ export function renderWithProviders(options: RenderWithProvidersOptions = {}): R
                 popups: options.popups,
                 openLiveChannel: options.openLiveChannel,
                 frameDrawer: options.frameDrawer,
+                openTab: options.openTab,
             }}
             ticker={ticker}
         />,

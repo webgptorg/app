@@ -39,8 +39,7 @@ export function ReportProblemHost({ children }: { readonly children: ReactNode }
                         onClose={() => {
                             setOpen(false);
                         }}
-                        dashboardUrl={target.dashboardUrl}
-                        engineId={target.engineId}
+                        target={target}
                     />
                 </Suspense>
             )}
