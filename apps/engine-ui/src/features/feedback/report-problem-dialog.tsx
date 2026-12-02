@@ -1,9 +1,10 @@
-import { FeedbackDialog, pageAddress, prepareHandoff, useToast } from '@ptbk/ui';
+import { FeedbackDialog, prepareHandoff, useToast } from '@ptbk/ui';
 import type { FeedbackTexts } from '@ptbk/ui';
 
 import { useBrowser } from '../../app/browser-context';
 import { m } from '../../paraglide/messages';
-import { openInNewTab } from './report-problem';
+import { openInNewTab, reportedPage } from './report-problem';
+import type { ReportTarget } from './report-problem';
 
 function feedbackTexts(): FeedbackTexts {
     return {
@@ -31,12 +32,12 @@ function feedbackTexts(): FeedbackTexts {
 export function ReportProblemDialog(props: {
     readonly open: boolean;
     readonly onClose: () => void;
-    readonly dashboardUrl: string;
-    readonly engineId: string;
+    readonly target: ReportTarget;
 }) {
+    const { dashboardUrl, engineId, hostname } = props.target;
     const browser = useBrowser();
     const toast = useToast();
-    const dashboardHost = new URL(props.dashboardUrl).host;
+    const dashboardHost = new URL(dashboardUrl).host;
     return (
         <FeedbackDialog
             open={props.open}
@@ -46,11 +47,11 @@ export function ReportProblemDialog(props: {
             sendLabel={m.report_problem_continue({ dashboard: dashboardHost })}
             texts={feedbackTexts()}
             onSend={(report) => {
-                const prepared = prepareHandoff(props.dashboardUrl, {
+                const prepared = prepareHandoff(dashboardUrl, {
                     message: report.message,
                     screenshot: report.screenshot,
-                    page: pageAddress(browser.location),
-                    engineId: props.engineId,
+                    page: reportedPage(hostname, browser.location.pathname),
+                    engineId,
                     preparedAt: new Date(),
                 });
                 if (prepared === null) return Promise.reject(new Error('no https dashboard'));
