@@ -45,6 +45,8 @@ sequenceDiagram
 
 The in-memory engine leaves `browser-tab@1` out of `DEFAULT_CAPABILITIES`; a core or the mock engine opts in. An engine advertises it only when it can do it at that moment (a browser tool that runs); runtime unavailability on a call is 503 `unavailable`, not a missing capability.
 
+The opt-in [`wallet-desktop@1` fallback](wallet-desktop.md) is bound to an existing `wallet-sign-in@1` owner tab. It uses same-origin HTTPS polling inside the engine's TLS, not another WebSocket, and leaves the tab's channel format unchanged.
+
 ## The live browser
 
 ### Two attachments

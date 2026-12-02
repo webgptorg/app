@@ -691,6 +691,19 @@ describe('parseIdentityConfig', () => {
                 'MOCK_LIVE_BROWSER: must not be enabled in production',
             ]);
         });
+
+        it.each(['available', 'headless'] as const)(
+            'opts into a %s fake desktop outside production',
+            (walletDesktop) => {
+                expect(parseMockEngineConfig(BASE).walletDesktop).toBeUndefined();
+                expect(parseMockEngineConfig({ ...BASE, MOCK_WALLET_DESKTOP: walletDesktop }).walletDesktop).toBe(
+                    walletDesktop,
+                );
+                expect(problemsOf({ ...BASE, NODE_ENV: 'production', MOCK_WALLET_DESKTOP: walletDesktop })).toEqual([
+                    'MOCK_WALLET_DESKTOP: must not be enabled in production',
+                ]);
+            },
+        );
     });
     describe('UI loader', () => {
         const UI = {

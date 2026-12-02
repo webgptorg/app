@@ -81,6 +81,7 @@ describe('a live session over the in-memory engine', () => {
         expect(drawer.waiting()).toBe(1);
 
         detach();
+        expect(session.getView().hasFrame).toBe(false);
         expect(engine.sent.at(-1)).toEqual({ type: 'view', width: 640, height: 400, visible: false });
         session.dispose();
     });

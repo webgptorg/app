@@ -240,6 +240,8 @@ describe('capabilities through the mock HTTP server (contract)', () => {
             (route) =>
                 route.capability !== undefined &&
                 !isReservedCapability(route.capability) &&
+                // The live-browser gateway tests exercise these with an attached Wallet tab and desktop lease.
+                route.capability.id !== KNOWN_CAPABILITIES.walletDesktop.id &&
                 !coreFeatures.has(route.capability.id),
         ).map(({ id }) => id);
         expect([...answered].filter((id) => id !== 'listActivity').sort()).toEqual([...capabilityRoutes].sort());

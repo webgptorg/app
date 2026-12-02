@@ -11,6 +11,7 @@ import {
 } from '../capabilities/live';
 import { LiveEngineMessage, MAX_LIVE_INPUT_PER_S, decodeLiveMedia } from '../capabilities/live-channel';
 import type { LiveInputEvent, LiveMedia } from '../capabilities/live-channel';
+import { WalletDesktopFrame, WalletDesktopStatus } from '../capabilities/wallet-desktop';
 import type { EngineApiResponse } from '../client';
 import type { EngineEvent } from '../events';
 import { DEFAULT_CAPABILITIES, createInMemoryEngineCore } from '../in-memory-client';
@@ -156,6 +157,224 @@ async function control(world: World, tabId: string, who = world.owner): Promise<
 }
 
 const click = { kind: 'pointer', action: 'down', x: 100, y: 100, button: 'left', clicks: 1 } as const;
+
+function desktopWorld(mode?: 'available' | 'headless') {
+    const world = setup({
+        capabilities: [...DEFAULT_CAPABILITIES, KNOWN_CAPABILITIES.walletSignIn, KNOWN_CAPABILITIES.walletDesktop],
+        ...(mode === undefined ? {} : { walletDesktop: mode }),
+    });
+    const waiting = {
+        origin: SITE,
+        account: 'ada@example.test',
+        problem: 'missing' as const,
+        fields: [],
+        recordId: null,
+        reason: 'Finish signing in.',
+        tasks: [],
+        agents: [],
+    };
+    const request = world.core.controller.requestWalletLogin(waiting);
+    const open = async () => {
+        const session = BrowserSession.parse(
+            ok(
+                await world.call(world.owner, R.openBrowserSignIn, {
+                    body: {
+                        browser: null,
+                        origin: SITE,
+                        wallet: { kind: 'request', id: request.id, step: request.step },
+                    },
+                }),
+            ),
+        );
+        const params = { sessionId: session.id };
+        const status = async () =>
+            WalletDesktopStatus.parse(ok(await world.call(world.owner, R.getWalletDesktop, { params })));
+        const start = () => world.call(world.owner, R.startWalletDesktop, { params, body: {} });
+        const lease = async () => {
+            const result = WalletDesktopStatus.parse(ok(await start()));
+            if (result.state !== 'active') throw new Error('expected desktop lease');
+            return { ...params, leaseId: result.leaseId };
+        };
+        const frame = async (leaseParams: Awaited<ReturnType<typeof lease>>) =>
+            WalletDesktopFrame.parse(
+                ok(await world.call(world.owner, R.getWalletDesktopFrame, { params: leaseParams })),
+            );
+        return { session, params, status, start, lease, frame };
+    };
+    return { ...world, waiting, request, open };
+}
+
+describe('Wallet desktop fallback', () => {
+    it('suspends tab input until release to the same pending browser session', async () => {
+        const world = desktopWorld('available');
+        const desktop = await world.open();
+        await expect(desktop.status()).resolves.toMatchObject({ state: 'unavailable', reason: 'busy' });
+        expect(code(await desktop.start())).toBe('browser-busy');
+        const tab = world.join(world.owner, desktop.session.id);
+        const tabFrames = tab.frames.length;
+        await expect(desktop.status()).resolves.toMatchObject({ state: 'available', leaseId: null });
+        const params = await desktop.lease();
+        await expect(desktop.status()).resolves.toMatchObject({ state: 'active', leaseId: params.leaseId });
+        expect(code(await desktop.start())).toBe('browser-busy');
+        expect(code(await world.call(world.owner, R.handBackBrowserTab, { params }))).toBe('validation-failed');
+        expect(code(await world.call(world.owner, R.handBackBrowserTab, { params: desktop.params }))).toBe(
+            'browser-busy',
+        );
+        world.core.controller.browserTick();
+        tab.input(click);
+        expect(tab.frames).toHaveLength(tabFrames);
+        expect(tab.messages.at(-1)).toEqual({ type: 'input-refused', reason: 'blocked' });
+        const frame = await desktop.frame(params);
+        expect(frame.data).toMatch(/^iVBORw0KGgo/);
+        const input = (frameId: string, value: unknown) =>
+            world.call(world.owner, R.sendWalletDesktopInput, { params, body: { frameId, input: value } });
+        expect(code(await input('stale-frame', { op: 'click', x: 1, y: 1 }))).toBe('browser-busy');
+        expect(code(await input(frame.id, { op: 'click', x: frame.width, y: 1 }))).toBe('validation-failed');
+        expect(ok(await input(frame.id, { op: 'click', x: 12, y: 8 }))).toEqual({ accepted: true });
+        expect(ok(await input(frame.id, { op: 'type', text: 'private-test-input' }))).toEqual({ accepted: true });
+        expect(code(await input(frame.id, { op: 'clipboardRead' }))).toBe('validation-failed');
+        expect(JSON.stringify(world.events)).not.toContain('private-test-input');
+        expect(ok(await world.call(world.owner, R.endWalletDesktop, { params }))).toMatchObject({ state: 'available' });
+        expect(code(await world.call(world.owner, R.getWalletDesktopFrame, { params }))).toBe('not-found');
+        expect(code(await world.call(world.owner, R.endWalletDesktop, { params }))).toBe('not-found');
+        expect(ok(await world.call(world.owner, R.getBrowserSession, { params: desktop.params }))).toMatchObject({
+            status: 'open',
+            mode: 'controlling',
+            tabId: desktop.session.tabId,
+        });
+        expect(ok(await world.call(world.owner, R.getWallet))).toMatchObject({
+            pending: [expect.objectContaining({ id: world.request.id, step: world.request.step })],
+        });
+        tab.input(click);
+        expect(tab.frames.length).toBeGreaterThan(tabFrames);
+    });
+
+    it('requires a current owner passkey and the exact opening gateway session', async () => {
+        const world = desktopWorld('available');
+        const desktop = await world.open();
+        world.join(world.owner, desktop.session.id);
+        const stale = world.actor('member-owner', 'session-current', OWNER_PERMISSIONS, false);
+        const privilegedNonOwner = world.actor('member-watcher', 'session-watcher', OWNER_PERMISSIONS);
+        const start = (who: Actor) => world.call(who, R.startWalletDesktop, { params: desktop.params, body: {} });
+        expect(code(await start(stale))).toBe('step-up-required');
+        expect(code(await start(world.ownerLaptop))).toBe('not-found');
+        expect(code(await start(world.watcher))).toBe('forbidden');
+        expect(code(await start(privilegedNonOwner))).toBe('forbidden');
+        const params = await desktop.lease();
+        expect(code(await world.call(world.ownerLaptop, R.getWalletDesktopFrame, { params }))).toBe('not-found');
+        expect(
+            code(await world.call(world.owner, R.getWalletDesktopFrame, { params: { ...params, leaseId: 'other' } })),
+        ).toBe('not-found');
+        const lackingWallet = world.actor('member-owner', 'session-current', ['browser.control', 'browser.watch']);
+        expect(code(await world.call(lackingWallet, R.getWalletDesktopFrame, { params }))).toBe('forbidden');
+        expect(code(await world.call(world.owner, R.getWalletDesktopFrame, { params }))).toBe('not-found');
+    });
+
+    it('can enter from a saved sign-in, and revokes that lease when the saved login is deleted', async () => {
+        const world = desktopWorld('available');
+        const { record } = ok(
+            await world.call(world.owner, R.addWalletRecord, {
+                body: { origin: SITE, username: 'ada@example.test', password: 'a-test-value' },
+            }),
+        ) as { readonly record: { readonly id: string } };
+        const session = BrowserSession.parse(
+            ok(
+                await world.call(world.owner, R.openBrowserSignIn, {
+                    body: { browser: null, origin: SITE, wallet: { kind: 'record', id: record.id } },
+                }),
+            ),
+        );
+        world.join(world.owner, session.id);
+        const params = { sessionId: session.id };
+        const lease = WalletDesktopStatus.parse(
+            ok(
+                await world.call(world.owner, R.startWalletDesktop, {
+                    params,
+                    body: {},
+                }),
+            ),
+        );
+        expect(lease.state).toBe('active');
+        ok(await world.call(world.owner, R.deleteWalletRecord, { params: { recordId: record.id } }));
+        expect(ok(await world.call(world.owner, R.getWalletDesktop, { params }))).toMatchObject({
+            state: 'unavailable',
+            reason: 'not-pending',
+        });
+        expect(
+            code(
+                await world.call(world.owner, R.getWalletDesktopFrame, {
+                    params: { ...params, leaseId: lease.leaseId },
+                }),
+            ),
+        ).toBe('not-found');
+    });
+
+    it.each([
+        ['headless', 'headless'],
+        [undefined, 'disabled'],
+    ] as const)('has no desktop with mode %s, leaving the tab available', async (mode, reason) => {
+        const world = desktopWorld(mode);
+        const desktop = await world.open();
+        const tab = world.join(world.owner, desktop.session.id);
+        await expect(desktop.status()).resolves.toMatchObject({ state: 'unavailable', reason });
+        expect(code(await desktop.start())).toBe('unavailable');
+        expect(tab.frames.length).toBeGreaterThan(0);
+    });
+
+    it('frees control on socket loss or a moved request without handing back', async () => {
+        const world = desktopWorld('available');
+        const desktop = await world.open();
+        const tab = world.join(world.owner, desktop.session.id);
+        const params = await desktop.lease();
+        tab.peer.closed();
+        await expect(desktop.status()).resolves.toMatchObject({ state: 'unavailable', reason: 'busy' });
+        const reattached = world.join(world.owner, desktop.session.id);
+        expect(reattached.frames.length).toBeGreaterThan(0);
+        expect(code(await world.call(world.owner, R.getWalletDesktopFrame, { params }))).toBe('not-found');
+        const next = await desktop.lease();
+        const moved = world.core.controller.requestWalletLogin({ ...world.waiting, problem: 'code' });
+        expect(moved.step).toBe(world.request.step + 1);
+        await expect(desktop.status()).resolves.toMatchObject({ state: 'unavailable', reason: 'not-pending' });
+        expect(code(await desktop.start())).toBe('unavailable');
+        expect(code(await world.call(world.owner, R.getWalletDesktopFrame, { params: next }))).toBe('not-found');
+        expect(ok(await world.call(world.owner, R.getBrowserSession, { params: desktop.params }))).toMatchObject({
+            status: 'open',
+        });
+        ok(await world.call(world.owner, R.endBrowserSession, { params: desktop.params }));
+        expect(code(await world.call(world.owner, R.getWalletDesktop, { params: desktop.params }))).toBe(
+            'browser-session-ended',
+        );
+    });
+
+    it('expires an idle or maximum-duration lease distinctly from the browser session', async () => {
+        const world = desktopWorld('available');
+        const desktop = await world.open();
+        world.join(world.owner, desktop.session.id);
+        const inactive = await desktop.lease();
+        world.advance(45_000);
+        await expect(desktop.status()).resolves.toMatchObject({ state: 'available' });
+        expect(code(await world.call(world.owner, R.getWalletDesktopFrame, { params: inactive }))).toBe('not-found');
+        const active = await desktop.lease();
+        for (let i = 0; i < 4; i++) {
+            world.advance(29_000);
+            const frame = await desktop.frame(active);
+            expect(
+                ok(
+                    await world.call(world.owner, R.sendWalletDesktopInput, {
+                        params: active,
+                        body: { frameId: frame.id, input: { op: 'key', keys: ['Tab'] } },
+                    }),
+                ),
+            ).toEqual({ accepted: true });
+        }
+        world.advance(4_000);
+        await expect(desktop.status()).resolves.toMatchObject({ state: 'available' });
+        expect(code(await world.call(world.owner, R.getWalletDesktopFrame, { params: active }))).toBe('not-found');
+        expect(ok(await world.call(world.owner, R.getBrowserSession, { params: desktop.params }))).toMatchObject({
+            status: 'open',
+        });
+    });
+});
 
 describe('sign-in sessions', () => {
     it('binds a Wallet-only session to the current request, origin and owner', async () => {
