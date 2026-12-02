@@ -1,5 +1,5 @@
 import type { EngineId } from '@ptbk/protocol';
-import { and, asc, desc, eq, gt, isNotNull, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import { userIdSchema, type OrgId, type UserId } from '../../domain/ids';
 import { localeSchema } from '../../domain/locale';
@@ -11,6 +11,7 @@ import {
     type DirectoryMember,
     type DirectoryPerson,
 } from '../../domain/notifications/recipient-rules';
+import { OWNER_REVOKED } from '../../domain/registration/engine-store';
 import { orgRoleSchema, teamRoleSchema, type TeamRole } from '../../domain/roles';
 import { projectName } from '../../shared/engine-label';
 import { z } from 'zod';
@@ -145,7 +146,16 @@ export function createD1RecipientDirectory(db: Database): RecipientDirectory {
                     teamName: teams.name,
                 })
                 .from(engines)
-                .leftJoin(teams, and(eq(teams.id, engines.teamId), isNull(teams.deletedAt)))
+                // A team lends its name to its only project; one of several projects goes by its own (ADR 0026).
+                .leftJoin(
+                    teams,
+                    and(
+                        eq(teams.id, engines.teamId),
+                        isNull(teams.deletedAt),
+                        sql`(SELECT count(*) FROM ${engines} AS sibling WHERE sibling.team_id = ${teams.id}
+                            AND coalesce(sibling.status_reason, '') <> ${OWNER_REVOKED}) = 1`,
+                    ),
+                )
                 .where(and(eq(engines.engineId, engineId), eq(engines.orgId, orgId)))
                 .get();
             if (engine === undefined) {

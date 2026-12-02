@@ -1,6 +1,7 @@
 import type { EngineId } from '@ptbk/protocol';
 
 import type { OrgId } from '../domain/ids';
+import { OWNER_REVOKED } from '../domain/registration/engine-store';
 import { orgRoleSchema } from '../domain/roles';
 import type { ProjectPlace, RecipientDirectory } from '../domain/notifications/recipient-directory';
 import {
@@ -80,7 +81,11 @@ export function createMemoryRecipientDirectory(deps: {
             }
             const teamId = deps.teams.engineTeams.get(engineId);
             const team = teamId === undefined ? undefined : deps.teams.teams.get(teamId);
-            const teamName = team === undefined || team.deletedAt !== null ? null : team.name;
+            // A team lends its name to its only project; one of several projects goes by its own (ADR 0026).
+            const projects = [...deps.teams.engineTeams].filter(
+                ([id, owner]) => owner === teamId && deps.registration.engines.get(id)?.statusReason !== OWNER_REVOKED,
+            );
+            const teamName = team === undefined || team.deletedAt !== null || projects.length !== 1 ? null : team.name;
             return Promise.resolve<ProjectPlace>({
                 orgName: org.name,
                 project: {

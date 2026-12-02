@@ -39,13 +39,27 @@ const ADMIN = session({
 });
 const MEMBER = session({ permissions: ['org.read', 'engine.read', 'team.read', 'team.leave', 'org.leave'] });
 
+/** What an org owner or admin holds on any team (ADR 0026). */
+const MANAGER_ON_TEAM = [
+    'team.read',
+    'team.leave',
+    'team.manage',
+    'team.delete',
+    'team.members.manage',
+    'team.roles.manage',
+    'team.engine.link',
+    'team.usage.read',
+    'team.people.pick',
+];
+const MEMBER_ON_TEAM = ['team.read', 'team.leave'];
+
 function team(overrides: Partial<TeamView> = {}): TeamView {
     return {
         teamId: TEAM_ID,
         name: 'Northwind' as TeamView['name'],
         engineIds: [ENGINE_ID as TeamView['engineIds'][number]],
         role: 'member',
-        permissions: [],
+        permissions: MANAGER_ON_TEAM,
         memberCount: 3,
         isMember: true,
         createdAt: NOW,
@@ -53,12 +67,40 @@ function team(overrides: Partial<TeamView> = {}): TeamView {
     };
 }
 
+/** The team groups of the projects list, without the project rows inside them. */
+function groupsOf(list: HTMLElement): HTMLElement[] {
+    return within(list)
+        .getAllByRole('listitem')
+        .filter((item) => item.parentElement === list);
+}
+
 function person(email: string, role: 'owner' | 'admin' | 'member', userId: string) {
     return { userId, email, role, joinedAt: NOW };
 }
 
+const USAGE = {
+    meters: [
+        {
+            meter: 'projects' as const,
+            team: { value: 1, unreported: 0 },
+            org: { value: 3, unreported: 0 },
+            projects: [],
+        },
+        { meter: 'agents' as const, team: { value: 4, unreported: 0 }, org: { value: 9, unreported: 1 }, projects: [] },
+        {
+            meter: 'members' as const,
+            team: { value: 3, unreported: 0 },
+            org: { value: 7, unreported: 0 },
+            projects: [],
+        },
+        { meter: 'people' as const, team: { value: 3, unreported: 0 }, org: { value: 7, unreported: 0 }, projects: [] },
+    ],
+    history: [],
+};
+
 function teamPage(api: ScriptedApi) {
     api.on(apiRoutes.listEngines, ok({ engines: [engineView()] }));
+    api.on(apiRoutes.getTeamUsage, ok(USAGE));
     api.on(apiRoutes.listTeams, ok({ teams: [team()] }));
     api.on(
         apiRoutes.getTeam,
@@ -129,10 +171,10 @@ describe('teams list', () => {
         expect(await screen.findByRole('heading', { name: 'Projects' })).toBeTruthy();
         expect(app.history.location.pathname).toBe('/engines');
         const list = await screen.findByRole('list', { name: 'Projects' });
-        const [first, second] = within(list).getAllByRole('listitem');
+        const [first, second] = groupsOf(list);
         if (first === undefined || second === undefined) throw new Error('two teams');
         expect(within(first).getByText('Online')).toBeTruthy();
-        expect(within(second).getByText('Not linked yet')).toBeTruthy();
+        expect(within(second).getByText('No projects in this team yet.')).toBeTruthy();
         expect(within(second).queryByRole('button', { name: /Open/ })).toBeNull();
         await expectNoAxeViolations(app.container);
         await app.user.click(within(first).getByRole('button', { name: 'Open Northwind' }));
@@ -156,7 +198,8 @@ describe('teams list', () => {
             },
         });
         const list = await screen.findByRole('list', { name: 'Projects' });
-        const row = within(list).getByRole('listitem');
+        const [row] = groupsOf(list);
+        if (row === undefined) throw new Error('one team');
         expect(await within(row).findByText('Setup not finished')).toBeTruthy();
         const link = within(row).getByRole('link', { name: 'Continue setup on project Northwind, in a new tab' });
         expect(link.getAttribute('href')).toBe(`https://${ENGINE_ID}.engines.ptbk.test/`);
@@ -232,10 +275,14 @@ describe('teams list', () => {
                 api.on(apiRoutes.createTeam, ({ body }) => {
                     const created = team({ name: teamNameSchema.parse(body.name), engineIds: [], memberCount: 1 });
                     api.on(apiRoutes.listTeams, ok({ teams: [created] }));
+                    api.on(
+                        apiRoutes.getTeam,
+                        ok({ team: created, members: [], removing: [], refused: [], invites: [] }),
+                    );
                     return ok({ team: created });
                 });
                 api.on(
-                    apiRoutes.linkEligibility,
+                    apiRoutes.teamLinkEligibility,
                     ok({
                         eligibility: 'engine-limit',
                         linkCodeTtlS: 2_592_000,
@@ -245,11 +292,11 @@ describe('teams list', () => {
             },
         });
         expect(await screen.findByRole('heading', { name: 'No projects yet' })).toBeTruthy();
-        await app.user.click(screen.getByRole('button', { name: 'New project' }));
-        const name = screen.getByLabelText<HTMLInputElement>('Project name');
+        await app.user.click(screen.getByRole('button', { name: 'New team' }));
+        const name = screen.getByLabelText<HTMLInputElement>('Team name');
         expect(name.value).toMatch(/^project-2026-10-(19|20|21)$/);
         const suggested = name.value;
-        await app.user.click(screen.getByRole('button', { name: 'Create and link a project' }));
+        await app.user.click(screen.getByRole('button', { name: 'Create team' }));
         await waitFor(() => {
             expect(app.history.location.pathname).toBe('/engines/new');
         });
@@ -267,7 +314,10 @@ describe('teams list', () => {
             path: `/engines/new?team=${TEAM_ID}`,
             session: ADMIN,
             script: (api) => {
-                api.on(apiRoutes.listTeams, ok({ teams: [team({ engineIds: [] })] }));
+                api.on(
+                    apiRoutes.getTeam,
+                    ok({ team: team({ engineIds: [] }), members: [], removing: [], refused: [], invites: [] }),
+                );
                 api.on(
                     apiRoutes.linkEligibility,
                     ok({
@@ -283,8 +333,8 @@ describe('teams list', () => {
 
     it('tells a member in no team whom to ask', async () => {
         renderApp({ path: '/teams', session: MEMBER });
-        expect(await screen.findByRole('heading', { name: "You're not on a project yet" })).toBeTruthy();
-        expect(screen.queryByRole('button', { name: 'New project' })).toBeNull();
+        expect(await screen.findByRole('heading', { name: "You're not in a team yet" })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'New team' })).toBeNull();
         expect(screen.queryByRole('link', { name: 'People' })).toBeNull();
     });
 });
@@ -335,23 +385,23 @@ describe('team page', () => {
             ['ada@example.test', 'Not opened yet'],
             ['dana@example.test', 'Invited'],
             ['cy@example.test', 'Removing…'],
-            ['dee@example.test', 'Still on the project'],
+            ['dee@example.test', 'Still on a project'],
         ] as const) {
             const row = within(people).getByText(email).closest('li');
             expect(row === null ? null : within(row).getByText(state)).toBeTruthy();
         }
         await expectNoAxeViolations(app.container);
 
-        await app.user.click(within(people).getByRole('button', { name: 'Invite to this project' }));
+        await app.user.click(within(people).getByRole('button', { name: 'Invite people' }));
         const dialog = await screen.findByRole('dialog', { name: 'Invite people to Northwind' });
-        expect(within(dialog).getByRole('checkbox', { name: 'Northwind' })).toHaveProperty('checked', true);
+        expect(await within(dialog).findByRole('checkbox', { name: 'Northwind' })).toHaveProperty('checked', true);
         await app.user.click(within(dialog).getByRole('button', { name: 'Send invitations' }));
         expect(within(dialog).getByText('Enter one or more email addresses.')).toBeTruthy();
         await app.user.type(within(dialog).getByLabelText('Email addresses'), 'eve@example.test, eve@example.test');
         await app.user.selectOptions(within(dialog).getByLabelText('Role in the organization'), 'admin');
         await app.user.click(within(dialog).getByRole('button', { name: 'Send invitations' }));
         expect(await screen.findByText('Invitations sent: 1')).toBeTruthy();
-        expect(screen.getByText(/what the project has told the dashboard/)).toBeTruthy();
+        expect(screen.getByText(/what the projects have told the dashboard/)).toBeTruthy();
         expect(app.api.callsTo(apiRoutes.createInvites)).toEqual([
             { body: { emails: ['eve@example.test'], role: 'admin', teamIds: [TEAM_ID] } },
         ]);
@@ -367,9 +417,9 @@ describe('team page', () => {
             },
         });
         const people = await screen.findByRole('region', { name: 'People' });
-        await app.user.click(within(people).getByRole('button', { name: 'Invite to this project' }));
+        await app.user.click(within(people).getByRole('button', { name: 'Invite people' }));
         const dialog = await screen.findByRole('dialog', { name: 'Invite people to Northwind' });
-        await app.user.type(within(dialog).getByLabelText('Email addresses'), 'eve@example.test');
+        await app.user.type(await within(dialog).findByLabelText('Email addresses'), 'eve@example.test');
         await app.user.click(within(dialog).getByRole('button', { name: 'Send invitations' }));
         expect(
             await screen.findByText(
@@ -389,18 +439,18 @@ describe('team page', () => {
             },
         });
         await app.user.click(await screen.findByRole('button', { name: 'Actions for bob@example.test' }));
-        await app.user.click(screen.getByRole('menuitem', { name: 'Remove from project' }));
-        const confirm = await screen.findByRole('dialog', { name: 'Remove bob@example.test from the project?' });
-        await app.user.click(within(confirm).getByRole('button', { name: 'Remove from project' }));
-        expect(await screen.findByText('bob@example.test removed from the project')).toBeTruthy();
+        await app.user.click(screen.getByRole('menuitem', { name: 'Remove from team' }));
+        const confirm = await screen.findByRole('dialog', { name: 'Remove bob@example.test from the team?' });
+        await app.user.click(within(confirm).getByRole('button', { name: 'Remove from team' }));
+        expect(await screen.findByText('bob@example.test removed from the team')).toBeTruthy();
         expect(app.api.callsTo(apiRoutes.removeTeamMember)).toEqual([
             { params: { teamId: TEAM_ID, userId: 'b1bbbbbbbbbbbbbbbbbbbbbbbb' } },
         ]);
         await app.user.click(screen.getByRole('button', { name: 'Actions for ada@example.test' }));
-        await app.user.click(screen.getByRole('menuitem', { name: 'Leave project' }));
-        const leave = await screen.findByRole('dialog', { name: 'Leave this project?' });
-        await app.user.click(within(leave).getByRole('button', { name: 'Leave project' }));
-        expect(await screen.findByText('You left the project')).toBeTruthy();
+        await app.user.click(screen.getByRole('menuitem', { name: 'Leave team' }));
+        const leave = await screen.findByRole('dialog', { name: 'Leave this team?' });
+        await app.user.click(within(leave).getByRole('button', { name: 'Leave team' }));
+        expect(await screen.findByText('You left the team')).toBeTruthy();
         expect(app.api.callsTo(apiRoutes.leaveTeam)).toEqual([{ params: { teamId: TEAM_ID } }]);
         // Nobody can be removed from an invitation or a removal in progress here.
         expect(screen.queryByRole('button', { name: 'Actions for dana@example.test' })).toBeNull();
@@ -470,8 +520,8 @@ describe('team page', () => {
         });
         await app.user.click(await screen.findByRole('button', { name: 'Actions for Northwind' }));
         await app.user.click(screen.getByRole('menuitem', { name: 'Rename' }));
-        const rename = await screen.findByRole('dialog', { name: 'Rename project' });
-        await app.user.type(within(rename).getByLabelText('Project name'), ' EU');
+        const rename = await screen.findByRole('dialog', { name: 'Rename team' });
+        await app.user.type(within(rename).getByLabelText('Team name'), ' EU');
         await app.user.click(within(rename).getByRole('button', { name: 'Save' }));
         await waitFor(() => {
             expect(app.api.callsTo(apiRoutes.renameTeam)).toEqual([
@@ -479,10 +529,10 @@ describe('team page', () => {
             ]);
         });
         await app.user.click(screen.getByRole('button', { name: 'Actions for Northwind' }));
-        await app.user.click(screen.getByRole('menuitem', { name: 'Delete project' }));
+        await app.user.click(screen.getByRole('menuitem', { name: 'Delete team' }));
         const remove = await screen.findByRole('dialog', { name: 'Delete Northwind?' });
         await app.user.type(within(remove).getByRole('textbox'), 'Northwind');
-        await app.user.click(within(remove).getByRole('button', { name: 'Delete project' }));
+        await app.user.click(within(remove).getByRole('button', { name: 'Delete team' }));
         await waitFor(() => {
             expect(app.history.location.pathname).toBe('/engines');
         });
@@ -497,7 +547,7 @@ describe('team page', () => {
         });
         await app.user.click(await screen.findByRole('button', { name: 'Actions for Northwind' }));
         expect(screen.getByRole('menuitem', { name: 'Rename' })).toBeTruthy();
-        expect(screen.queryByRole('menuitem', { name: 'Delete project' })).toBeNull();
+        expect(screen.queryByRole('menuitem', { name: 'Delete team' })).toBeNull();
     });
 
     it('offers to link an engine to a team without one, and says when a team is gone', async () => {
@@ -509,15 +559,14 @@ describe('team page', () => {
                     apiRoutes.getTeam,
                     ok({ team: team({ engineIds: [] }), members: [], removing: [], refused: [], invites: [] }),
                 );
+                api.on(apiRoutes.getTeamUsage, ok(USAGE));
             },
         });
         const link = await screen.findByRole('link', { name: 'Link a project' });
         expect(link.getAttribute('href')).toBe(`/engines/new?team=${TEAM_ID}`);
-        expect(screen.queryByText(/what the project has told the dashboard/)).toBeNull();
+        expect(screen.queryByText(/what the projects have told the dashboard/)).toBeNull();
         expect(screen.queryByRole('button', { name: /^Open/ })).toBeNull();
-        // No engine to name yet: the invitation is to the team.
         expect(screen.getByRole('button', { name: 'Invite people' })).toBeTruthy();
-        expect(screen.queryByRole('button', { name: 'Invite to this project' })).toBeNull();
         app.unmount();
 
         renderApp({
@@ -525,7 +574,173 @@ describe('team page', () => {
             session: MEMBER,
             script: (api) => api.on(apiRoutes.getTeam, problem(404, 'not-found')),
         });
-        expect(await screen.findByRole('heading', { name: 'Project not found' })).toBeTruthy();
+        expect(await screen.findByRole('heading', { name: 'Team not found' })).toBeTruthy();
+    });
+});
+
+describe('teams v2 (ADR 0026)', () => {
+    const SECOND = 'b'.repeat(26) as TeamView['engineIds'][number];
+    const TEAM_ADMIN_ON_TEAM = [
+        ...MEMBER_ON_TEAM,
+        'team.members.manage',
+        'team.engine.link',
+        'team.usage.read',
+        'team.people.pick',
+    ];
+    const twoProjects = team({ engineIds: [ENGINE_ID as TeamView['engineIds'][number], SECOND] });
+    const access = (first: 'none' | 'waiting' | 'approved', second: 'none' | 'waiting' | 'approved') => [
+        { engineId: ENGINE_ID as TeamView['engineIds'][number], access: first },
+        { engineId: SECOND, access: second },
+    ];
+
+    function departmentPage(api: ScriptedApi, view: TeamView = twoProjects) {
+        api.on(
+            apiRoutes.listEngines,
+            ok({
+                engines: [
+                    engineView({ label: 'Marketing site' as never }),
+                    engineView({ engineId: SECOND, label: null }),
+                ],
+            }),
+        );
+        api.on(apiRoutes.listTeams, ok({ teams: [view] }));
+        api.on(apiRoutes.getTeamUsage, ok(USAGE));
+        api.on(
+            apiRoutes.getTeam,
+            ok({
+                team: view,
+                members: [
+                    {
+                        ...person('ann@example.test', 'member', 'a1aaaaaaaaaaaaaaaaaaaaaaaa'),
+                        teamRole: 'admin' as const,
+                        access: access('approved', 'approved'),
+                    },
+                    {
+                        ...person('bob@example.test', 'member', 'b1bbbbbbbbbbbbbbbbbbbbbbbb'),
+                        teamRole: 'member' as const,
+                        access: access('approved', 'none'),
+                    },
+                    {
+                        ...person('eve@example.test', 'admin', 'e1eeeeeeeeeeeeeeeeeeeeeeee'),
+                        teamRole: 'member' as const,
+                        access: access('waiting', 'approved'),
+                    },
+                ],
+                removing: [],
+                refused: [],
+                invites: [],
+            }),
+        );
+    }
+
+    it('lists a team’s projects by their own names, people across them, and the team’s share of usage', async () => {
+        const app = renderApp({
+            path: `/teams/${TEAM_ID}`,
+            session: ADMIN,
+            script: (api) => {
+                departmentPage(api);
+            },
+        });
+        expect(await screen.findByRole('heading', { name: 'Northwind', level: 1 })).toBeTruthy();
+        const projects = screen.getByRole('region', { name: 'Projects' });
+        expect(within(projects).getByRole('link', { name: 'Marketing site' })).toBeTruthy();
+        expect(within(projects).getByRole('link', { name: `${SECOND}.engines.ptbk.test` })).toBeTruthy();
+        expect(within(projects).getAllByRole('button', { name: /^Open/ })).toHaveLength(2);
+        expect(screen.getByText('Team admin')).toBeTruthy();
+        expect(screen.getByText('Access to 1 of 2')).toBeTruthy();
+        expect(screen.getAllByText('Waiting for approval')).toHaveLength(1);
+        const usage = await screen.findByRole('region', { name: 'Usage' });
+        expect(within(usage).getByText('of 9 in the organization')).toBeTruthy();
+        await expectNoAxeViolations(app.container);
+    });
+
+    it('lets an org manager appoint and demote team admins, and add people already in the organization', async () => {
+        const app = renderApp({
+            path: `/teams/${TEAM_ID}`,
+            session: ADMIN,
+            script: (api) => {
+                departmentPage(api);
+                api.on(apiRoutes.setTeamMemberRole, ok(undefined));
+                api.on(apiRoutes.addTeamMember, ok(undefined));
+                api.on(
+                    apiRoutes.listTeamPeople,
+                    ok({ people: [{ userId: 'c1cccccccccccccccccccccccc', email: 'cy@example.test' }] }),
+                );
+            },
+        });
+        await app.user.click(await screen.findByRole('button', { name: 'Actions for bob@example.test' }));
+        await app.user.click(screen.getByRole('menuitem', { name: 'Make team admin' }));
+        expect(await screen.findByText('bob@example.test is now a team admin')).toBeTruthy();
+        await app.user.click(screen.getByRole('button', { name: 'Actions for ann@example.test' }));
+        await app.user.click(screen.getByRole('menuitem', { name: 'Remove team admin' }));
+        await waitFor(() => {
+            expect(app.api.callsTo(apiRoutes.setTeamMemberRole)).toEqual([
+                { params: { teamId: TEAM_ID, userId: 'b1bbbbbbbbbbbbbbbbbbbbbbbb' }, body: { role: 'admin' } },
+                { params: { teamId: TEAM_ID, userId: 'a1aaaaaaaaaaaaaaaaaaaaaaaa' }, body: { role: 'member' } },
+            ]);
+        });
+
+        await app.user.click(screen.getByRole('button', { name: 'Add people' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Add people to Northwind' });
+        await app.user.click(await within(dialog).findByRole('button', { name: 'Add to team' }));
+        expect(within(dialog).getByRole('alert').textContent).toBe('Choose at least one person.');
+        await app.user.click(within(dialog).getByLabelText('cy@example.test'));
+        await app.user.click(within(dialog).getByRole('button', { name: 'Add to team' }));
+        expect(await screen.findByText('Added to the team: 1')).toBeTruthy();
+        expect(app.api.callsTo(apiRoutes.addTeamMember)).toEqual([
+            { params: { teamId: TEAM_ID }, body: { userId: 'c1cccccccccccccccccccccccc' } },
+        ]);
+    });
+
+    it('shows a team admin only what they may do on their team', async () => {
+        const led = { ...twoProjects, role: 'admin' as const, permissions: TEAM_ADMIN_ON_TEAM };
+        const app = renderApp({
+            path: `/teams/${TEAM_ID}`,
+            session: MEMBER,
+            script: (api) => {
+                departmentPage(api, led);
+            },
+        });
+        expect(await screen.findByRole('heading', { name: 'Northwind', level: 1 })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Add people' })).toBeTruthy();
+        expect(screen.getByRole('link', { name: 'Link a project' }).getAttribute('href')).toBe(
+            `/engines/new?team=${TEAM_ID}`,
+        );
+        expect(await screen.findByRole('region', { name: 'Usage' })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: 'Invite people' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Actions for Northwind' })).toBeNull();
+
+        await app.user.click(screen.getByRole('button', { name: 'Actions for bob@example.test' }));
+        expect(screen.getByRole('menuitem', { name: 'Remove from team' })).toBeTruthy();
+        expect(screen.queryByRole('menuitem', { name: 'Make team admin' })).toBeNull();
+        await app.user.keyboard('{Escape}');
+        // An org admin is out of a team admin's reach (ADR 0026).
+        expect(screen.queryByRole('button', { name: 'Actions for eve@example.test' })).toBeNull();
+    });
+
+    it('lets a team admin link a project into their team through the team’s own routes', async () => {
+        const led = { ...team({ engineIds: [] }), role: 'admin' as const, permissions: TEAM_ADMIN_ON_TEAM };
+        const app = renderApp({
+            path: `/engines/new?team=${TEAM_ID}`,
+            session: MEMBER,
+            script: (api) => {
+                api.on(apiRoutes.getTeam, ok({ team: led, members: [], removing: [], refused: [], invites: [] }));
+                api.on(
+                    apiRoutes.teamLinkEligibility,
+                    ok({
+                        eligibility: 'engine-limit',
+                        linkCodeTtlS: 2_592_000,
+                        installGuideUrl: 'https://docs.example.test/install',
+                    }),
+                );
+            },
+        });
+        expect(await screen.findByRole('heading', { name: 'Link a project', level: 1 })).toBeTruthy();
+        await waitFor(() => {
+            expect(app.api.callsTo(apiRoutes.teamLinkEligibility)).toEqual([{ params: { teamId: TEAM_ID } }]);
+        });
+        expect(app.api.callsTo(apiRoutes.linkEligibility)).toEqual([]);
+        expect(screen.queryByText(/isn’t allowed|not allowed/)).toBeNull();
     });
 });
 
@@ -864,7 +1079,7 @@ describe('invitations offered after sign-in', () => {
         const offers = await screen.findByRole('list', { name: 'Invitations' });
         expect(within(offers).getByText("You're invited to Acme by boss@example.test")).toBeTruthy();
         expect(within(offers).getByText('Projects: Northwind')).toBeTruthy();
-        expect(await screen.findByRole('heading', { name: "You're not on a project yet" })).toBeTruthy();
+        expect(await screen.findByRole('heading', { name: "You're not in a team yet" })).toBeTruthy();
         await expectNoAxeViolations(app.container);
 
         await app.user.click(within(offers).getByRole('button', { name: 'Join' }));

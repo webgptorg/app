@@ -24,12 +24,12 @@ import { Link } from '../../core/link';
 import { useAppMutation } from '../../core/mutations';
 import { useSession } from '../session/use-session';
 import { Crumb, Page } from '../shell/page';
-import { teamsQuery } from '../teams/team-queries';
+import { teamQuery } from '../teams/team-queries';
 import { TrustLink } from '../trust/trust-link';
 import { troubleshootingLink } from './engine-guide';
 import { LINK_POLL_MS, LinkProgress, useObservedLink } from './link-progress';
 import type { ObservedLink } from './link-progress';
-import { linkCodeQuery, linkEligibilityQuery } from './link-queries';
+import { linkCodeQuery, linkEligibilityQuery, LinkTeamContext, useLinkTeam } from './link-queries';
 import { canKeepOwnerSetupSecret, drawOwnerSetup, keepOwnerSetupSecret } from './owner-handoff';
 import { LinkSteps } from './link-steps';
 import { InstallationCopyBlock } from './installation-copy-block';
@@ -47,6 +47,7 @@ const LicenseCheckNotice = lazy(async () => ({
 }));
 
 const LINK_PERMISSION = 'engine.link';
+const TEAM_LINK_PERMISSION = 'team.engine.link';
 const BILLING_PERMISSION = 'billing.manage';
 const SECOND_MS = 1000;
 const MOVING_ANCHOR = 'moving-an-existing-deployment';
@@ -242,7 +243,8 @@ function InstallCommand(props: {
         return /Windows/i.test(navigator.userAgent) ? 'powershell' : 'posix';
     });
     // Only observes what the progress panel polls; it never asks on its own.
-    const status = useQuery({ ...linkCodeQuery(api, props.view.linkCodeId), enabled: false }).data?.status;
+    const status = useQuery({ ...linkCodeQuery(api, props.view.linkCodeId, useLinkTeam()), enabled: false }).data
+        ?.status;
     if (status === 'linked') {
         return null;
     }
@@ -406,7 +408,7 @@ function LinkFlow(props: { readonly search: NewEngineSearch }) {
     const linkCodeId = issued?.linkCodeId ?? props.search.link;
     const backFromCheckout = props.search.checkout === 'success';
     const eligibility = useQuery({
-        ...linkEligibilityQuery(api),
+        ...linkEligibilityQuery(api, props.search.team),
         refetchInterval: (query) =>
             backFromCheckout && query.state.data?.eligibility === 'not-entitled' ? LINK_POLL_MS : false,
         refetchIntervalInBackground: false,
@@ -526,13 +528,19 @@ function withoutCheckout({ link, team }: NewEngineSearch): NewEngineSearch {
 function NewEngineContent(props: { readonly search: NewEngineSearch }) {
     const api = useApiClient();
     const session = useSession();
-    const canLink = session.activeOrg.permissions.includes(LINK_PERMISSION);
-    const { team: teamId } = props.search;
-    const { data: project } = useQuery({
-        ...teamsQuery(api),
-        enabled: teamId !== undefined && session.activeOrg.permissions.includes('team.read'),
-        select: (teams) => teams.find((team) => team.teamId === teamId),
-    });
+    const { team } = props.search;
+    // A team admin links into their own team only (ADR 0026); the team view says whether they may.
+    const teamView = useQuery({ ...teamQuery(api, team ?? ''), enabled: team !== undefined });
+    const canLinkOrg = session.activeOrg.permissions.includes(LINK_PERMISSION);
+    const canLink = canLinkOrg || teamView.data?.team.permissions.includes(TEAM_LINK_PERMISSION) === true;
+    if (!canLinkOrg && team !== undefined && teamView.isPending) {
+        return (
+            <div>
+                <span className="sr-only">{m.loading()}</span>
+                <Skeleton className="h-24 w-full" />
+            </div>
+        );
+    }
     return (
         <Page
             title={m.engines_new_title()}
@@ -541,21 +549,31 @@ function NewEngineContent(props: { readonly search: NewEngineSearch }) {
                 <Crumb key="engines" to="/engines">
                     {m.nav_teams()}
                 </Crumb>,
-                ...(project === undefined
+                ...(teamView.data === undefined
                     ? []
                     : [
-                          <Crumb key={project.teamId} to="/teams/$teamId" params={{ teamId: project.teamId }}>
-                              {project.name}
+                          <Crumb
+                              key={teamView.data.team.teamId}
+                              to="/teams/$teamId"
+                              params={{ teamId: teamView.data.team.teamId }}
+                          >
+                              {teamView.data.team.name}
                           </Crumb>,
                       ]),
             ]}
         >
-            {canLink && session.licensing ? (
+            {canLinkOrg && session.licensing ? (
                 <Suspense fallback={null}>
                     <LicenseCheckNotice point="engineLink" />
                 </Suspense>
             ) : null}
-            {canLink ? <LinkFlow search={props.search} /> : <Banner tone="info">{m.engines_new_not_allowed()}</Banner>}
+            {canLink ? (
+                <LinkTeamContext value={team}>
+                    <LinkFlow search={props.search} />
+                </LinkTeamContext>
+            ) : (
+                <Banner tone="info">{m.engines_new_not_allowed()}</Banner>
+            )}
             <TrustLink />
         </Page>
     );

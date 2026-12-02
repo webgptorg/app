@@ -32,7 +32,7 @@ export function InviteDialog(props: {
     readonly onClose: () => void;
     /** Teams ticked when the dialog opens, e.g. the team page it was opened from. */
     readonly teamIds?: readonly string[];
-    /** The engine it was opened for, which then names the dialog. */
+    /** The team or project it was opened for, which then names the dialog. */
     readonly engineName?: string;
 }) {
     const title =
