@@ -2,12 +2,13 @@ import { Menu, Monogram, useToast } from '@ptbk/ui';
 import type { MenuEntry } from '@ptbk/ui';
 import { THEME_PREFERENCES } from '@ptbk/ui';
 import { useNavigate } from '@tanstack/react-router';
-import { LogOut, Settings, ShieldCheck } from 'lucide-react';
+import { LogOut, MessageSquareWarning, Settings, ShieldCheck } from 'lucide-react';
 
 import { useBrowser } from '../../app/browser-context';
 import { useVisibleFeatures } from '../../app/registry/use-visible-features';
 import { useThemePreference } from '../../app/theme';
 import { m } from '../../paraglide/messages';
+import { useReportProblem } from '../feedback/report-problem-host';
 import { securityFeature } from '../security/security-feature';
 import { themeLabel } from '../settings/preference-labels';
 import { useCurrentMember } from '../session/use-current-member';
@@ -15,8 +16,8 @@ import { roleLabel } from './role-label';
 import { signOut } from './sign-out';
 
 /**
- * The account menu: the member's own places (Settings, Security), theme and sign-out; the language has its own switch
- * in the shell header. The trigger already
+ * The account menu: the member's own places (Settings, Security), theme, "Report a problem" where the engine is linked
+ * to a dashboard, and sign-out; the language has its own switch in the shell header. The trigger already
  * shows the name and role, so the menu repeats the name only when the trigger is an icon.
  */
 export function UserMenu({
@@ -33,6 +34,7 @@ export function UserMenu({
     const toast = useToast();
     const navigate = useNavigate();
     const showSecurity = useVisibleFeatures().some((feature) => feature.id === securityFeature.id);
+    const reportProblem = useReportProblem();
     const go = (to: '/settings' | '/security') => () => {
         onNavigate?.();
         void navigate({ to });
@@ -68,6 +70,21 @@ export function UserMenu({
                 setPreference(option);
             },
         })),
+        ...(reportProblem === null
+            ? []
+            : [
+                  { kind: 'separator' as const, id: 'report-separator' },
+                  {
+                      kind: 'item' as const,
+                      id: 'report-problem',
+                      label: m.report_problem_menu(),
+                      icon: <MessageSquareWarning aria-hidden />,
+                      onSelect: () => {
+                          onNavigate?.();
+                          reportProblem();
+                      },
+                  },
+              ]),
         { kind: 'separator', id: 'sign-out-separator' },
         {
             kind: 'item',

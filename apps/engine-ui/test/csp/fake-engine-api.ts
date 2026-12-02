@@ -1031,6 +1031,8 @@ export async function routeFakeEngineApi(
         readonly capabilities?: readonly CapabilityRef[];
         /** Advertises `browser-tab@1` and serves its channel over a routed WebSocket. */
         readonly liveBrowser?: boolean;
+        /** Links the engine to a dashboard, which brings "Report a problem". */
+        readonly dashboardUrl?: string;
     } = {},
 ): Promise<InMemoryEngineController> {
     const engine = createInMemoryEngine({
@@ -1042,7 +1044,12 @@ export async function routeFakeEngineApi(
         ...(options.member === undefined ? {} : { member: options.member }),
         seed: {
             activity: [...FAKE_ACTIVITY],
-            engine: { name: 'CSP test engine', hostname: 'engine.localhost', dashboardUrl: null, mode: 'local' },
+            engine: {
+                name: 'CSP test engine',
+                hostname: 'engine.localhost',
+                dashboardUrl: options.dashboardUrl ?? null,
+                mode: options.dashboardUrl === undefined ? 'local' : 'tunnel',
+            },
             ...(options.onboarding === undefined ? {} : { onboarding: options.onboarding }),
             security: SECURITY_OVERVIEW,
             integrationSecrets: [
