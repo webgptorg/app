@@ -155,7 +155,7 @@ describe('engine overviews', () => {
             { hostname: Hostname.parse('agents.customer.test'), sig },
             { hostname: Hostname.parse('b.customer.test'), sig },
         ]);
-        const reading = readEngineOverview(deps, { ...engine, status: 'suspended', statusReason: 'owner-revoked' });
+        const reading = readEngineOverview(deps, { ...engine, status: 'suspended', statusReason: 'removed' });
         await settleAll();
         expect(await reading).toMatchObject({
             status: 'suspended',
