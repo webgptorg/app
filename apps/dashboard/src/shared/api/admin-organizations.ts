@@ -3,21 +3,22 @@ import { z } from 'zod';
 
 import { overLimitSchema, planIdSchema, planNameSchema } from '../billing';
 import { METERS, meterIdSchema } from '../metering';
+import {
+    ADMIN_ORGANIZATION_CURSOR,
+    ADMIN_ORGANIZATION_SORTS,
+    ADMIN_ORGANIZATIONS_SEARCH_MAX,
+    type AdminOrganizationSort,
+} from './admin-organization-view';
 import { defineRoute, NO_INPUT } from './contract';
 import { USAGE_HISTORY_DAYS } from './usage';
 
 /** D-44's staff console: rows per page of `GET /api/admin/organizations`. */
 export const ADMIN_ORGANIZATIONS_PAGE_SIZE = 50;
 export const ADMIN_ORGANIZATIONS_HISTORY_DAYS = USAGE_HISTORY_DAYS;
-export const ADMIN_ORGANIZATIONS_SEARCH_MAX = 100;
+export { ADMIN_ORGANIZATION_SORTS, ADMIN_ORGANIZATIONS_SEARCH_MAX, type AdminOrganizationSort };
 
-/** `attention`: over a limit first, then a sudden drop, then the most recently active. */
-export const ADMIN_ORGANIZATION_SORTS = ['attention', 'name', 'activity', 'created'] as const;
 export const adminOrganizationSortSchema = z.enum(ADMIN_ORGANIZATION_SORTS);
-export type AdminOrganizationSort = z.infer<typeof adminOrganizationSortSchema>;
-
-/** An offset into the sorted, filtered list; a page past the end answers an empty page, never an error. */
-export const adminOrganizationCursorSchema = z.string().regex(/^(0|[1-9]\d{0,5})$/);
+export const adminOrganizationCursorSchema = z.string().regex(ADMIN_ORGANIZATION_CURSOR);
 
 export const adminOrganizationListQuerySchema = z.strictObject({
     search: z.string().max(ADMIN_ORGANIZATIONS_SEARCH_MAX).optional(),
