@@ -50,6 +50,12 @@ const GALLERY_MARKER = 'data-ptbk-gallery';
 /** A string only `motion` (motion-dom) contains; a test below proves it is really in it. */
 const MOTION_MARKERS = ['data-layout-id'];
 
+/**
+ * The problem reporter's JPEG prefix (ADR 0030): a string it checks a screenshot against and puts into the dashboard
+ * handoff, never a URL the page loads; screenshots are drawn only on a canvas.
+ */
+const INERT_DATA_URLS = new Set(['data:image/jpeg;base64,']);
+
 const ABSOLUTE_URL = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'`()<>\\,;{}$]*/gi;
 const PROTOCOL_RELATIVE_URL = /["'`(]\/\/[a-z0-9-]+(\.[a-z0-9-]+)+/gi;
 const DATA_URL = /\bdata:(?:[a-z]+\/[a-z0-9.+-]+)?(?:;[a-z0-9=.+-]+)*,/gi;
@@ -117,7 +123,7 @@ describe('dist/', () => {
         const found: string[] = [];
         for (const { path, text } of await emittedFiles()) {
             for (const { 0: match, index } of text.matchAll(DATA_URL)) {
-                if (!isCssSvgImage(text, index, match)) found.push(`${path}: ${match}`);
+                if (!isCssSvgImage(text, index, match) && !INERT_DATA_URLS.has(match)) found.push(`${path}: ${match}`);
             }
             for (const [match] of text.matchAll(PROTOCOL_RELATIVE_URL)) found.push(`${path}: ${match}`);
             for (const [match] of text.matchAll(ABSOLUTE_URL)) {

@@ -37,8 +37,12 @@ describe('reportTarget', () => {
     });
 
     it("names the page by the engine's https address and path only", () => {
-        expect(reportedPage('lab.ptbk.io', '/agents/ada')).toBe('https://lab.ptbk.io/agents/ada');
-        expect(reportedPage('lab.ptbk.io', '//other.example/x')).toBe('https://lab.ptbk.io//other.example/x');
+        expect(reportedPage('lab.ptbk.io', { origin: 'https://lab.ptbk.io', pathname: '/agents/ada' })).toBe(
+            'https://lab.ptbk.io/agents/ada',
+        );
+        expect(reportedPage('lab.ptbk.io', { origin: 'http://127.0.0.1:4173', pathname: '//other.example/x' })).toBe(
+            'https://lab.ptbk.io//other.example/x',
+        );
     });
 
     it('opens the dashboard with no opener and no referrer', () => {
