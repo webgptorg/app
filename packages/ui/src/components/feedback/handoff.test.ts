@@ -150,6 +150,11 @@ describe('prepareHandoff', () => {
         expect(decodeHandoffFragment(new URL(prepared?.url ?? '').hash)?.message).toHaveLength(FEEDBACK_MESSAGE_MAX);
     });
 
+    it('refuses what the dashboard would refuse', () => {
+        expect(prepareHandoff('https://app.ptbk.io', { ...report, page: 'http://localhost:5173/runs' })).toBeNull();
+        expect(prepareHandoff('https://app.ptbk.io', { ...report, engineId: 'not-an-engine' })).toBeNull();
+    });
+
     it('refuses a dashboard that is not https', () => {
         expect(prepareHandoff('http://app.ptbk.io', report)).toBeNull();
         expect(prepareHandoff('javascript:alert(1)', report)).toBeNull();

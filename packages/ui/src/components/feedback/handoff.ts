@@ -99,7 +99,8 @@ export interface PreparedHandoff {
 
 /**
  * The dashboard URL that carries a report, with the screenshot stepped down in quality and size until the fragment
- * fits {@link HANDOFF_MAX_LENGTH}, and left out if it never does. Null unless `dashboardUrl` is https.
+ * fits {@link HANDOFF_MAX_LENGTH}, and left out if it never does. Null unless `dashboardUrl` is https and the report
+ * passes the schema the dashboard reads it with (an https page, an engine ID in its format).
  */
 export function prepareHandoff(
     dashboardUrl: string,
@@ -131,6 +132,8 @@ export function prepareHandoff(
             ? null
             : encodeJpegToFit(report.screenshot, screenshotBudget, encode);
     const handoff = screenshot === null ? base : { ...base, screenshot };
+    // The dashboard parses with the same schema; refusing here beats a link that opens to "nothing to review".
+    if (!feedbackHandoffSchema.safeParse(handoff).success) return null;
     return {
         url: `${dashboard.origin}${FEEDBACK_PATH}${encodeHandoffFragment(handoff)}`,
         screenshotDropped: report.screenshot !== null && screenshot === null,
