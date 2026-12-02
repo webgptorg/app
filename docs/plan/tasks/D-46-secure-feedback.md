@@ -1,6 +1,6 @@
 # D-46. Secure feedback with screenshots: our own reporter and the dashboard side
 
-- **Lane:** D · **Modules:** `packages/ui`, `apps/dashboard` (and `apps/engine-ui`'s message catalogue for the shared strings) · **Milestone:** M5
+- **Lane:** D · **Modules:** `packages/ui`, `apps/dashboard` · **Milestone:** M5
 - **Depends on:** D-06, U-02
 - **Status:** done (#435)
 - **Spec:** ADR [0030](../../adr/0030-user-feedback.md) (decisions and threat analysis); [spec, Security hardening](../../spec/zero-trust-spec.md); [docs/design/ui.md](../../design/ui.md)
