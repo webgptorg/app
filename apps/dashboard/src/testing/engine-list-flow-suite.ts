@@ -315,11 +315,11 @@ export function describeEngineListFlows(
                 expect((await revoke(recovered, engine.engineId)).status).toBe(200);
             });
 
-            it('is forbidden to a role without engine.revoke', async () => {
+            it('is forbidden to a role without engine.remove', async () => {
                 setUp({
                     policy: {
                         ...DASHBOARD_POLICY,
-                        'engine.revoke': { ...DASHBOARD_POLICY['engine.revoke'], orgRoles: [] },
+                        'engine.remove': { ...DASHBOARD_POLICY['engine.remove'], orgRoles: [] },
                     },
                 });
                 const { browser, orgId } = await owner();
@@ -357,7 +357,7 @@ export function describeEngineListFlows(
                     {
                         orgId,
                         actorUserId: session.user.id,
-                        action: 'engine.revoke',
+                        action: 'engine.remove',
                         targetType: 'engine',
                         targetId: engine.engineId,
                     },

@@ -1032,11 +1032,11 @@ export const apiRoutes = {
      * Permanent: relays stop routing the engine ID within their registry TTL. Sensitive (`recovery-cooldown`) and needs
      * a fresh step-up (`step-up-required`); revoking an engine already revoked changes nothing.
      */
-    revokeEngine: defineRoute({
+    removeEngine: defineRoute({
         method: 'POST',
-        path: '/api/engines/:engineId/revoke',
+        path: '/api/engines/:engineId/remove',
         auth: 'session',
-        permission: 'engine.revoke',
+        permission: 'engine.remove',
         rateLimit: null,
         input: { ...NO_INPUT, params: engineParams },
         output: z.strictObject({ engine: engineViewSchema }),

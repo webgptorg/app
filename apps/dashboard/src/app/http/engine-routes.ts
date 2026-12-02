@@ -207,7 +207,7 @@ export function bindEngineRoutes(
         return { kind: 'ok', body: { engine: engineView(await readEngineOverview(deps, engine)) } };
     });
 
-    bind(router, mount, apiRoutes.revokeEngine, async ({ input, request, session }) => {
+    bind(router, mount, apiRoutes.removeEngine, async ({ input, request, session }) => {
         const { engineId } = input.params;
         const outcome = await revokeEngine(deps, session.actor, engineId);
         if (outcome === 'revoked') {

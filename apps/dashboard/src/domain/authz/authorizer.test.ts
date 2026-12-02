@@ -142,7 +142,7 @@ describe('DASHBOARD_POLICY', () => {
         }
     });
 
-    it.each(['engine.remove', 'engine.hostnames.manage', 'billing.owner.change'] as const)(
+    it.each(['engine.hostnames.manage', 'billing.owner.change'] as const)(
         'flags %s as sensitive, so the recovery cooldown denies it',
         (action) => {
             expect(authorizer.can(recovered, action, { kind: 'org', orgId: ORG_A })).toEqual({
@@ -182,23 +182,23 @@ describe('DASHBOARD_POLICY', () => {
             reason: 'not-member',
         });
         expect(orgPermissions(DASHBOARD_POLICY, 'owner')).toEqual(
-            expect.arrayContaining(['engine.read', 'engine.revoke']),
+            expect.arrayContaining(['engine.read', 'engine.remove']),
         );
     });
 
-    it('lets an owner revoke an engine only outside the recovery cooldown and with a fresh step-up', () => {
+    it('lets an owner remove a project only outside the recovery cooldown and with a fresh step-up', () => {
         const engine = { kind: 'engine', orgId: ORG_A, engineId: 'e' } as const;
         const steppedUp = { ...owner, steppedUpAt: RECOVERED_AT };
-        expect(authorizer.can(owner, 'engine.revoke', engine)).toEqual({ kind: 'denied', reason: 'step-up-required' });
-        expect(authorizer.can({ ...steppedUp, recoveredAt: RECOVERED_AT }, 'engine.revoke', engine)).toEqual({
+        expect(authorizer.can(owner, 'engine.remove', engine)).toEqual({ kind: 'denied', reason: 'step-up-required' });
+        expect(authorizer.can({ ...steppedUp, recoveredAt: RECOVERED_AT }, 'engine.remove', engine)).toEqual({
             kind: 'denied',
             reason: 'recovery-cooldown',
         });
-        expect(authorizer.can(steppedUp, 'engine.revoke', { ...engine, orgId: ORG_B })).toEqual({
+        expect(authorizer.can(steppedUp, 'engine.remove', { ...engine, orgId: ORG_B })).toEqual({
             kind: 'denied',
             reason: 'not-member',
         });
-        expect(authorizer.can(steppedUp, 'engine.revoke', engine)).toEqual({ kind: 'allowed' });
+        expect(authorizer.can(steppedUp, 'engine.remove', engine)).toEqual({ kind: 'allowed' });
     });
 
     // The teams spec's role table (ADR 0018), action by action, so a widened row fails here and not in review.
@@ -275,7 +275,7 @@ describe('DASHBOARD_POLICY', () => {
             'team.delete',
             'engine.link',
             'engine.rename',
-            'engine.revoke',
+            'engine.remove',
             'org.members.read',
             'org.members.manage',
             'org.roles.manage',
