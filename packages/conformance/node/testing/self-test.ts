@@ -28,10 +28,12 @@ export async function run(
     expectations: Partial<typeof EXPECTATIONS> = {},
     targets?: EngineTargetFactory,
     suites: readonly PlatformSuite[] = DASHBOARD_SUITES,
+    unlinkCommand?: EngineCommand,
 ): Promise<readonly CheckResult[]> {
     const report = await runPlatformConformance({
         command,
         suites,
+        ...(unlinkCommand === undefined ? {} : { unlinkCommand }),
         ...(targets === undefined ? {} : { targets }),
         timeoutMs: 30_000,
         stopGraceMs: 2000,
