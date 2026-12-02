@@ -1,15 +1,10 @@
-import type { EngineId } from '@ptbk/protocol';
+import type { Ed25519PublicKey, EngineId, Hostname } from '@ptbk/protocol';
 
 import type { AdminAuditLog } from '../domain/auth/auth-store';
 import type { AdminAuditEntry } from '../domain/auth/records';
 import type { PlatformEngineStore } from '../domain/engines/platform-engine-store';
-import type { OrgAuditEntryId, OrgId, UserId } from '../domain/ids';
-import {
-    OWNER_REVOKED,
-    PLATFORM_SUSPENDED,
-    type EngineRecord,
-    type EngineStore,
-} from '../domain/registration/engine-store';
+import type { OrgAuditEntryId, OrgId } from '../domain/ids';
+import { PLATFORM_SUSPENDED, REMOVED, type EngineRecord, type EngineStore } from '../domain/registration/engine-store';
 import { LINK_CODE_LIMITS } from '../shared/link-code-limits';
 import type { LinkCodeRecord, LinkCodeStore } from '../domain/registration/link-code-store';
 
@@ -18,21 +13,31 @@ export interface StoredLinkCode extends LinkCodeRecord {
     readonly engineId: EngineId | null;
 }
 
-/** An `org_audit_log` row. */
+/** An `org_audit_log` row; `actorUserId` holds the engine's own ID when `actorKind` is `engine`. */
 export interface StoredOrgAuditEntry {
     readonly id: OrgAuditEntryId;
     readonly orgId: OrgId;
-    readonly actorUserId: UserId;
+    readonly actorUserId: string;
     readonly action: string;
     readonly targetType: string;
     readonly targetId: string;
     readonly createdAt: number;
+    readonly actorKind: 'user' | 'engine';
+}
+
+/** An `engine_tombstones` row. */
+export interface StoredTombstone {
+    readonly publicKey: Ed25519PublicKey;
+    readonly hostname: Hostname;
+    readonly removedAt: number;
 }
 
 export interface MemoryRegistrationState {
     readonly linkCodes: Map<string, StoredLinkCode>;
     readonly engines: Map<EngineId, EngineRecord>;
     readonly orgAudit: StoredOrgAuditEntry[];
+    /** Outlives the engine and its organization, as the D1 table has no foreign key. */
+    readonly tombstones: Map<EngineId, StoredTombstone>;
 }
 
 export interface MemoryRegistrationStores {
@@ -58,7 +63,12 @@ export function createMemoryRegistrationStores(deps: {
     readonly orgExists: (orgId: OrgId) => boolean;
     readonly adminAudit?: AdminAuditLog;
 }): MemoryRegistrationStores & { readonly adminAuditEntries: readonly AdminAuditEntry[] } {
-    const state: MemoryRegistrationState = { linkCodes: new Map(), engines: new Map(), orgAudit: [] };
+    const state: MemoryRegistrationState = {
+        linkCodes: new Map(),
+        engines: new Map(),
+        orgAudit: [],
+        tombstones: new Map(),
+    };
     const codes = () => [...state.linkCodes.values()];
     const activeEngineCount = (orgId: OrgId) =>
         [...state.engines.values()].filter((engine) => engine.orgId === orgId && engine.status === 'active').length;
@@ -188,30 +198,38 @@ export function createMemoryRegistrationStores(deps: {
             const engine = state.engines.get(engineId);
             return Promise.resolve(engine?.orgId === orgId ? engine : null);
         },
-        revoke(orgId, engineId, audit) {
+        remove(orgId, engineId, removal) {
             const engine = state.engines.get(engineId);
             if (engine?.orgId !== orgId) {
                 return Promise.resolve('not-found');
             }
-            if (engine.status === 'suspended' && engine.statusReason === OWNER_REVOKED) {
-                return Promise.resolve('already-revoked');
+            if (engine.status === 'suspended' && engine.statusReason === REMOVED) {
+                return Promise.resolve('already-removed');
             }
             state.engines.set(engineId, {
                 ...engine,
                 status: 'suspended',
-                statusReason: OWNER_REVOKED,
-                updatedAt: audit.at,
+                statusReason: REMOVED,
+                updatedAt: removal.at,
             });
+            if (!state.tombstones.has(engineId)) {
+                state.tombstones.set(engineId, {
+                    publicKey: engine.publicKey,
+                    hostname: engine.hostname,
+                    removedAt: removal.at,
+                });
+            }
             state.orgAudit.push({
-                id: audit.id,
+                id: removal.id,
                 orgId,
-                actorUserId: audit.actorUserId,
-                action: 'engine.revoke',
+                actorUserId: removal.actor.kind === 'user' ? removal.actor.userId : engineId,
+                action: 'engine.remove',
                 targetType: 'engine',
                 targetId: engineId,
-                createdAt: audit.at,
+                createdAt: removal.at,
+                actorKind: removal.actor.kind,
             });
-            return Promise.resolve('revoked');
+            return Promise.resolve('removed');
         },
         rename(orgId, engineId, label, audit) {
             const engine = state.engines.get(engineId);
@@ -230,10 +248,12 @@ export function createMemoryRegistrationStores(deps: {
                 targetType: 'engine',
                 targetId: engineId,
                 createdAt: audit.at,
+                actorKind: 'user',
             });
             return Promise.resolve('renamed');
         },
         findForRegistration: (engineId) => Promise.resolve(state.engines.get(engineId) ?? null),
+        isTombstoned: (engineId) => Promise.resolve(state.tombstones.has(engineId)),
     };
 
     const adminAuditEntries: AdminAuditEntry[] = [];
@@ -270,8 +290,8 @@ export function createMemoryRegistrationStores(deps: {
             if (engine === undefined) {
                 return 'not-found';
             }
-            if (engine.status === 'suspended' && engine.statusReason === OWNER_REVOKED) {
-                return 'owner-revoked';
+            if (engine.status === 'suspended' && engine.statusReason === REMOVED) {
+                return 'removed';
             }
             if (engine.status !== 'suspended' || engine.statusReason !== PLATFORM_SUSPENDED) {
                 return 'not-suspended';

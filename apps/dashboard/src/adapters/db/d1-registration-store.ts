@@ -31,8 +31,8 @@ import type { AdminAuditEntry } from '../../domain/auth/records';
 import type { PlatformEngineStore } from '../../domain/engines/platform-engine-store';
 import { linkCodeIdSchema, orgIdSchema, type OrgId } from '../../domain/ids';
 import {
-    OWNER_REVOKED,
     PLATFORM_SUSPENDED,
+    REMOVED,
     type EngineRecord,
     type EngineStore,
 } from '../../domain/registration/engine-store';
@@ -40,7 +40,7 @@ import type { LinkCodeStore } from '../../domain/registration/link-code-store';
 import { engineLabelSchema } from '../../shared/engine-label';
 import { LINK_CODE_LIMITS } from '../../shared/link-code-limits';
 import type { Database } from './client';
-import { adminAuditLog, engines, linkCodes, orgAuditLog } from './schema';
+import { adminAuditLog, engines, engineTombstones, linkCodes, orgAuditLog } from './schema';
 
 const engineStatusSchema = z.enum(['active', 'suspended']);
 
@@ -278,7 +278,7 @@ export function createD1LinkCodeStore(db: Database): LinkCodeStore {
     };
 }
 
-const REVOKE_ACTION = 'engine.revoke';
+const REMOVE_ACTION = 'engine.remove';
 const RENAME_ACTION = 'engine.rename';
 
 /** Every organization-facing query filters by `org_id`; `findForRegistration` is the documented exception. */
@@ -311,62 +311,56 @@ export function createD1EngineStore(db: Database): EngineStore {
 
         findInOrg,
 
-        // One batch (a transaction): the conditional update, then the audit insert, which only runs for a revoked
-        // engine that has no revocation entry yet. Revocation is permanent, so there is at most one per engine, and a
-        // concurrent second revoke can neither change the row again nor log twice.
-        async revoke(orgId, engineId, audit) {
-            const [revoked] = await db.batch([
-                db
-                    .update(engines)
-                    .set({ status: 'suspended', statusReason: OWNER_REVOKED, updatedAt: audit.at })
-                    .where(
-                        and(
-                            inOrg(orgId, engineId),
-                            or(
-                                ne(engines.status, 'suspended'),
-                                isNull(engines.statusReason),
-                                ne(engines.statusReason, OWNER_REVOKED),
-                            ),
-                        ),
-                    )
-                    .returning({ engineId: engines.engineId }),
+        // One batch (a transaction): the audit entry and the tombstone, then the update, all under the same condition
+        // read before the update, so they are written exactly when the engine was not removed yet. A concurrent second
+        // removal runs after the first and finds it removed.
+        async remove(orgId, engineId, removal) {
+            const notRemoved = and(
+                inOrg(orgId, engineId),
+                or(ne(engines.status, 'suspended'), isNull(engines.statusReason), ne(engines.statusReason, REMOVED)),
+            );
+            const { actor } = removal;
+            const [, , removed] = await db.batch([
                 db.insert(orgAuditLog).select((qb) =>
                     qb
                         // Every column of `org_audit_log`, in table order.
                         .select({
-                            id: sql`${audit.id}`.as('id'),
+                            id: sql`${removal.id}`.as('id'),
                             orgId: engines.orgId,
-                            actorUserId: sql`${audit.actorUserId}`.as('actor_user_id'),
-                            action: sql`${REVOKE_ACTION}`.as('action'),
+                            actorUserId: sql`${actor.kind === 'user' ? actor.userId : engineId}`.as('actor_user_id'),
+                            action: sql`${REMOVE_ACTION}`.as('action'),
                             targetType: sql`'engine'`.as('target_type'),
                             targetId: engines.engineId,
-                            createdAt: sql`${audit.at}`.as('created_at'),
+                            createdAt: sql`${removal.at}`.as('created_at'),
+                            actorKind: sql`${actor.kind}`.as('actor_kind'),
                         })
                         .from(engines)
-                        .where(
-                            and(
-                                inOrg(orgId, engineId),
-                                eq(engines.statusReason, OWNER_REVOKED),
-                                notExists(
-                                    db
-                                        .select({ one: sql`1` })
-                                        .from(orgAuditLog)
-                                        .where(
-                                            and(
-                                                eq(orgAuditLog.orgId, orgId),
-                                                eq(orgAuditLog.action, REVOKE_ACTION),
-                                                eq(orgAuditLog.targetId, engineId),
-                                            ),
-                                        ),
-                                ),
-                            ),
-                        ),
+                        .where(notRemoved),
                 ),
+                db
+                    .insert(engineTombstones)
+                    .select((qb) =>
+                        qb
+                            .select({
+                                engineId: engines.engineId,
+                                publicKey: engines.publicKey,
+                                hostname: engines.hostname,
+                                removedAt: sql`${removal.at}`.as('removed_at'),
+                            })
+                            .from(engines)
+                            .where(notRemoved),
+                    )
+                    .onConflictDoNothing(),
+                db
+                    .update(engines)
+                    .set({ status: 'suspended', statusReason: REMOVED, updatedAt: removal.at })
+                    .where(notRemoved)
+                    .returning({ engineId: engines.engineId }),
             ]);
-            if (revoked.length === 1) {
-                return 'revoked';
+            if (removed.length === 1) {
+                return 'removed';
             }
-            return (await findInOrg(orgId, engineId)) === null ? 'not-found' : 'already-revoked';
+            return (await findInOrg(orgId, engineId)) === null ? 'not-found' : 'already-removed';
         },
 
         // One batch: the audit insert, then the update, under the same condition, so an entry is written exactly when
@@ -385,6 +379,7 @@ export function createD1EngineStore(db: Database): EngineStore {
                             targetType: sql`'engine'`.as('target_type'),
                             targetId: engines.engineId,
                             createdAt: sql`${audit.at}`.as('created_at'),
+                            actorKind: sql`'user'`.as('actor_kind'),
                         })
                         .from(engines)
                         .where(differs),
@@ -404,6 +399,15 @@ export function createD1EngineStore(db: Database): EngineStore {
         async findForRegistration(engineId) {
             const row = await db.select().from(engines).where(eq(engines.engineId, engineId)).get();
             return row === undefined ? null : toEngine(row);
+        },
+
+        async isTombstoned(engineId) {
+            const row = await db
+                .select({ one: sql`1` })
+                .from(engineTombstones)
+                .where(eq(engineTombstones.engineId, engineId))
+                .get();
+            return row !== undefined;
         },
     };
 }
@@ -475,9 +479,7 @@ export function createD1PlatformEngineStore(db: Database): PlatformEngineStore {
             if (engine === null) {
                 return 'not-found';
             }
-            return engine.status === 'suspended' && engine.statusReason === OWNER_REVOKED
-                ? 'owner-revoked'
-                : 'not-suspended';
+            return engine.status === 'suspended' && engine.statusReason === REMOVED ? 'removed' : 'not-suspended';
         },
     };
 }

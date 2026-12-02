@@ -8,11 +8,16 @@ import {
     REGISTRATION_ERROR_CODE,
     RegisterEngineRequest,
     RegisterEngineResponse,
+    UNLINK_ERROR_CODE,
+    UNLINK_REQUEST_MAX_BYTES,
+    UNLINK_SIGNATURE_HEADER,
+    UnlinkResponse,
 } from '@ptbk/protocol';
 import { Hono } from 'hono';
 import { z } from 'zod';
 
 import type { EngineCreationPolicy } from '../../domain/registration/engine-creation-policy';
+import { unlinkEngine } from '../../domain/engines/unlink-engine';
 import { registerEngine } from '../../domain/registration/register-engine';
 import { ingestHeartbeat } from '../../domain/status/ingest-heartbeat';
 import { handleHeartbeatV2, type HeartbeatV2Result } from '../../domain/teams/member-access';
@@ -86,6 +91,32 @@ export const heartbeatRoute = defineRoute({
     errorCodes: [...Object.values(HEARTBEAT_ERROR_CODE), REGISTRATION_ERROR_CODE.engineSuspended],
 });
 
+const UNLINK_HEADER = UNLINK_SIGNATURE_HEADER.toLowerCase();
+
+/**
+ * ADR 0028's unlink (`ptbk unlink`): an engine removes itself with a request signed by its key. Limited per IP, then
+ * per engine, then capped at 1 KiB; the handler checks the header, looks up the key registered for the path's ID and
+ * verifies the signature over the raw bytes before anything parses them. A malformed or oversized header counts as a
+ * missing one, and either is `bad-signature`.
+ */
+export const unlinkRoute = defineRoute({
+    method: 'POST',
+    path: '/v1/engines/:engineId/unlink',
+    auth: 'engine-signature',
+    permission: null,
+    rateLimit: 'unlink-ip',
+    engineRateLimit: 'unlink-engine',
+    input: {
+        params: z.strictObject({ engineId: EngineId }),
+        query: null,
+        headers: z.strictObject({ [UNLINK_HEADER]: z.string().max(256).optional().catch(undefined) }),
+        body: RAW_BODY,
+        maxBodyBytes: UNLINK_REQUEST_MAX_BYTES,
+    },
+    output: UnlinkResponse,
+    errorCodes: Object.values(UNLINK_ERROR_CODE),
+});
+
 /** Machine API for engines. Cookies are ignored here. */
 export function createV1Router(
     deps: Pick<
@@ -105,6 +136,7 @@ export function createV1Router(
         | 'engineStatus'
         | 'usage'
         | 'notifications'
+        | 'unlinkNonces'
     > & {
         readonly policy: EngineCreationPolicy;
         readonly routes: RouteBinder;
@@ -140,6 +172,7 @@ export function createV1Router(
             case 'bad-signature':
                 return { kind: 'problem', status: 401, code: outcome.kind };
             case 'engine-suspended':
+                return { kind: 'problem', status: 403, code: outcome.kind, extensions: { reason: outcome.reason } };
             case 'not-entitled':
             case 'engine-limit':
                 return { kind: 'problem', status: 403, code: outcome.kind };
@@ -171,7 +204,12 @@ export function createV1Router(
             case 'unknown-engine':
                 return { kind: 'problem', status: 404, code: 'not-found' };
             case 'engine-suspended':
-                return { kind: 'problem', status: 403, code: REGISTRATION_ERROR_CODE.engineSuspended };
+                return {
+                    kind: 'problem',
+                    status: 403,
+                    code: REGISTRATION_ERROR_CODE.engineSuspended,
+                    extensions: { reason: outcome.reason },
+                };
             case 'bad-signature-header':
                 return { kind: 'problem', status: 401, code: HEARTBEAT_ERROR_CODE.badSignatureHeader };
             case 'bad-signature':
@@ -187,6 +225,38 @@ export function createV1Router(
                     kind: 'problem',
                     status: 401,
                     code: HEARTBEAT_ERROR_CODE.staleTimestamp,
+                    extensions: { serverTime: outcome.serverTime },
+                };
+        }
+    });
+    deps.routes.bind(router, V1_MOUNT, unlinkRoute, async ({ input, request }) => {
+        const outcome = await unlinkEngine(
+            { ...deps, nonces: deps.unlinkNonces, dashboardOrigin: deps.config.dashboardOrigin },
+            {
+                engineId: input.params.engineId,
+                rawBody: input.body,
+                signatureHeader: input.headers[UNLINK_HEADER] ?? null,
+            },
+            (task) => {
+                request.waitUntil(task);
+            },
+        );
+        switch (outcome.kind) {
+            case 'removed':
+                return { kind: 'ok', body: { v: 1 as const, removed: true as const } };
+            case 'not-found':
+                return { kind: 'problem', status: 404, code: UNLINK_ERROR_CODE.notFound };
+            case 'bad-signature':
+                return { kind: 'problem', status: 401, code: UNLINK_ERROR_CODE.badSignature };
+            case 'invalid-body':
+                return { kind: 'problem', status: 400, code: UNLINK_ERROR_CODE.invalidBody };
+            case 'replayed-nonce':
+                return { kind: 'problem', status: 409, code: UNLINK_ERROR_CODE.replayedNonce };
+            case 'stale-ts':
+                return {
+                    kind: 'problem',
+                    status: 401,
+                    code: UNLINK_ERROR_CODE.staleTimestamp,
                     extensions: { serverTime: outcome.serverTime },
                 };
         }

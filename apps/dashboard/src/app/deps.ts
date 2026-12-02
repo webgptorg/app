@@ -9,6 +9,7 @@ import type { Authorizer } from '../domain/authz/authorizer';
 import type { DashboardAction } from '../domain/authz/policy';
 import type { CustomHostnameStore } from '../domain/custom-hostnames/custom-hostname-store';
 import type { PlatformEngineStore } from '../domain/engines/platform-engine-store';
+import type { UnlinkNonceStore } from '../domain/engines/unlink-nonce-store';
 import type { EngineStore } from '../domain/registration/engine-store';
 import type { EngineInstallReleaseSource } from '../domain/registration/engine-install-release-source';
 import type { LinkCodeStore } from '../domain/registration/link-code-store';
@@ -31,6 +32,7 @@ import type { Timer } from '../domain/ports/timer';
 import type { DashboardMetrics } from '../domain/monitoring/dashboard-metrics';
 import type { NotificationStore } from '../domain/notifications/notification-store';
 import type { Notifications } from '../domain/notifications/notifications';
+import type { RecipientDirectory } from '../domain/notifications/recipient-directory';
 import type { UnsubscribeTokens } from '../domain/notifications/unsubscribe-tokens';
 import type { UsageRecorder } from '../domain/usage/usage-recorder';
 import type { MeteringStore } from '../domain/metering/metering-store';
@@ -66,6 +68,8 @@ export interface DashboardDeps {
     readonly teams: TeamStore;
     /** Signs access tickets and member revocations; resolves to null without a configured key. */
     readonly memberKey: MemberKeySource;
+    /** Nonces of engines' signed unlinks, each kept for its lifetime (ADR 0028). */
+    readonly unlinkNonces: UnlinkNonceStore;
     /** Platform admins' unscoped read and suspension of any engine (I-05). */
     readonly platformEngines: PlatformEngineStore;
     readonly relayTokens: RelayTokenStore;
@@ -85,6 +89,8 @@ export interface DashboardDeps {
     readonly relayPresence: RelayPresenceStore;
     /** What producers tell people through (D-41): `notify` for platform kinds, `syncAttention` for engine counts. */
     readonly notifications: Notifications;
+    /** Who is who to a project, as notifications resolve it; the bell reads who removed a project through it. */
+    readonly recipients: RecipientDirectory;
     /** The bell's and the preferences' rows. */
     readonly notificationStore: NotificationStore;
     readonly unsubscribeTokens: UnsubscribeTokens;

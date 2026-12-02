@@ -1,3 +1,5 @@
+import { EngineId } from '@ptbk/protocol';
+
 import { testAccount } from './auth-store-contract';
 import { createMemoryAuthStore } from './memory-auth-store';
 import { createMemoryRegistrationStores } from './memory-registration-store';
@@ -24,5 +26,10 @@ describeRegistrationStoreContract('memory', () => {
         },
         orgAudit: (orgId) => Promise.resolve(state.orgAudit.filter((entry) => entry.orgId === orgId)),
         storedCommitment: (codeHash) => Promise.resolve(state.linkCodes.get(codeHash)?.ownerSetupCommitment ?? null),
+        tombstone: (engineId) => Promise.resolve(state.tombstones.get(EngineId.parse(engineId)) ?? null),
+        forgetEngine(engineId) {
+            state.engines.delete(EngineId.parse(engineId));
+            return Promise.resolve();
+        },
     };
 });

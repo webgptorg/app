@@ -113,8 +113,8 @@ export function describeEngineListFlows(
             return browser.request('GET', `${ENGINES}/${engineId}`);
         }
 
-        function revoke(browser: TestBrowser, engineId: string): Promise<TestResponse> {
-            return browser.request('POST', `${ENGINES}/${engineId}/revoke`);
+        function remove(browser: TestBrowser, engineId: string): Promise<TestResponse> {
+            return browser.request('POST', `${ENGINES}/${engineId}/remove`);
         }
 
         async function stepUp(browser: TestBrowser): Promise<void> {
@@ -134,7 +134,7 @@ export function describeEngineListFlows(
                 const engine = await registered(browser);
                 expectProblem(await stranger.request('GET', ENGINES), 401, 'unauthorized');
                 expectProblem(await detail(stranger, engine.engineId), 401, 'unauthorized');
-                expectProblem(await revoke(stranger, engine.engineId), 401, 'unauthorized');
+                expectProblem(await remove(stranger, engine.engineId), 401, 'unauthorized');
             });
 
             it('shows a user of org A only org A’s engines, oldest first', async () => {
@@ -278,19 +278,19 @@ export function describeEngineListFlows(
                 await list(a.browser);
                 expectProblem(await detail(a.browser, foreign.engineId), 404, 'not-found');
                 await stepUp(a.browser);
-                expectProblem(await revoke(a.browser, foreign.engineId), 404, 'not-found');
+                expectProblem(await remove(a.browser, foreign.engineId), 404, 'not-found');
                 expect(asked).not.toContain(foreign.engineId);
             });
         });
 
-        describe('revoke', () => {
+        describe('remove', () => {
             it('needs a fresh step-up and changes nothing without one', async () => {
                 const { browser, orgId } = await owner();
                 const engine = await registered(browser);
-                expectProblem(await revoke(browser, engine.engineId), 403, 'step-up-required');
+                expectProblem(await remove(browser, engine.engineId), 403, 'step-up-required');
                 await stepUp(browser);
                 harness.clock.advance(STEP_UP_WINDOW_MS + 1);
-                expectProblem(await revoke(browser, engine.engineId), 403, 'step-up-required');
+                expectProblem(await remove(browser, engine.engineId), 403, 'step-up-required');
                 expect((await list(browser))[0]).toMatchObject({ status: 'never-seen', suspendedBy: null });
                 expect(await fixture.orgAudit(orgId)).toEqual([]);
             });
@@ -308,11 +308,11 @@ export function describeEngineListFlows(
                 );
                 expect(verify.status).toBe(200);
                 await stepUp(recovered);
-                expectProblem(await revoke(recovered, engine.engineId), 403, 'recovery-cooldown');
+                expectProblem(await remove(recovered, engine.engineId), 403, 'recovery-cooldown');
                 expect((await list(recovered))[0]?.status).toBe('never-seen');
                 harness.clock.advance(RECOVERY_COOLDOWN_MS);
                 await stepUp(recovered);
-                expect((await revoke(recovered, engine.engineId)).status).toBe(200);
+                expect((await remove(recovered, engine.engineId)).status).toBe(200);
             });
 
             it('is forbidden to a role without engine.remove', async () => {
@@ -325,7 +325,7 @@ export function describeEngineListFlows(
                 const { browser, orgId } = await owner();
                 const engine = await registered(browser);
                 await stepUp(browser);
-                expectProblem(await revoke(browser, engine.engineId), 403, 'forbidden');
+                expectProblem(await remove(browser, engine.engineId), 403, 'forbidden');
                 expect(await fixture.orgAudit(orgId)).toEqual([]);
             });
 
@@ -334,18 +334,18 @@ export function describeEngineListFlows(
                 const b = await owner();
                 const foreign = await registered(b.browser);
                 await stepUp(a.browser);
-                expectProblem(await revoke(a.browser, foreign.engineId), 404, 'not-found');
+                expectProblem(await remove(a.browser, foreign.engineId), 404, 'not-found');
                 expect((await list(b.browser))[0]?.status).toBe('never-seen');
                 expect(await fixture.orgAudit(a.orgId)).toEqual([]);
                 expect(await fixture.orgAudit(b.orgId)).toEqual([]);
             });
 
-            it('suspends the engine for good with one audit entry; heartbeats and re-registration are refused', async () => {
+            it('removes the engine for good with one audit entry; heartbeats and re-registration are refused', async () => {
                 const { browser, orgId } = await owner();
                 const engine = await registered(browser);
                 expect((await beat(engine, 1)).status).toBe(204);
                 await stepUp(browser);
-                const response = await revoke(browser, engine.engineId);
+                const response = await remove(browser, engine.engineId);
                 expect(response.status).toBe(200);
                 expect((response.body as { engine: EngineView }).engine).toMatchObject({
                     engineId: engine.engineId,
@@ -364,18 +364,21 @@ export function describeEngineListFlows(
                 ]);
                 expect(await harness.deps.engines.findInOrg(orgIdSchema.parse(orgId), engine.engineId)).toMatchObject({
                     status: 'suspended',
-                    statusReason: 'owner-revoked',
+                    statusReason: 'removed',
                 });
-                expect((await harness.deps.registry.findEngine(engine.engineId))?.status).toBe('suspended');
+                expect(await harness.deps.registry.findEngine(engine.engineId)).toBeNull();
                 expect((await list(browser))[0]).toMatchObject({ status: 'suspended', suspendedBy: 'owner' });
-                expectProblem(await beat(engine, 2), 403, 'engine-suspended');
+                const refused = await beat(engine, 2);
+                expectProblem(refused, 403, 'engine-suspended');
+                expect(refused.body).toMatchObject({ reason: 'removed' });
                 const view = (await browser.request('POST', '/api/engines/link-codes')).body as LinkCodeView;
                 const again = await harness
                     .browser({ ip: '198.51.100.7' })
                     .request('POST', REGISTER_PATH, await engine.register(LinkCode.parse(view.linkCode)));
                 expectProblem(again, 403, 'engine-suspended');
+                expect(again.body).toMatchObject({ reason: 'removed' });
 
-                const repeated = await revoke(browser, engine.engineId);
+                const repeated = await remove(browser, engine.engineId);
                 expect(repeated.status).toBe(200);
                 expect(await fixture.orgAudit(orgId)).toHaveLength(1);
             });

@@ -12,7 +12,7 @@ import {
     type TeamId,
     type UserId,
 } from '../../domain/ids';
-import { OWNER_REVOKED } from '../../domain/registration/engine-store';
+import { REMOVED } from '../../domain/registration/engine-store';
 import { orgRoleSchema, teamRoleSchema } from '../../domain/roles';
 import type {
     InvitePreview,
@@ -75,8 +75,8 @@ function transaction(
 
 const live = (orgId: OrgId) => and(eq(teams.orgId, orgId), isNull(teams.deletedAt));
 
-// A project of its team: bound and not removed by its owner. A platform suspension may be lifted, so it still counts.
-const project = sql`coalesce(${engines.statusReason}, '') <> ${OWNER_REVOKED}`;
+// A project of its team: bound and not removed (ADR 0028). A platform suspension may be lifted, so it still counts.
+const project = sql`coalesce(${engines.statusReason}, '') <> ${REMOVED}`;
 
 const memberAccessSchema = z.enum(['waiting', 'approved']);
 
@@ -776,6 +776,7 @@ export function createD1TeamStore(db: Database): TeamStore {
                             targetType: sql`'user'`.as('target_type'),
                             targetId: memberships.userId,
                             createdAt: sql`${entry.at}`.as('created_at'),
+                            actorKind: sql`'user'`.as('actor_kind'),
                         })
                         .from(memberships)
                         .where(
@@ -883,6 +884,7 @@ export function createD1TeamStore(db: Database): TeamStore {
                             targetType: sql`'invite'`.as('target_type'),
                             targetId: invites.id,
                             createdAt: sql`${entry.at}`.as('created_at'),
+                            actorKind: sql`'user'`.as('actor_kind'),
                         })
                         .from(invites)
                         .where(and(eq(invites.id, inviteId), eq(invites.tokenHash, renewal.tokenHash))),

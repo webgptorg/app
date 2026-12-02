@@ -64,6 +64,7 @@ const ANONYMOUS_LIMITS = {
     'POST /api/invites/signin/verify': ['verify-ip', null],
     'POST /email/unsubscribe': ['unsubscribe-ip', null],
     'POST /v1/engines/:engineId/heartbeat': ['heartbeat-ip', 'heartbeat-engine'],
+    'POST /v1/engines/:engineId/unlink': ['unlink-ip', 'unlink-engine'],
     'POST /v1/engines/register': ['registration-ip', null],
     'POST /webhooks/stripe': ['webhook-ip', null],
     'PUT /internal/v1/relays/presence': ['presence-relay', null],
@@ -119,7 +120,7 @@ describe('route table', () => {
         ]);
     });
 
-    it('takes exactly registration and heartbeats as engine-signed, verified before anything reads them', () => {
+    it('takes exactly registration, heartbeats and the unlink as engine-signed, verified before anything reads them', () => {
         const signed = harness.routes.filter((route) => route.auth === 'engine-signature');
         expect(
             signed.map(
@@ -128,12 +129,14 @@ describe('route table', () => {
         ).toEqual([
             'POST /v1/engines/register registration-ip undefined',
             'POST /v1/engines/:engineId/heartbeat heartbeat-ip heartbeat-engine',
+            'POST /v1/engines/:engineId/unlink unlink-ip unlink-engine',
         ]);
     });
 
-    it('passes a raw body to the heartbeat only', () => {
+    it('passes a raw body to the heartbeat and the unlink only', () => {
         expect(harness.routes.filter((route) => route.input.body === RAW_BODY).map((route) => route.path)).toEqual([
             '/v1/engines/:engineId/heartbeat',
+            '/v1/engines/:engineId/unlink',
         ]);
     });
 

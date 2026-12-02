@@ -1,4 +1,6 @@
-import type { Bytes, EngineId, HeartbeatVerification } from '@ptbk/protocol';
+import type { Bytes, EngineId, HeartbeatVerification, SuspensionReason } from '@ptbk/protocol';
+
+import { suspensionReason } from '../registration/engine-store';
 
 import type { Clock } from '../ports/clock';
 import type { Logger } from '../ports/logger';
@@ -13,11 +15,14 @@ export interface IngestHeartbeatDeps {
 }
 
 export type HeartbeatIngestOutcome =
-    HeartbeatVerification | { readonly kind: 'unknown-engine' } | { readonly kind: 'engine-suspended' };
+    | HeartbeatVerification
+    | { readonly kind: 'unknown-engine' }
+    | { readonly kind: 'engine-suspended'; readonly reason: SuspensionReason };
 
 /**
  * The Worker's half of a heartbeat: unknown and suspended engines stop here, so only registered, active engines wake
- * their object, which verifies the heartbeat against its stored `seq`.
+ * their object, which verifies the heartbeat against its stored `seq`. A suspended engine learns why (ADR 0028), so a
+ * removed one can stop beating while a platform suspension keeps it waiting for the lift.
  */
 export async function ingestHeartbeat(
     deps: IngestHeartbeatDeps,
@@ -25,11 +30,12 @@ export async function ingestHeartbeat(
 ): Promise<HeartbeatIngestOutcome> {
     const receivedAt = deps.clock.nowMs();
     const engine = await deps.heartbeatEngines.findEngine(input.engineId);
+    const reason = engine === null ? null : suspensionReason(engine);
     const outcome: HeartbeatIngestOutcome =
         engine === null
             ? { kind: 'unknown-engine' }
-            : engine.status === 'suspended'
-              ? { kind: 'engine-suspended' }
+            : reason !== null
+              ? { kind: 'engine-suspended', reason }
               : await deps.engineStatus.recordHeartbeat({
                     engineId: input.engineId,
                     orgId: engine.orgId,

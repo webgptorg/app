@@ -1056,7 +1056,7 @@ export function describeTeamFlows(name: string, makeFixture: () => TeamFlowFixtu
                 ['POST', '/api/engines/link-codes'],
                 ['GET', '/api/engines/link-codes'],
                 ['POST', `/api/engines/${engineId}/label`, { label: 'Renamed' }],
-                ['POST', `/api/engines/${engineId}/revoke`],
+                ['POST', `/api/engines/${engineId}/remove`],
                 ['GET', '/api/org/members'],
                 ['POST', '/api/invites', { emails: [uniqueEmail()], role: 'member', teamIds: [team.teamId] }],
                 ['POST', `/api/org/members/${member.userId}/role`, { role: 'admin' }],
@@ -1159,7 +1159,7 @@ export function describeTeamFlows(name: string, makeFixture: () => TeamFlowFixtu
                 engine: EngineView;
             };
             expect(engine.engine.suspendedBy).toBeNull();
-            expect((await boss.browser.request('POST', `/api/engines/${engineId}/revoke`)).status).toBe(200);
+            expect((await boss.browser.request('POST', `/api/engines/${engineId}/remove`)).status).toBe(200);
             expect((await teams(boss.browser))[0]?.engineIds).toEqual([]);
             expect((await boss.browser.request('POST', `/api/teams/${team.teamId}/delete`)).status).toBe(204);
             expectProblem(await boss.browser.request('POST', `/api/teams/${team.teamId}/delete`), 404, 'not-found');

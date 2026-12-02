@@ -256,12 +256,10 @@ describe('EngineStatus Durable Object behind POST /v1/engines/:engineId/heartbea
         });
     });
 
-    it('tells nobody once the engine is revoked, reading its row in D1', async () => {
+    it('tells nobody once the engine is removed, reading its row in D1', async () => {
         const seeded = await registeredEngine();
         expect((await post(seeded.engine.engineId, await signedHeartbeat(seeded.engine, 1, NOW))).status).toBe(204);
-        await env.DB.prepare(
-            "UPDATE engines SET status = 'suspended', status_reason = 'owner-revoked' WHERE engine_id = ?",
-        )
+        await env.DB.prepare("UPDATE engines SET status = 'suspended', status_reason = 'removed' WHERE engine_id = ?")
             .bind(seeded.engine.engineId)
             .run();
         vi.setSystemTime(NOW + OFFLINE_AFTER_MS);

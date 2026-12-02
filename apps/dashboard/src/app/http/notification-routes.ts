@@ -14,11 +14,17 @@ import type { RouteBinder } from './bind-route';
 
 type NotificationRouteDeps = Pick<
     DashboardDeps,
-    'notificationStore' | 'engines' | 'teams' | 'clock' | 'unsubscribeTokens' | 'logger'
+    'notificationStore' | 'engines' | 'teams' | 'clock' | 'unsubscribeTokens' | 'logger' | 'recipients'
 > & { readonly routes: RouteBinder };
 
 function inboxDeps(deps: NotificationRouteDeps) {
-    return { store: deps.notificationStore, engines: deps.engines, teams: deps.teams, clock: deps.clock };
+    return {
+        store: deps.notificationStore,
+        engines: deps.engines,
+        teams: deps.teams,
+        clock: deps.clock,
+        directory: deps.recipients,
+    };
 }
 
 /** The bell and the preferences (D-41): the session user's own rows in the active organization, nothing else. */

@@ -34,6 +34,7 @@ describe('renameEngine', () => {
                 targetType: 'engine',
                 targetId: engine.engineId,
                 createdAt: NOW,
+                actorKind: 'user',
             },
         ]);
         expect(logger.entries).toEqual([

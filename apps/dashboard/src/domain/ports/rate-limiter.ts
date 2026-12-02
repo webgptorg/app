@@ -39,6 +39,10 @@ export const RATE_LIMITS = {
     'heartbeat-ip': { limit: 600, windowMs: MINUTE_MS },
     // Keyed by the engine ID in the path; the limit is `config.heartbeat.perEngineLimit` (see `rateLimitRules`).
     'heartbeat-engine': { limit: 5, windowMs: MINUTE_MS },
+    // An engine removing itself (ADR 0028): once in its life, plus retries. Hosts share addresses, so the IP budget
+    // allows a few servers handed back at once; the engine's own budget caps one key holder hammering the route.
+    'unlink-ip': { limit: 30, windowMs: HOUR_MS },
+    'unlink-engine': { limit: 10, windowMs: HOUR_MS },
 } as const satisfies Readonly<Record<string, RateLimitRule>>;
 
 export type RateLimitRuleName = keyof typeof RATE_LIMITS;

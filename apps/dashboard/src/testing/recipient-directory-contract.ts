@@ -234,10 +234,12 @@ export function describeRecipientDirectoryContract(name: string, makeFixture: ()
                 orgId: account.orgId,
                 publicKey: active.publicKey,
                 status: 'active',
+                statusReason: null,
                 label: null,
             });
             expect(await fixture.engines.findEngine(suspended.engineId)).toMatchObject({
                 status: 'suspended',
+                statusReason: 'x',
                 label: 'Old box',
             });
             expect(await fixture.engines.findEngine((await createTestEngine()).engineId)).toBeNull();

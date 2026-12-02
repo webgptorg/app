@@ -1,7 +1,7 @@
 import type { EngineId } from '@ptbk/protocol';
 
 import type { InviteId, LinkCodeId, OrgId, TeamId, UserId } from '../domain/ids';
-import { OWNER_REVOKED } from '../domain/registration/engine-store';
+import { REMOVED } from '../domain/registration/engine-store';
 import type { TeamRole } from '../domain/roles';
 import type {
     InvitePreview,
@@ -95,13 +95,13 @@ export function createMemoryTeamStore(deps: {
         const team = state.teams.get(teamId);
         return team?.orgId === orgId && team.deletedAt === null ? team : null;
     };
-    // The team's projects: bound engines its owner did not remove, oldest first, as `engines` orders them in D1.
+    // The team's projects: bound engines not removed, oldest first, as `engines` orders them in D1.
     const projectsOf = (teamId: TeamId): EngineId[] =>
         [...state.engineTeams]
             .filter(([, bound]) => bound === teamId)
             .flatMap(([engineId]) => {
                 const engine = deps.registration.engines.get(engineId);
-                return engine === undefined || engine.statusReason === OWNER_REVOKED ? [] : [engine];
+                return engine === undefined || engine.statusReason === REMOVED ? [] : [engine];
             })
             .sort((a, b) => a.createdAt - b.createdAt || (a.engineId < b.engineId ? -1 : 1))
             .map((engine) => engine.engineId);
@@ -127,7 +127,15 @@ export function createMemoryTeamStore(deps: {
     const liveTeams = (orgId: OrgId) =>
         ordered([...state.teams.values()].filter((team) => team.orgId === orgId && team.deletedAt === null));
     const audit = (orgId: OrgId, entry: TeamAudit, action: string, targetType: string, targetId: string) => {
-        deps.registration.orgAudit.push({ ...entry, orgId, action, targetType, targetId, createdAt: entry.at });
+        deps.registration.orgAudit.push({
+            ...entry,
+            orgId,
+            action,
+            targetType,
+            targetId,
+            createdAt: entry.at,
+            actorKind: 'user',
+        });
     };
     const revoke = (teamId: TeamId, userId: UserId, at: number) => {
         if (!inTeam(teamId, userId)) {

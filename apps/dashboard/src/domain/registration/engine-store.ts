@@ -1,24 +1,52 @@
-import type { Ed25519PublicKey, EngineId, EngineVersion, Hostname, RegistrationMode } from '@ptbk/protocol';
+import type {
+    Ed25519PublicKey,
+    EngineId,
+    EngineVersion,
+    Hostname,
+    RegistrationMode,
+    SuspensionReason,
+} from '@ptbk/protocol';
 
 import type { EngineLabel } from '../../shared/engine-label';
 import type { OrgAuditEntryId, OrgId, UserId } from '../ids';
 
 export type EngineStatus = 'active' | 'suspended';
 
-/** `status_reason` of an engine its owner revoked (D-06): permanent, and never lifted by an admin unsuspend (I-05). */
-export const OWNER_REVOKED = 'owner-revoked';
+/**
+ * `status_reason` of a removed engine (ADR 0028), from the dashboard or by its own unlink: permanent, never lifted by
+ * an admin unsuspend (I-05), and its identity is tombstoned. Rows from before were `owner-revoked`, migrated to this.
+ */
+export const REMOVED = 'removed';
 
 /** `status_reason` of an engine a platform admin suspended (I-05); the admin's own words go to the audit log only. */
 export const PLATFORM_SUSPENDED = 'platform-suspended';
 
-/** The `org_audit_log` entry a revocation or a rename writes with it. */
+/** Why the dashboard refuses a suspended engine, as the protocol's `reason` says it; null for an active one. */
+export function suspensionReason(engine: Pick<EngineRecord, 'status' | 'statusReason'>): SuspensionReason | null {
+    if (engine.status === 'active') {
+        return null;
+    }
+    return engine.statusReason === REMOVED ? 'removed' : 'suspended';
+}
+
+/** The `org_audit_log` entry a rename writes with it. */
 export interface OrgEngineAudit {
     readonly id: OrgAuditEntryId;
     readonly actorUserId: UserId;
     readonly at: number;
 }
 
-export type RevokeOutcome = 'revoked' | 'already-revoked' | 'not-found';
+/** Who removed an engine: a person in the dashboard, or the engine itself with `ptbk unlink` (ADR 0028). */
+export type RemovalActor = { readonly kind: 'user'; readonly userId: UserId } | { readonly kind: 'engine' };
+
+/** The `org_audit_log` entry a removal writes with it; an engine actor is logged under its own ID. */
+export interface EngineRemoval {
+    readonly id: OrgAuditEntryId;
+    readonly actor: RemovalActor;
+    readonly at: number;
+}
+
+export type RemoveOutcome = 'removed' | 'already-removed' | 'not-found';
 
 export type RenameOutcome = 'renamed' | 'unchanged' | 'not-found';
 
@@ -31,7 +59,7 @@ export interface EngineRecord {
     readonly mode: RegistrationMode;
     readonly engineVersion: EngineVersion;
     readonly status: EngineStatus;
-    /** Why a suspended engine is suspended, e.g. revoked by its owner (D-06) or by a platform admin (I-05). */
+    /** Why a suspended engine is suspended: {@link REMOVED} (ADR 0028) or {@link PLATFORM_SUSPENDED} (I-05). */
     readonly statusReason: string | null;
     readonly createdAt: number;
     readonly updatedAt: number;
@@ -48,10 +76,11 @@ export interface EngineStore {
     /** Null for an engine of another organization, exactly as for one that does not exist. */
     findInOrg(orgId: OrgId, engineId: EngineId): Promise<EngineRecord | null>;
     /**
-     * Suspends the engine with {@link OWNER_REVOKED} and appends the `engine.revoke` audit entry, all or nothing. An
-     * engine its owner already revoked stays as it is and gets no second entry.
+     * Marks the engine {@link REMOVED}, tombstones its identity and appends the `engine.remove` audit entry with its
+     * actor, all or nothing. A platform suspension becomes a removal; an engine already removed stays as it is and gets
+     * no second entry or tombstone.
      */
-    revoke(orgId: OrgId, engineId: EngineId, audit: OrgEngineAudit): Promise<RevokeOutcome>;
+    remove(orgId: OrgId, engineId: EngineId, removal: EngineRemoval): Promise<RemoveOutcome>;
     /**
      * Sets or clears the owner's label and appends the `engine.rename` audit entry, all or nothing; the same label again
      * changes nothing and logs nothing. The entry records who renamed which engine, never the label.
@@ -62,4 +91,6 @@ export interface EngineStore {
      * holds that key, and must learn whether another organization already has it.
      */
     findForRegistration(engineId: EngineId): Promise<EngineRecord | null>;
+    /** Whether the ID was removed (ADR 0028), in any organization, including one deleted since: it never comes back. */
+    isTombstoned(engineId: EngineId): Promise<boolean>;
 }

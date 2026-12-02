@@ -136,10 +136,15 @@ async function deliverGroup(
         deps.directory.place(orgId, engineId, signal),
         deps.store.overrides(orgId, userId),
     ]);
+    // A suspended or removed project mails nobody, except the news of its removal.
     const owed =
-        person === null || place === null || place.project?.active === false
+        person === null || place === null
             ? []
-            : rows.filter((row) => stillOwed(row, person, overrides.get(row.kind) ?? null));
+            : rows.filter(
+                  (row) =>
+                      (place.project?.active !== false || anyKind(row.kind).outlivesProject === true) &&
+                      stillOwed(row, person, overrides.get(row.kind) ?? null),
+              );
     const dropped = rows.filter((row) => !owed.includes(row));
     if (dropped.length > 0) {
         await deps.store.reschedule(
@@ -242,7 +247,14 @@ async function composeEmail(
         locale: group.person.locale,
         place: {
             orgName: place.orgName,
-            project: place.project === null ? null : { label: place.project.label, hostname: place.project.hostname },
+            project:
+                place.project === null
+                    ? null
+                    : {
+                          label: place.project.label,
+                          hostname: place.project.hostname,
+                          ...(place.project.removedBy === undefined ? {} : { removedBy: place.project.removedBy }),
+                      },
         },
         items,
         requesters,

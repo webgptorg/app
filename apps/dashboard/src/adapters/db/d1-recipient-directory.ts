@@ -1,5 +1,5 @@
 import type { EngineId } from '@ptbk/protocol';
-import { and, asc, desc, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import { userIdSchema, type OrgId, type UserId } from '../../domain/ids';
 import { localeSchema } from '../../domain/locale';
@@ -11,7 +11,7 @@ import {
     type DirectoryMember,
     type DirectoryPerson,
 } from '../../domain/notifications/recipient-rules';
-import { OWNER_REVOKED } from '../../domain/registration/engine-store';
+import { REMOVED } from '../../domain/registration/engine-store';
 import { orgRoleSchema, teamRoleSchema, type TeamRole } from '../../domain/roles';
 import { projectName } from '../../shared/engine-label';
 import { z } from 'zod';
@@ -23,6 +23,7 @@ import {
     engines,
     linkCodes,
     memberships,
+    orgAuditLog,
     organizations,
     teamMembers,
     teams,
@@ -35,6 +36,8 @@ interface TeamPlace {
     readonly role: TeamRole;
     readonly access: string | null;
 }
+
+const REMOVAL_ACTIONS = ['engine.remove', 'engine.revoke'];
 
 /** An email lists at most this many waiting people; the Members page lists them all. */
 const MAX_REQUESTERS = 20;
@@ -143,6 +146,7 @@ export function createD1RecipientDirectory(db: Database): RecipientDirectory {
                     hostname: engines.hostname,
                     label: engines.label,
                     status: engines.status,
+                    statusReason: engines.statusReason,
                     teamName: teams.name,
                 })
                 .from(engines)
@@ -153,7 +157,7 @@ export function createD1RecipientDirectory(db: Database): RecipientDirectory {
                         eq(teams.id, engines.teamId),
                         isNull(teams.deletedAt),
                         sql`(SELECT count(*) FROM ${engines} AS sibling WHERE sibling.team_id = ${teams.id}
-                            AND coalesce(sibling.status_reason, '') <> ${OWNER_REVOKED}) = 1`,
+                            AND coalesce(sibling.status_reason, '') <> ${REMOVED}) = 1`,
                     ),
                 )
                 .where(and(eq(engines.engineId, engineId), eq(engines.orgId, orgId)))
@@ -161,10 +165,31 @@ export function createD1RecipientDirectory(db: Database): RecipientDirectory {
             if (engine === undefined) {
                 return null;
             }
-            return {
-                orgName: org.name,
-                project: { label: projectName(engine), hostname: engine.hostname, active: engine.status === 'active' },
+            const project = {
+                label: projectName(engine),
+                hostname: engine.hostname,
+                active: engine.status === 'active',
             };
+            if (engine.statusReason !== REMOVED) {
+                return { orgName: org.name, project };
+            }
+            // Revocations from before ADR 0028 name their person the same way.
+            const remover = await db
+                .select({ email: users.email })
+                .from(orgAuditLog)
+                .innerJoin(users, eq(users.id, orgAuditLog.actorUserId))
+                .where(
+                    and(
+                        eq(orgAuditLog.orgId, orgId),
+                        eq(orgAuditLog.targetType, 'engine'),
+                        eq(orgAuditLog.targetId, engineId),
+                        inArray(orgAuditLog.action, REMOVAL_ACTIONS),
+                        eq(orgAuditLog.actorKind, 'user'),
+                    ),
+                )
+                .orderBy(desc(orgAuditLog.createdAt))
+                .get();
+            return { orgName: org.name, project: { ...project, removedBy: remover?.email ?? null } };
         },
 
         async waitingRequesters(engineId, since) {

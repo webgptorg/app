@@ -9,7 +9,7 @@ import type { RecordHeartbeatInput } from './engine-status-directory';
 import { createEngineStatusService } from './engine-status-service';
 import { ingestHeartbeat } from './ingest-heartbeat';
 
-async function setup(status: EngineStatus | null) {
+async function setup(status: EngineStatus | null, statusReason: string | null = null) {
     const engine = await createTestEngine();
     const orgId = testOrgId();
     const t = createStatusTestDeps();
@@ -20,7 +20,9 @@ async function setup(status: EngineStatus | null) {
         logger: t.logger,
         heartbeatEngines: {
             findEngine: () =>
-                Promise.resolve(status === null ? null : { orgId, publicKey: engine.publicKey, status, label: null }),
+                Promise.resolve(
+                    status === null ? null : { orgId, publicKey: engine.publicKey, status, statusReason, label: null },
+                ),
         },
         engineStatus: {
             recordHeartbeat: (input: RecordHeartbeatInput) => (recorded.push(input), service.recordHeartbeat(input)),
@@ -50,16 +52,22 @@ describe('ingestHeartbeat', () => {
         expect(t.logger.entries).toEqual([]);
     });
 
-    it('stops an unknown and a suspended engine before its object is touched', async () => {
-        for (const [status, kind] of [
-            [null, 'unknown-engine'],
-            ['suspended', 'engine-suspended'],
+    it('stops an unknown and a suspended engine before its object is touched, saying why it is suspended', async () => {
+        for (const [status, reason, outcome] of [
+            [null, null, { kind: 'unknown-engine' }],
+            ['suspended', 'removed', { kind: 'engine-suspended', reason: 'removed' }],
+            ['suspended', 'platform-suspended', { kind: 'engine-suspended', reason: 'suspended' }],
+            ['suspended', null, { kind: 'engine-suspended', reason: 'suspended' }],
         ] as const) {
-            const t = await setup(status);
-            expect(await t.ingest()).toEqual({ kind });
+            const t = await setup(status, reason);
+            expect(await t.ingest()).toEqual(outcome);
             expect(t.recorded).toEqual([]);
             expect(t.logger.entries).toEqual([
-                { level: 'warn', event: 'heartbeat.refused', fields: { engineId: t.engine.engineId, outcome: kind } },
+                {
+                    level: 'warn',
+                    event: 'heartbeat.refused',
+                    fields: { engineId: t.engine.engineId, outcome: outcome.kind },
+                },
             ]);
         }
     });

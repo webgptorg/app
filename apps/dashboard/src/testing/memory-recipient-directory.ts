@@ -1,7 +1,7 @@
 import type { EngineId } from '@ptbk/protocol';
 
 import type { OrgId } from '../domain/ids';
-import { OWNER_REVOKED } from '../domain/registration/engine-store';
+import { REMOVED } from '../domain/registration/engine-store';
 import { orgRoleSchema } from '../domain/roles';
 import type { ProjectPlace, RecipientDirectory } from '../domain/notifications/recipient-directory';
 import {
@@ -83,16 +83,30 @@ export function createMemoryRecipientDirectory(deps: {
             const team = teamId === undefined ? undefined : deps.teams.teams.get(teamId);
             // A team lends its name to its only project; one of several projects goes by its own (ADR 0026).
             const projects = [...deps.teams.engineTeams].filter(
-                ([id, owner]) => owner === teamId && deps.registration.engines.get(id)?.statusReason !== OWNER_REVOKED,
+                ([id, owner]) => owner === teamId && deps.registration.engines.get(id)?.statusReason !== REMOVED,
             );
             const teamName = team === undefined || team.deletedAt !== null || projects.length !== 1 ? null : team.name;
+            const project = {
+                label: projectName({ ...engine, teamName }),
+                hostname: engine.hostname,
+                active: engine.status === 'active',
+            };
+            if (engine.statusReason !== REMOVED) {
+                return Promise.resolve<ProjectPlace>({ orgName: org.name, project });
+            }
+            const removal = deps.registration.orgAudit
+                .filter(
+                    (entry) =>
+                        entry.orgId === orgId &&
+                        entry.targetId === engineId &&
+                        ['engine.remove', 'engine.revoke'].includes(entry.action) &&
+                        entry.actorKind === 'user',
+                )
+                .at(-1);
+            const remover = removal === undefined ? undefined : deps.auth.users.get(removal.actorUserId);
             return Promise.resolve<ProjectPlace>({
                 orgName: org.name,
-                project: {
-                    label: projectName({ ...engine, teamName }),
-                    hostname: engine.hostname,
-                    active: engine.status === 'active',
-                },
+                project: { ...project, removedBy: remover?.email ?? null },
             });
         },
         waitingRequesters(engineId, since) {

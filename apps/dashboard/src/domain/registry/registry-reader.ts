@@ -13,5 +13,6 @@ export interface RegistryRecord {
  * why it is a port of its own rather than an `EngineStore` method.
  */
 export interface RegistryReader {
+    /** Null for an unknown engine and for a removed (tombstoned) one: it is never routed again (ADR 0028). */
     findEngine(engineId: EngineId): Promise<RegistryRecord | null>;
 }

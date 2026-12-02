@@ -2,13 +2,13 @@ import type { Hono } from 'hono';
 
 import { readEngineOverview, readEngineOverviews, type EngineOverview } from '../../domain/engines/engine-overview';
 import { renameEngine } from '../../domain/engines/rename-engine';
-import { revokeEngine } from '../../domain/engines/revoke-engine';
+import { removeEngine } from '../../domain/engines/remove-engine';
 import { visibleEngineIds } from '../../domain/teams/teams';
 import type { EngineCreationPolicy } from '../../domain/registration/engine-creation-policy';
 import { linkCodeIdSchema, type LinkCodeId, type OrgId } from '../../domain/ids';
 import { issueLinkCode } from '../../domain/registration/issue-link-code';
 import { readLinkCodeStatus } from '../../domain/registration/read-link-code-status';
-import { OWNER_REVOKED } from '../../domain/registration/engine-store';
+import { REMOVED } from '../../domain/registration/engine-store';
 import { apiRoutes, type EngineView, type LinkEligibilityView } from '../../shared/api/routes';
 import type { DashboardDeps } from '../deps';
 import { resolveLinkCodeView } from './link-code-view';
@@ -71,7 +71,7 @@ function engineView(overview: EngineOverview): EngineView {
         mode: engine.mode,
         registeredVersion: engine.engineVersion,
         status: overview.status,
-        suspendedBy: engine.status === 'active' ? null : engine.statusReason === OWNER_REVOKED ? 'owner' : 'platform',
+        suspendedBy: engine.status === 'active' ? null : engine.statusReason === REMOVED ? 'owner' : 'platform',
         createdAt: engine.createdAt,
         lastSeenAt: seen?.lastSeenAt ?? null,
         // Both are null after the retention purge, which keeps only the state and the time last seen.
@@ -105,6 +105,7 @@ export function bindEngineRoutes(
         | 'relayPresence'
         | 'teams'
         | 'usage'
+        | 'notifications'
     > & {
         readonly policy: EngineCreationPolicy;
         readonly routes: RouteBinder;
@@ -209,20 +210,10 @@ export function bindEngineRoutes(
 
     bind(router, mount, apiRoutes.removeEngine, async ({ input, request, session }) => {
         const { engineId } = input.params;
-        const outcome = await revokeEngine(deps, session.actor, engineId);
-        if (outcome === 'revoked') {
-            request.waitUntil(
-                deps.usage.record([
-                    {
-                        event: 'engine.removed',
-                        orgId: session.actor.orgId,
-                        userId: session.actor.userId,
-                        engineId,
-                        props: { via: 'revoked' },
-                    },
-                ]),
-            );
-        }
+        const { orgId, userId } = session.actor;
+        const outcome = await removeEngine(deps, { orgId, engineId, actor: { kind: 'user', userId } }, (task) => {
+            request.waitUntil(task);
+        });
         const engine = outcome === 'not-found' ? null : await deps.engines.findInOrg(session.actor.orgId, engineId);
         if (engine === null) {
             return { kind: 'problem', status: 404, code: 'not-found' };

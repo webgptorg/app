@@ -237,7 +237,10 @@ describe('registerEngine', () => {
         expect(await t.unused(foreign)).toBe(true);
     });
 
-    it.each(['owner-revoked', 'platform-suspended'])('refuses a %s engine', async (reason) => {
+    it.each([
+        ['removed', 'removed'],
+        ['platform-suspended', 'suspended'],
+    ] as const)('refuses a %s engine in any organization, saying why', async (statusReason, reason) => {
         const t = setup();
         const org = testOrgId();
         const engine = await createTestEngine();
@@ -246,11 +249,25 @@ describe('registerEngine', () => {
         if (stored === undefined) {
             throw new Error('engine not stored');
         }
-        t.stores.state.engines.set(engine.engineId, { ...stored, status: 'suspended', statusReason: reason });
+        t.stores.state.engines.set(engine.engineId, { ...stored, status: 'suspended', statusReason });
         for (const code of [await t.issue(org), await t.issue(testOrgId())]) {
-            expect(await t.register(await engine.register(code))).toEqual({ kind: 'engine-suspended' });
+            expect(await t.register(await engine.register(code))).toEqual({ kind: 'engine-suspended', reason });
             expect(await t.unused(code)).toBe(true);
         }
+    });
+
+    it('refuses a tombstoned ID whose engine row is gone, in every organization', async () => {
+        const t = setup();
+        const engine = await createTestEngine();
+        t.stores.state.tombstones.set(engine.engineId, {
+            publicKey: engine.publicKey,
+            hostname: defaultHostname(engine.engineId, TEST_ENGINE_DOMAIN),
+            removedAt: NOW,
+        });
+        const code = await t.issue(testOrgId());
+        expect(await t.register(await engine.register(code))).toEqual({ kind: 'engine-suspended', reason: 'removed' });
+        expect(await t.unused(code)).toBe(true);
+        expect(t.stores.state.engines.has(engine.engineId)).toBe(false);
     });
 
     it('refuses a new engine without engines.create, and at engines.max, leaving the code unused', async () => {
@@ -343,7 +360,10 @@ describe('registerEngine', () => {
         const engine = await createTestEngine();
         await t.register(await engine.register(await t.issue(org)));
         const code = await t.issue(org);
-        expect(await t.register(await engine.register(code))).toEqual({ kind: 'engine-suspended' });
+        expect(await t.register(await engine.register(code))).toEqual({
+            kind: 'engine-suspended',
+            reason: 'suspended',
+        });
         expect(await t.unused(code)).toBe(true);
     });
 });
