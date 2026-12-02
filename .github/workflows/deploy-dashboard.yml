@@ -69,6 +69,7 @@ jobs:
       - name: Build
         env:
           CLOUDFLARE_ENV: ${{ matrix.environment }}
+          VITE_UCHO_PROJECT: ${{ matrix.environment == 'staging' && '7f0d7f3c-2127-4b53-836e-0f7dcd43af1a' || '' }}
         run: bun run build
       - name: Dry-run the upload
         env:
@@ -119,6 +120,9 @@ jobs:
     env:
       CLOUDFLARE_ENV: staging
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      # Promptbook's clientcare project for feedback (D-46, ADR 0030); public, as it ends up in the SPA. Production
+      # gets it once staging has been tried.
+      VITE_UCHO_PROJECT: 7f0d7f3c-2127-4b53-836e-0f7dcd43af1a
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
