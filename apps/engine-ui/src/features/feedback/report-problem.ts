@@ -19,11 +19,17 @@ export interface ReportTarget {
     readonly hostname: string;
 }
 
-/** The page a report is about: the engine's own https address and the path, never a query or fragment. */
-export function reportedPage(hostname: string, pathname: string): string {
+/**
+ * The page a report is about: the engine's own https address and the path, never a query or fragment. Built from the
+ * location with the engine's hostname, since a linked engine is only ever served over https on it.
+ */
+export function reportedPage(hostname: string, location: Pick<Location, 'origin' | 'pathname'>): string {
+    const url = new URL(location.origin);
     // Set, not resolved: a path like `//other.example/x` stays a path on this host.
-    const url = new URL(`https://${hostname}`);
-    url.pathname = pathname;
+    url.pathname = location.pathname;
+    url.protocol = 'https:';
+    url.hostname = hostname;
+    url.port = '';
     return `${url.origin}${url.pathname}`;
 }
 

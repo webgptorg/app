@@ -50,7 +50,7 @@ export function ReportProblemDialog(props: {
                 const prepared = prepareHandoff(dashboardUrl, {
                     message: report.message,
                     screenshot: report.screenshot,
-                    page: reportedPage(hostname, browser.location.pathname),
+                    page: reportedPage(hostname, browser.location),
                     engineId,
                     preparedAt: new Date(),
                 });
