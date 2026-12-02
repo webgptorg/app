@@ -23,3 +23,8 @@ export function fakeEngineCommand(...defects: readonly string[]): EngineCommand 
         cwd: process.cwd(),
     };
 }
+
+/** The same engine's `unlink` operator command, run next to it with its environment. */
+export function unlinkCommandOf(engine: EngineCommand): EngineCommand {
+    return { command: `${engine.command} unlink`, cwd: engine.cwd };
+}

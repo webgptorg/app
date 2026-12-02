@@ -1,4 +1,5 @@
 import type { Clock } from '../clock';
+import { isoSeconds } from '../heartbeat/build-heartbeat';
 import type { Random } from '../random';
 import { randomUpTo } from '../tunnel/backoff';
 import type { RegisterEngineDeps, RegistrationOutcome, UnavailableReason } from './register';
@@ -59,12 +60,21 @@ function wait(clock: Clock, ms: number, signal: AbortSignal): Promise<void> {
 
 /**
  * Registers, retrying `unavailable` answers (no answer, a 5xx, `rate-limited`, a code this build does not know) with
- * backoff for {@link REGISTRATION_RETRY_WINDOW_MS} from the first attempt. Rejections and refused answers end at once.
+ * backoff for {@link REGISTRATION_RETRY_WINDOW_MS} from the first attempt. Rejections and refused answers end at once;
+ * a removed identity is recorded, so the engine stops trying with it (ADR 0028).
  */
 export async function registerWithRetry(deps: RegisterWithRetryDeps): Promise<RegistrationOutcome> {
     const deadlineMs = deps.clock.nowMs() + REGISTRATION_RETRY_WINDOW_MS;
     for (let attempt = 0; ; attempt++) {
         const outcome = await registerEngine(deps);
+        if (outcome.kind === 'rejected' && outcome.removed === true) {
+            const removedAt = isoSeconds(deps.clock.nowMs());
+            await deps.store.saveRemoval({
+                engineId: deps.identity.engineId,
+                dashboardUrl: deps.dashboardUrl,
+                removedAt,
+            });
+        }
         if (outcome.kind !== 'unavailable') return outcome;
         const delayMs = registrationRetryDelayMs(attempt, deps.random);
         if (deps.clock.nowMs() + delayMs >= deadlineMs) return outcome;

@@ -2,7 +2,13 @@ import { request } from 'node:http';
 
 import type { z } from 'zod';
 
-import { LinkAnswer, OperatorStatus, ResetAnswer, SetupLinkAnswer } from '../domain/onboarding/operator-api';
+import {
+    LinkAnswer,
+    OperatorStatus,
+    RemovalAnswer,
+    ResetAnswer,
+    SetupLinkAnswer,
+} from '../domain/onboarding/operator-api';
 import { OPERATOR_PATHS, OperatorSocketError, operatorSocketPath, socketDirProblem } from './operator-socket';
 
 const TIMEOUT_MS = 10_000;
@@ -15,6 +21,7 @@ export interface OperatorClient {
     link(showsSetupLink: boolean): Promise<LinkAnswer | null>;
     setupLink(): Promise<SetupLinkAnswer | null>;
     resetOwner(): Promise<ResetAnswer | null>;
+    removal(): Promise<RemovalAnswer | null>;
 }
 
 /** The engine answered with something this build does not understand: a bug, never a secret to print. */
@@ -95,5 +102,6 @@ export function createOperatorClient(dataDir: string): OperatorClient {
             ),
         setupLink: () => guarded(() => call(socketPath, 'POST', OPERATOR_PATHS.setupLink, SetupLinkAnswer)),
         resetOwner: () => guarded(() => call(socketPath, 'POST', OPERATOR_PATHS.resetOwner, ResetAnswer)),
+        removal: () => guarded(() => call(socketPath, 'POST', OPERATOR_PATHS.removal, RemovalAnswer)),
     };
 }

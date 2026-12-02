@@ -11,6 +11,7 @@ import { createTestCa } from '../pki/test-ca';
 import type { EngineCommand, EngineProcess } from './engine-process';
 import { createEngineProcess } from './engine-process';
 import { engineEnvironment } from './launch-env';
+import { runOperatorCommand } from './operator-command';
 import { LOOPBACK_DOMAIN } from './loopback';
 import type {
     Closable,
@@ -26,6 +27,8 @@ export interface RunPlatformOptions {
     readonly command: EngineCommand;
     /** A production build of the same engine, for the checks that it refuses what only a test build may accept. */
     readonly productionCommand?: EngineCommand;
+    /** The engine's `unlink` operator command (ADR 0028), run next to an engine; without it the unlink checks skip. */
+    readonly unlinkCommand?: EngineCommand;
     readonly suites: readonly PlatformSuite[];
     readonly filter?: (check: PlatformCheck) => boolean;
     readonly timeoutMs: number;
@@ -65,6 +68,7 @@ export async function runPlatformConformance(options: RunPlatformOptions): Promi
         startTimeoutMs: options.expectations?.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS,
         quietWindowMs: options.expectations?.quietWindowMs ?? DEFAULT_QUIET_WINDOW_MS,
     };
+    const { unlinkCommand } = options;
     const runDir = await mkdtemp(join(options.tempRoot ?? tmpdir(), 'ptbk-conformance-'));
     await chmod(runDir, 0o700);
     const ca = createTestCa('ptbk-conformance test CA', { permittedDomains: [LOOPBACK_DOMAIN] });
@@ -124,6 +128,7 @@ export async function runPlatformConformance(options: RunPlatformOptions): Promi
             engineTarget: (engine, endpoint) => options.targets?.target(engine, endpoint) ?? null,
             engineCertificateAuthority: (engine) =>
                 options.targets?.certificateAuthority?.(engine) ?? Promise.resolve(null),
+            unlink: unlinkCommand === undefined ? null : (engine) => runOperatorCommand(unlinkCommand, engine),
         };
         return {
             context,

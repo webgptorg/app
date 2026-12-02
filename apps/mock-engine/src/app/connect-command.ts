@@ -3,7 +3,7 @@ import { defaultHostname, parseLinkArgument } from '@ptbk/protocol';
 
 import type { Clock } from '../domain/clock';
 import type { DashboardApi } from '../domain/dashboard/dashboard-api';
-import type { IdentityStore } from '../domain/identity/engine-identity';
+import type { EngineIdentity, IdentityStore } from '../domain/identity/engine-identity';
 import type { Logger } from '../domain/logger';
 import type { LinkAnswer } from '../domain/onboarding/operator-api';
 import type { Random } from '../domain/random';
@@ -175,8 +175,7 @@ export async function runConnectCommand(
     deps: ConnectCommandDeps,
 ): Promise<ConnectResult> {
     const dashboardUrl = await dashboardUrlOf(command, config, deps.registrations);
-    const identity = await deps.identityStore.loadOrCreate();
-    deps.say(`${DONE} Engine key ready`);
+    const identity = await identityToLink(deps);
     for (const line of identityLines(identity.engineId, defaultHostname(identity.engineId, config.engineDomain))) {
         deps.say(line);
     }
@@ -209,6 +208,24 @@ export async function runConnectCommand(
 }
 
 /**
+ * The engine's key, or after a removal a new one (ADR 0028): a removed engine ID never comes back, so linking again
+ * makes a new identity and address. The old registration and removal go with the old key; the data stays.
+ */
+async function identityToLink(deps: ConnectCommandDeps): Promise<EngineIdentity> {
+    const removal = await deps.registrations.loadRemoval();
+    let identity = await deps.identityStore.loadOrCreate();
+    if (removal !== null) {
+        // A removal for another engine ID is left over from a crash after the key was replaced: forget it all the same.
+        if (removal.engineId === identity.engineId) identity = await deps.identityStore.replace();
+        await deps.registrations.forget();
+        deps.say(`${DONE} New engine key: this server links as a new project, and its data stays`);
+    } else {
+        deps.say(`${DONE} Engine key ready`);
+    }
+    return identity;
+}
+
+/**
  * An engine started without a link code waits in local mode; once linked here, it goes online without a restart.
  * Only one setup secret is live at a time, so exactly one process issues the first link: this command when it runs on
  * a terminal (the operator is watching it), else the engine, on its own terminal if it has one.
@@ -232,6 +249,9 @@ async function join(command: ConnectCommand, deps: ConnectCommandDeps, handedOff
             return;
         case 'not-registered':
             deps.say(`${FAILED} The running engine could not read this registration; restart it.`);
+            return;
+        case 'removed':
+            deps.say('Restart the engine to bring it online under its new identity.');
             return;
     }
 }
