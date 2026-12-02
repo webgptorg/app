@@ -50,6 +50,7 @@ import {
     runSetupLinkCommand,
 } from './app/setup-link-command';
 import { StatusUsageError, parseStatusCommand, runStatusCommand } from './app/status-command';
+import { UnlinkUsageError, parseUnlinkCommand, runUnlinkCommand } from './app/unlink-command';
 import type { DashboardDeps, MockEngine } from './app/start-mock-engine';
 import { startMockEngine } from './app/start-mock-engine';
 import { UiLoaderSetupError, createUiLoaderDeps } from './app/ui-loader-deps';
@@ -88,6 +89,7 @@ function problemOf(error: unknown): string {
         error instanceof ConnectUsageError ||
         error instanceof EngineUsageError ||
         error instanceof StatusUsageError ||
+        error instanceof UnlinkUsageError ||
         error instanceof SetupLinkUsageError ||
         error instanceof SetupSecretStoreError ||
         error instanceof PasskeyStoreError ||
@@ -361,6 +363,35 @@ async function status(args: readonly string[]): Promise<void> {
     }
 }
 
+/**
+ * `mock-engine unlink [--json]`: the mock's `ptbk unlink`. Signs the request with the engine key, never prints or logs
+ * the signature or nonce; with `--json` the human lines go to stderr and stdout holds one report.
+ */
+async function unlink(args: readonly string[]): Promise<void> {
+    const logger = createJsonLogger({ level: 'warn', clock: systemClock, write: stderrLine });
+    try {
+        const command = parseUnlinkCommand(args);
+        const config = parseConfig();
+        const operator = createOperatorClient(config.dataDir);
+        const result = await runUnlinkCommand(config, {
+            identityStore: createFsIdentityStore(config.dataDir),
+            registrations: createFsRegistrationStore(config.dataDir),
+            api: dashboardApi(config, await loadTrustedRoots(config.extraCaFile)),
+            logger,
+            clock: systemClock,
+            random: createCryptoRandom(),
+            say: command.json ? stderrLine : stdoutLine,
+            signal: new AbortController().signal,
+            notifyRunning: () => operator.removal(),
+        });
+        if (command.json) stdoutLine(JSON.stringify(result.report));
+        process.exitCode = result.exitCode;
+    } catch (error) {
+        stderrLine(`${FAILED} ${problemOf(error)}`);
+        process.exitCode = error instanceof UnlinkUsageError ? EXIT_CODE.usage : EXIT_CODE.failed;
+    }
+}
+
 function ask(prompt: string): Promise<string | null> {
     if (!process.stdin.isTTY) return Promise.resolve(null);
     const reader = createInterface({ input: process.stdin, output: process.stderr });
@@ -424,6 +455,8 @@ if (verb === 'status') {
     await connect(parseRegisterCommand, args);
 } else if (verb === 'conformance-session') {
     await conformanceSession(args);
+} else if (verb === 'unlink') {
+    await unlink(args);
 } else {
     const started = await start(verb === undefined ? [] : [verb, ...args]);
     if (started === null) exitAfterOutput(typeof process.exitCode === 'number' ? process.exitCode : EXIT_CODE.failed);

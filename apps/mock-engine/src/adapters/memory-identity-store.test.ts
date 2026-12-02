@@ -12,4 +12,12 @@ describe('createMemoryIdentityStore', () => {
         const message = Uint8Array.of(1, 2, 3);
         expect(verifyEd25519(first.publicKey, message, await first.sign(message))).toBe(true);
     });
+
+    it('replaces the identity with a new one it keeps returning', async () => {
+        const store = createMemoryIdentityStore();
+        const first = await store.loadOrCreate();
+        const replaced = await store.replace();
+        expect(replaced.engineId).not.toBe(first.engineId);
+        expect(await store.loadOrCreate()).toBe(replaced);
+    });
 });

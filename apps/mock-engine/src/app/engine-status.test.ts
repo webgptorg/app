@@ -31,6 +31,8 @@ const BASE: EngineStatusInput = {
     ownerSetUp: false,
     heartbeat: null,
     addressGaps: ['relay', 'certificate'],
+    removal: null,
+    suspended: false,
 };
 
 describe('engineStatus', () => {
@@ -49,8 +51,26 @@ describe('engineStatus', () => {
             ownerSetUp: false,
             heartbeat: null,
             addressGaps: ['relay', 'certificate'],
+            removed: null,
+            suspended: false,
         });
         expect(engineStatus({ ...BASE, withDashboard: false }).mode).toBe('tunnel');
+    });
+
+    it('reports a removed engine as local, with where and when it was removed', () => {
+        const status = engineStatus({
+            ...BASE,
+            removal: {
+                engineId: ENGINE_ID,
+                dashboardUrl: 'https://app.ptbk.test',
+                removedAt: '2026-12-02T10:00:00Z' as never,
+            },
+        });
+        expect(status).toMatchObject({
+            mode: 'local',
+            dashboardUrl: 'https://app.ptbk.test',
+            removed: { dashboardUrl: 'https://app.ptbk.test', at: '2026-12-02T10:00:00Z' },
+        });
     });
 
     it('reports a linked engine with its relays, certificate, bundle and last beat, and never the beat body', () => {

@@ -32,6 +32,8 @@ const STATUS: OperatorStatus = {
     ownerSetUp: false,
     heartbeat: null,
     addressGaps: ['relay', 'certificate'],
+    removed: null,
+    suspended: false,
 };
 
 const cleanup: (() => Promise<void>)[] = [];
@@ -55,6 +57,7 @@ function api(overrides: Partial<OperatorApi> = {}): OperatorApi {
         link: () => Promise.resolve<LinkAnswer>({ outcome: 'linked', relays: 2 }),
         setupLink: () => Promise.resolve({ outcome: 'owner-exists' }),
         resetOwner: () => Promise.resolve({ passkeys: 0, sessions: 0 }),
+        removal: () => Promise.resolve({ removed: true }),
         ...overrides,
     };
 }
@@ -90,6 +93,7 @@ describe('operator socket', () => {
         const client = createOperatorClient(dir);
         expect(await client.status()).toEqual(STATUS);
         expect(await client.link(false)).toEqual({ outcome: 'linked', relays: 2 });
+        expect(await client.removal()).toEqual({ removed: true });
         expect(logger.entries).toEqual([
             { level: 'info', event: 'operator.listening', fields: { socket: OPERATOR_SOCKET_FILE } },
         ]);

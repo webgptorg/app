@@ -15,7 +15,12 @@ export type RegistrationOutcome =
           readonly ownerSetupCommitment: OwnerSetupCommitment | null;
       }
     | { readonly kind: 'already-registered'; readonly registration: Registration }
-    | { readonly kind: 'rejected'; readonly reason: RegistrationRejection }
+    | {
+          readonly kind: 'rejected';
+          readonly reason: RegistrationRejection;
+          /** Only with `engine-suspended` and `reason: removed`: this identity is gone for good (ADR 0028). */
+          readonly removed?: true;
+      }
     | {
           readonly kind: 'refused-response';
           readonly reason: 'engine-id-mismatch' | 'hostname-mismatch' | 'invalid';
@@ -110,7 +115,11 @@ export async function registerEngine(deps: RegisterEngineDeps): Promise<Registra
         case 'invalid-response':
             return { kind: 'refused-response', reason: 'invalid' };
         case 'problem':
-            if (isRejection(call.problem.code)) return { kind: 'rejected', reason: call.problem.code };
+            if (isRejection(call.problem.code)) {
+                const removed =
+                    call.problem.code === REGISTRATION_ERROR_CODE.engineSuspended && call.problem.reason === 'removed';
+                return { kind: 'rejected', reason: call.problem.code, ...(removed ? { removed: true } : {}) };
+            }
             // A code newer than this build still tells the operator what to do; it carries no content.
             deps.logger.warn('registration.unavailable', { status: call.status, code: call.problem.code });
             return {
