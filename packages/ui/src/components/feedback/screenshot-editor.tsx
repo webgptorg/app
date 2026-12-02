@@ -107,14 +107,15 @@ export function ScreenshotEditor({ image, marks, onMarksChange, texts }: Screens
                     </Button>
                 </div>
             </div>
-            <div className="max-h-[55dvh] overflow-auto rounded-control border border-(--feedback-canvas-border) bg-(--feedback-canvas-bg)">
+            <div className="flex justify-center rounded-control border border-(--feedback-canvas-border) bg-(--feedback-canvas-bg)">
                 <canvas
                     ref={canvasRef}
                     width={image.width}
                     height={image.height}
                     role="img"
                     aria-label={texts.screenshot}
-                    className="block h-auto w-full cursor-crosshair touch-none"
+                    // Scaled down to fit both ways, keeping its ratio; a scrolling box would hide part of what is sent.
+                    className="block h-auto max-h-[55dvh] w-auto max-w-full cursor-crosshair touch-none"
                     onPointerDown={(event) => {
                         event.currentTarget.setPointerCapture(event.pointerId);
                         setStart(pointAt(event));

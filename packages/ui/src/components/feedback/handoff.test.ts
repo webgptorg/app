@@ -151,8 +151,9 @@ describe('prepareHandoff', () => {
     });
 
     it('refuses what the dashboard would refuse', () => {
-        expect(prepareHandoff('https://app.ptbk.io', { ...report, page: 'http://localhost:5173/runs' })).toBeNull();
-        expect(prepareHandoff('https://app.ptbk.io', { ...report, engineId: 'not-an-engine' })).toBeNull();
+        const bare = { ...report, screenshot: null };
+        expect(prepareHandoff('https://app.ptbk.io', { ...bare, page: 'http://localhost:5173/runs' })).toBeNull();
+        expect(prepareHandoff('https://app.ptbk.io', { ...bare, engineId: 'not-an-engine' })).toBeNull();
     });
 
     it('refuses a dashboard that is not https', () => {
