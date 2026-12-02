@@ -41,7 +41,7 @@ import { useEngineTeam } from './use-engine-name';
 const InviteDialog = lazy(async () => ({ default: (await import('../teams/invite-dialog')).InviteDialog }));
 
 const READ_PERMISSION = 'engine.read';
-const REVOKE_PERMISSION = 'engine.revoke';
+const REVOKE_PERMISSION = 'engine.remove';
 const INVITE_PERMISSION = 'org.members.manage';
 
 /**

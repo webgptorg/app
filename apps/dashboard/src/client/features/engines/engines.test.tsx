@@ -28,7 +28,7 @@ const OWNER_PERMISSIONS = {
         'engine.link',
         'engine.read',
         'engine.rename',
-        'engine.revoke',
+        'engine.remove',
     ],
 };
 const OWNER = session(OWNER_PERMISSIONS);
@@ -449,7 +449,7 @@ describe('engine page', () => {
         expect(await screen.findByRole('dialog', { name: `Revoke project ${ENGINE_ID.slice(0, 8)}…?` })).toBeTruthy();
     });
 
-    it('offers revocation only with engine.revoke', async () => {
+    it('offers revocation only with engine.remove', async () => {
         renderApp({
             path: `/engines/${ENGINE_ID}`,
             session: session({ permissions: ['org.read', 'engine.read'] }),
@@ -833,9 +833,9 @@ describe('revoke', () => {
                 const revoked = engineView({ status: 'suspended', suspendedBy: 'owner' });
                 // The server answers the revoked engine from then on, as the refetch after the mutation shows.
                 api.on(apiRoutes.getEngine, () =>
-                    ok({ engine: api.callsTo(apiRoutes.revokeEngine).length > 0 ? revoked : engineView() }),
+                    ok({ engine: api.callsTo(apiRoutes.removeEngine).length > 0 ? revoked : engineView() }),
                 );
-                api.on(apiRoutes.revokeEngine, ok({ engine: revoked }));
+                api.on(apiRoutes.removeEngine, ok({ engine: revoked }));
                 api.on(apiRoutes.stepUpOptions, ok({ options: AUTHENTICATION_OPTIONS }));
                 api.on(apiRoutes.stepUpVerify, ok({ steppedUpUntil: NOW + 300_000 }));
             },
@@ -865,12 +865,12 @@ describe('revoke', () => {
         await app.user.type(within(dialog).getByRole('textbox'), ENGINE_ID.slice(0, 7));
         expect((confirm as HTMLButtonElement).disabled).toBe(true);
         await app.user.click(confirm);
-        expect(app.api.callsTo(apiRoutes.revokeEngine)).toHaveLength(0);
+        expect(app.api.callsTo(apiRoutes.removeEngine)).toHaveLength(0);
         await expectNoAxeViolations(dialog);
         await app.user.type(within(dialog).getByRole('textbox'), ENGINE_ID.charAt(7));
         await app.user.click(confirm);
         expect(await screen.findByText('Project revoked')).toBeTruthy();
-        expect(app.api.callsTo(apiRoutes.revokeEngine)).toEqual([{ params: { engineId: ENGINE_ID } }]);
+        expect(app.api.callsTo(apiRoutes.removeEngine)).toEqual([{ params: { engineId: ENGINE_ID } }]);
         await waitFor(() => {
             expect(screen.queryByRole('dialog', { name: /Revoke project/ })).toBeNull();
         });
@@ -885,19 +885,19 @@ describe('revoke', () => {
         expect(screen.queryByRole('dialog', { name: 'Confirm it is you' })).toBeNull();
         expect(app.passkeys.authenticate).toHaveBeenCalledOnce();
         expect(app.api.callsTo(apiRoutes.stepUpVerify)).toHaveLength(1);
-        expect(app.api.callsTo(apiRoutes.revokeEngine)).toHaveLength(1);
+        expect(app.api.callsTo(apiRoutes.removeEngine)).toHaveLength(1);
     });
 
     it('reopens only the passkey check and revokes the project once', async () => {
         const app = revokable();
         app.passkeys.authenticate.mockReturnValueOnce(new Promise(() => undefined));
         const dialog = await confirmIn(app, 'Revoke with passkey');
-        expect(app.api.callsTo(apiRoutes.revokeEngine)).toHaveLength(0);
+        expect(app.api.callsTo(apiRoutes.removeEngine)).toHaveLength(0);
         await app.user.click(within(dialog).getByRole('button', { name: 'Reopen passkey prompt' }));
         expect(await screen.findByText('Project revoked')).toBeTruthy();
         expect(app.api.callsTo(apiRoutes.stepUpOptions)).toHaveLength(2);
         expect(app.api.callsTo(apiRoutes.stepUpVerify)).toHaveLength(1);
-        expect(app.api.callsTo(apiRoutes.revokeEngine)).toHaveLength(1);
+        expect(app.api.callsTo(apiRoutes.removeEngine)).toHaveLength(1);
     });
 
     it('can leave a pending passkey check without revoking the project', async () => {
@@ -908,7 +908,7 @@ describe('revoke', () => {
         await app.user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
         expect(screen.queryByRole('dialog')).toBeNull();
         expect(app.api.callsTo(apiRoutes.stepUpVerify)).toHaveLength(0);
-        expect(app.api.callsTo(apiRoutes.revokeEngine)).toHaveLength(0);
+        expect(app.api.callsTo(apiRoutes.removeEngine)).toHaveLength(0);
     });
 
     it('does not revoke after the person cancels while the server verifies the passkey', async () => {
@@ -926,7 +926,7 @@ describe('revoke', () => {
             verification.resolve(ok({ steppedUpUntil: NOW + 300_000 }));
             await verification.promise;
         });
-        expect(app.api.callsTo(apiRoutes.revokeEngine)).toHaveLength(0);
+        expect(app.api.callsTo(apiRoutes.removeEngine)).toHaveLength(0);
     });
 
     it('asks for no passkey within the step-up window', async () => {
@@ -939,12 +939,12 @@ describe('revoke', () => {
 
     it('still checks in place when the API asks for a step-up the session did not expect', async () => {
         const app = revokable({ steppedUpUntil: NOW + 120_000 });
-        app.api.once(apiRoutes.revokeEngine, problem(403, 'step-up-required'));
+        app.api.once(apiRoutes.removeEngine, problem(403, 'step-up-required'));
         await confirmIn(app, 'Revoke permanently');
         expect(await screen.findByText('Project revoked')).toBeTruthy();
         expect(screen.queryByRole('dialog', { name: 'Confirm it is you' })).toBeNull();
         expect(app.api.callsTo(apiRoutes.stepUpVerify)).toHaveLength(1);
-        expect(app.api.callsTo(apiRoutes.revokeEngine)).toHaveLength(2);
+        expect(app.api.callsTo(apiRoutes.removeEngine)).toHaveLength(2);
     });
 
     it('says in the dialog why the passkey check failed, sends nothing, and tries again from the same button', async () => {
@@ -953,24 +953,24 @@ describe('revoke', () => {
         const dialog = await confirmIn(app, 'Revoke with passkey');
         expect(await within(dialog).findByRole('alert')).toBeTruthy();
         expect(within(dialog).getByText(/passkey prompt was closed/)).toBeTruthy();
-        expect(app.api.callsTo(apiRoutes.revokeEngine)).toEqual([]);
+        expect(app.api.callsTo(apiRoutes.removeEngine)).toEqual([]);
         expect(screen.queryByText('Project revoked')).toBeNull();
         await app.user.click(within(dialog).getByRole('button', { name: 'Revoke with passkey' }));
         expect(await screen.findByText('Project revoked')).toBeTruthy();
-        expect(app.api.callsTo(apiRoutes.revokeEngine)).toHaveLength(1);
+        expect(app.api.callsTo(apiRoutes.removeEngine)).toHaveLength(1);
     });
 
     it('explains the recovery cooldown and changes nothing', async () => {
         const app = renderApp({
             path: `/engines/${ENGINE_ID}`,
             session: session({
-                permissions: ['org.read', 'engine.read', 'engine.revoke'],
+                permissions: ['org.read', 'engine.read', 'engine.remove'],
                 recoveryCooldownEndsAt: NOW + 3_600_000,
                 steppedUpUntil: NOW + 120_000,
             }),
             script: (api) => {
                 engine(engineView())(api);
-                api.on(apiRoutes.revokeEngine, problem(403, 'recovery-cooldown'));
+                api.on(apiRoutes.removeEngine, problem(403, 'recovery-cooldown'));
             },
         });
         await confirmIn(app, 'Revoke permanently');

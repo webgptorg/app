@@ -746,7 +746,12 @@ export function describeAuthFlows(
                 expect(harness.deps.authorizer.can(actor, 'org.read', resource)).toEqual({ kind: 'allowed' });
                 harness.clock.advance(RECOVERY_COOLDOWN_MS);
                 for (const action of sensitive) {
-                    expect(harness.deps.authorizer.can(actor, action, resource)).toEqual({ kind: 'allowed' });
+                    // Removing a project also needs a fresh passkey assertion (ADR 0028), cooldown or not.
+                    expect(harness.deps.authorizer.can(actor, action, resource)).toEqual(
+                        action === 'engine.remove'
+                            ? { kind: 'denied', reason: 'step-up-required' }
+                            : { kind: 'allowed' },
+                    );
                 }
             });
 

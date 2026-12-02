@@ -36,7 +36,7 @@ function StatusBadge(props: { readonly engine: AdminEngineView }) {
 }
 
 function errorMessage(error: unknown): string | undefined {
-    return problemCode(error) === 'owner-revoked' ? m.admin_engine_revoked_body() : undefined;
+    return problemCode(error) === 'engine-removed' ? m.admin_engine_removed_body() : undefined;
 }
 
 /**
@@ -176,7 +176,7 @@ export function AdminEnginePage(props: { readonly engineId: string }) {
                 {m.admin_engine_hostnames_link()}
             </Link>
             {view.suspendedBy === 'owner' ? (
-                <Banner tone="info">{m.admin_engine_revoked_body()}</Banner>
+                <Banner tone="info">{m.admin_engine_removed_body()}</Banner>
             ) : (
                 <SuspensionCard
                     key={view.status}

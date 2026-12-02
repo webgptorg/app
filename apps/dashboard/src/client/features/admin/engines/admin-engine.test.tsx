@@ -76,30 +76,30 @@ describe('engine page (platform admin)', () => {
         expect(await screen.findByRole('button', { name: 'Suspend project' })).toBeTruthy();
     });
 
-    it('offers nothing to lift for an engine its owner revoked', async () => {
+    it('offers nothing to lift for a removed engine', async () => {
         renderApp({
             path: PATH,
             session: ADMIN,
             script: (api) => api.on(apiRoutes.adminGetEngine, ok({ engine: REVOKED })),
         });
-        expect(await screen.findByText('Revoked by its owner')).toBeTruthy();
-        expect(screen.getByText(/A revocation is permanent and cannot be lifted here/)).toBeTruthy();
+        expect(await screen.findByText('Removed')).toBeTruthy();
+        expect(screen.getByText(/A removal is permanent and cannot be lifted here/)).toBeTruthy();
         expect(screen.queryByRole('button', { name: 'Lift suspension' })).toBeNull();
         expect(screen.queryByRole('button', { name: 'Suspend project' })).toBeNull();
     });
 
-    it('explains an owner revocation that raced the form', async () => {
+    it('explains a removal that raced the form', async () => {
         const app = renderApp({
             path: PATH,
             session: ADMIN,
             script: (api) => {
                 api.on(apiRoutes.adminGetEngine, ok({ engine: SUSPENDED }));
-                api.on(apiRoutes.adminUnsuspendEngine, problem(409, 'owner-revoked'));
+                api.on(apiRoutes.adminUnsuspendEngine, problem(409, 'engine-removed'));
             },
         });
         await app.user.type(await screen.findByRole('textbox', { name: /Reason/ }), 'Appeal accepted');
         await app.user.click(screen.getByRole('button', { name: 'Lift suspension' }));
-        expect(await screen.findByText(/Its owner revoked this project/)).toBeTruthy();
+        expect(await screen.findByText(/This project was removed/)).toBeTruthy();
     });
 
     it('says when no engine has the ID', async () => {

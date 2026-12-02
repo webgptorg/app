@@ -31,6 +31,7 @@ describe('the notification kind registry', () => {
             'join-request': ['email', 'email', 'email', 'off'],
             'people-change': ['in-app', 'in-app', 'in-app', 'email'],
             'plan-limit': ['email', 'in-app', 'in-app', 'off'],
+            'project-removed': ['email', 'email', 'email', 'in-app'],
             'agent-waiting': ['email', 'email', 'email', 'email'],
             'task-failed': ['email', 'email', 'email', 'email'],
             'tool-sign-in': ['email', 'email', 'email', 'off'],
@@ -75,6 +76,22 @@ describe('the notification kind registry', () => {
             }
         }
         expect(m.notification_org_unnamed({}, { locale: 'en' })).toBe('your organization');
+    });
+
+    it('names who removed a project when a person did, and the server when it unlinked itself', () => {
+        const { copy } = anyKind('project-removed');
+        const context = { locale: 'en', time: () => '10:42', duration: () => '2 hours' } as const;
+        const project = { label: 'Marketing site', hostname: 'm.engines.ptbk.test' };
+        const item = (variant: string): NotificationItem => ({ count: 1, variant, openedAt: 0, updatedAt: 0 });
+        const by = { orgName: 'Acme', project: { ...project, removedBy: 'ana@example.test' } };
+        expect(copy.line(item('removed'), by, context)).toBe('Marketing site was removed by ana@example.test');
+        expect(copy.line(item('removed'), { orgName: 'Acme', project }, context)).toBe('Marketing site was removed');
+        expect(copy.line(item('unlinked'), by, context)).toBe(
+            'Marketing site was removed from its server (ptbk unlink)',
+        );
+        expect(copy.line(item('removed'), by, { ...context, locale: 'cs' })).toBe(
+            'ana@example.test odebral(a) projekt Marketing site',
+        );
     });
 
     describe('project-status', () => {

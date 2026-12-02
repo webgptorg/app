@@ -22,6 +22,7 @@ export function createD1HeartbeatEngineReader(db: Database): HeartbeatEngineRead
                     orgId: engines.orgId,
                     publicKey: engines.publicKey,
                     status: engines.status,
+                    statusReason: engines.statusReason,
                     label: engines.label,
                 })
                 .from(engines)
@@ -33,6 +34,7 @@ export function createD1HeartbeatEngineReader(db: Database): HeartbeatEngineRead
                       orgId: orgIdSchema.parse(row.orgId),
                       publicKey: Ed25519PublicKey.parse(row.publicKey),
                       status: engineStatusSchema.parse(row.status),
+                      statusReason: row.statusReason,
                       label: row.label === null ? null : engineLabelSchema.parse(row.label),
                   };
         },

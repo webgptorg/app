@@ -23,6 +23,7 @@ import {
 import { createD1MeteringStore } from '../adapters/db/d1-metering-store';
 import { createD1OrganizationDirectoryStore } from '../adapters/db/d1-organization-directory-store';
 import { createD1NotificationStore } from '../adapters/db/d1-notification-store';
+import { createD1UnlinkNonceStore } from '../adapters/db/d1-unlink-nonce-store';
 import { createD1RecipientDirectory } from '../adapters/db/d1-recipient-directory';
 import { createD1UsageStore } from '../adapters/db/d1-usage-store';
 import { createHmacUnsubscribeTokens } from '../adapters/notifications/hmac-unsubscribe-tokens';
@@ -234,6 +235,7 @@ export function createDashboard(
                   identities: createWebsiteIdentityExchange(websiteApi(config.licenses)),
               };
     const notificationStore = createD1NotificationStore(db);
+    const recipients = createD1RecipientDirectory(db);
     const deps: DashboardDeps = {
         config,
         clock: systemClock,
@@ -259,14 +261,16 @@ export function createDashboard(
         teams: createD1TeamStore(db),
         notifications: createNotifications({
             store: notificationStore,
-            directory: createD1RecipientDirectory(db),
+            directory: recipients,
             clock: systemClock,
             random: cryptoRandom,
         }),
+        recipients,
         notificationStore,
         unsubscribeTokens: createHmacUnsubscribeTokens(config.rateLimitHmacKey),
         memberKey: memberKeySource(config.memberKeySeed),
         platformEngines: createD1PlatformEngineStore(db),
+        unlinkNonces: createD1UnlinkNonceStore(db),
         relayTokens: createD1RelayTokenStore(db),
         registry: createD1RegistryReader(db),
         engineHostnames: customHostnames,

@@ -50,7 +50,7 @@ export async function suspendEngine(deps: SuspendEngineDeps, input: SuspensionIn
     return outcome;
 }
 
-/** Lifts a platform suspension only; an engine its owner revoked stays revoked (D-06). */
+/** Lifts a platform suspension only; a removed engine stays removed (ADR 0028). */
 export async function unsuspendEngine(
     deps: SuspendEngineDeps,
     input: SuspensionInput,

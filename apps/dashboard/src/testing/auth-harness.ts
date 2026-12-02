@@ -20,6 +20,8 @@ import { createAuthorizer, type PolicyTable } from '../domain/authz/authorizer';
 import type { BillingStore } from '../domain/billing/billing-store';
 import type { CustomHostnameStore } from '../domain/custom-hostnames/custom-hostname-store';
 import type { PlatformEngineStore } from '../domain/engines/platform-engine-store';
+import type { UnlinkNonceStore } from '../domain/engines/unlink-nonce-store';
+import { createMemoryUnlinkNonceStore } from './memory-unlink-nonce-store';
 import type { EngineStore } from '../domain/registration/engine-store';
 import type { LinkCodeStore } from '../domain/registration/link-code-store';
 import type { EngineHostnameStore } from '../domain/registry/engine-hostname-store';
@@ -200,6 +202,8 @@ export function createAuthHarness(options: {
         readonly engines: EngineStore;
         readonly platformEngines: PlatformEngineStore;
     };
+    /** In memory unless given (the D1 store, in the workers project). */
+    readonly unlinkNonces?: UnlinkNonceStore;
     /** Default to in-memory ones; the registry reader then reads the registration stores' engines. */
     readonly relayTokens?: RelayTokenStore;
     readonly registry?: RegistryReader;
@@ -388,6 +392,7 @@ export function createAuthHarness(options: {
         teams,
         memberKey: memberKeySource(config.memberKeySeed),
         platformEngines: registration.platformEngines,
+        unlinkNonces: options.unlinkNonces ?? createMemoryUnlinkNonceStore(),
         relayTokens: options.relayTokens ?? createMemoryRelayTokenStore(),
         registry: options.registry ?? createMemoryRegistryReader(registration.engines),
         engineHostnames: customHostnames,
@@ -414,6 +419,7 @@ export function createAuthHarness(options: {
                 meterDays: () => ('days' in metering ? (metering as MemoryMeteringStore).days.values() : []),
             }),
         notifications,
+        recipients: directory,
         notificationStore,
         unsubscribeTokens,
     };

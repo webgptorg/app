@@ -6,7 +6,7 @@ import { ENGINE_ID, engineView, linkCodeView, session } from '../../testing/fixt
 import { renderApp } from '../../testing/render-app';
 import { ok } from '../../testing/scripted-api';
 
-const OWNER = session({ locale: 'cs', permissions: ['org.read', 'engine.read', 'engine.link', 'engine.revoke'] });
+const OWNER = session({ locale: 'cs', permissions: ['org.read', 'engine.read', 'engine.link', 'engine.remove'] });
 
 // Paraglide resolves the first locale once per page load, so the Czech scenario lives in its own test file.
 describe('engines in Czech', () => {

@@ -37,7 +37,7 @@ export function EngineActionMenu(props: { readonly engine: EngineView; readonly 
             if (confirmation.current !== requested) {
                 throw new StepUpFailedError({ kind: 'passkey', reason: 'cancelled' });
             }
-            return dataOrThrow(await api.call(apiRoutes.revokeEngine, { params: { engineId } })).engine;
+            return dataOrThrow(await api.call(apiRoutes.removeEngine, { params: { engineId } })).engine;
         },
         invalidates: [queryKeys.engines],
         successMessage: () => m.engine_revoked(),
