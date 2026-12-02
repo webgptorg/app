@@ -9,7 +9,7 @@ export function EngineStatusPill(props: {
     readonly variant?: 'soft' | 'quiet';
 }) {
     return (
-        <StatusPill tone={engineStatusTone(props.engine.status)} variant={props.variant ?? 'soft'}>
+        <StatusPill tone={engineStatusTone(props.engine)} variant={props.variant ?? 'soft'}>
             {engineStatusLabel(props.engine)}
         </StatusPill>
     );
