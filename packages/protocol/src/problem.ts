@@ -13,8 +13,10 @@ const shape = {
         .string()
         .max(64)
         .regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/),
-    /** Only on a stale heartbeat timestamp: the dashboard's clock, so the engine can show its skew. */
+    /** Only on a stale heartbeat or unlink timestamp: the dashboard's clock, so the engine can show its skew. */
     serverTime: Timestamp.optional(),
+    /** Only with `engine-suspended`: why, so the engine can stop for good or keep trying (ADR 0028). */
+    reason: z.enum(['removed', 'suspended']).optional(),
 };
 
 /**
@@ -29,9 +31,17 @@ export type ProblemDetails = z.infer<typeof ProblemDetails>;
 export const TolerantProblemDetails = z.object(shape);
 
 /**
+ * Why an engine is refused with `engine-suspended` (ADR 0028). `removed`: by its organization or by itself (unlink), for
+ * good; the engine stops heartbeats and tunnels until it is linked again under a new identity. `suspended`: by the
+ * platform, for abuse or non-payment, and may be lifted; the engine keeps its interval.
+ */
+export const SuspensionReason = shape.reason.unwrap();
+export type SuspensionReason = z.infer<typeof SuspensionReason>;
+
+/**
  * Registration failures. `invalid-link-code` covers a bad, expired and used code alike, so the dashboard is no oracle.
  * `engine-exists` (409): the engine ID derived from the key belongs to another organisation. `engine-suspended` (403):
- * the engine is suspended or owner-revoked. `not-entitled` (403): the account's plan includes no engines; final, like
+ * the engine was removed or is suspended, as `reason` says. `not-entitled` (403): the account's plan includes no engines; final, like
  * `engine-limit`. `rate-limited` (429): too many attempts from this address; the only retryable one. Codes are only
  * ever added, so an engine handles one it does not know like a 5xx.
  */

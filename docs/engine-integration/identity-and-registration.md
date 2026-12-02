@@ -13,7 +13,7 @@ The engine must:
 3. `fsync` the key file and then the directory before the key is first used, so a crash can never leave an engine that registered a key it no longer has.
 4. Refuse to start if `PTBK_DATA_DIR` or the key file is not owned by the engine's UID, is group- or world-accessible, or is a symbolic link. Name the path and the mode in the error, never the key.
 5. Load the key non-extractable at runtime. The key may be extractable only for the one export that writes it to disk.
-6. Use the engine key only through `signingInput` contexts (`ptbk-tunnel-v1`, `ptbk-register-v1`, `ptbk-heartbeat-v1`, `ptbk-hostname-v1`). Never use it for TLS, an ACME account key or anything else.
+6. Use the engine key only through `signingInput` contexts (`ptbk-tunnel-v1`, `ptbk-register-v1`, `ptbk-heartbeat-v1`, `ptbk-hostname-v1`, `ptbk-unlink-v1`). Never use it for TLS, an ACME account key or anything else.
 7. Never log the key, a signature, the link code or the setup secret.
 
 The spec also asks that only the tunnel and TLS process can read the engine key and the TLS key ([Engine security baseline](../spec/zero-trust-spec.md#engine-security-baseline), "Process separation").
@@ -88,7 +88,7 @@ Errors are RFC 9457 problem+json (`ProblemDetails`, read with `TolerantProblemDe
 | `invalid-link-code` | 401    | The code is unknown, expired or used. One code for all three, on purpose.  | Ask the owner for a new link code                               |
 | `bad-signature`     | 401    | The signature does not verify                                              | A bug: report it, do not retry                                  |
 | `engine-exists`     | 409    | The key's engine ID belongs to another organisation; the code stays unused | Tell the owner; do not retry                                    |
-| `engine-suspended`  | 403    | The engine is suspended or revoked by its owner                            | Tell the owner; do not retry                                    |
+| `engine-suspended`  | 403    | The engine was removed (`reason: removed`) or is suspended (`suspended`)   | Tell the owner; do not retry                                    |
 | `engine-limit`      | 403    | The account has no room for another engine                                 | Tell the owner                                                  |
 | `not-entitled`      | 403    | The account's plan does not include engines; the code stays unused         | Tell the owner, like `engine-limit`                             |
 | `rate-limited`      | 429    | Too many attempts from this address (100 per hour)                         | Retry later with backoff while the link code can still be valid |
@@ -105,15 +105,29 @@ Registering a key that is already registered:
 
 - **Same organisation as the link code, engine active:** idempotent. The dashboard answers 200 with the existing engine's `RegisterEngineResponse`, consumes the link code, and updates the engine's `engineVersion` and `mode` from the signed request.
 - **Another organisation:** 409 `engine-exists`; the link code stays unused. Registration never moves an engine between organisations.
-- **Suspended or owner-revoked:** 403 `engine-suspended`.
+- **Removed or suspended:** 403 `engine-suspended`, with `reason: removed` or `reason: suspended`. A removed engine ID is refused in every organisation, for good ([ADR 0028](../adr/0028-clean-removal.md)).
 
 ### Compromise recovery
 
 There is no in-place key rotation: the engine ID is the key's hash, so a new key is a new engine. After a key compromise or loss:
 
-1. The owner revokes the engine in the dashboard (a step-up action). The engine is suspended, so relays cut its tunnels at their next registry refresh (within 5 minutes, or 24 hours during a dashboard outage).
+1. The owner removes the project in the dashboard (a step-up action), or the engine removes itself with `ptbk unlink` ([Removal](#removal)). Relays cut its tunnels at their next registry refresh (within 5 minutes, or 24 hours during a dashboard outage).
 2. The engine is reset with a new key, which gives it a new engine ID and default hostname.
 3. It registers again with a new link code.
+
+### Removal
+
+A removal is permanent for the engine's identity ([ADR 0028](../adr/0028-clean-removal.md)). Whoever removed it, the dashboard then answers heartbeats and registration with 403 `engine-suspended` and `reason: removed`; a platform suspension says `reason: suspended` and may be lifted. Old dashboards send no `reason`: handle that as `suspended`.
+
+- **Removed:** stop sending heartbeats and opening tunnels until the owner links the server again, which makes a new identity. Show, in the terminal, `status` and the engine UI where it is still reachable locally: "Removed from <dashboard host> on <date>. Your data is still on this server. Link again: `ptbk link` (a new identity and address). Uninstall: `ptbk uninstall`." Keep the state across restarts.
+- **Suspended:** as today, keep beating on the interval and show "Suspended by Promptbook; contact support".
+
+**Unlink.** The engine removes itself with `POST unlinkPath(engineId)` (`/v1/engines/{engineId}/unlink`) on the dashboard of its registration:
+
+- Body: `buildUnlinkRequest({ engineId, ts, nonce })`, a strict `UnlinkRequest` (`{ "v": 1, "engineId", "ts", "nonce" }`, at most `UNLINK_REQUEST_MAX_BYTES` = 1 KiB), with `ts` the current time and `nonce` from `newUnlinkNonce(random)` (16 random bytes, base64url), fresh for every attempt.
+- Header: `Ptbk-Signature` from `signUnlink(signer, origin, body)`, over `signingInput('ptbk-unlink-v1', origin, sha256(body))`. `origin` is the dashboard's origin exactly as `URL` serializes it (`https://app.ptbk.io`, no trailing slash), so a request cannot be replayed against another dashboard.
+- The dashboard checks size, header, the signature against the key registered for the path's engine ID, then the schema, path ID = body ID, `|now − ts| ≤ 120 s` and an unseen nonce (kept 5 minutes).
+- Answers: 200 `UnlinkResponse` (`{ "v": 1, "removed": true }`, read with `TolerantUnlinkResponse`), also when the engine was already removed or suspended; 401 `bad-signature`; 401 `stale-timestamp` with `serverTime` (fix the clock); 400 `invalid-body`; 409 `replayed-nonce` (draw a new nonce); 404 `not-found`, from an engine ID the dashboard does not know or an old dashboard without the route: say the project must be removed in the dashboard; 429 `rate-limited`. On 200, enter the removed state.
 
 ## Configuration
 
@@ -182,9 +196,10 @@ Without `--engine-ca-file` the harness checks the engine's certificate only for 
 | Link code           | `LinkCode`, `LINK_CODE_BYTES`                                                                                                                                                                                              | [link-code.ts](../../packages/protocol/src/link-code.ts)                                               |
 | Link URL            | `LINK_PATH`, `formatLinkUrl`, `parseLinkUrl`, `parseLinkArgument`, `LinkUrlProblem`                                                                                                                                        | [link-url.ts](../../packages/protocol/src/link-url.ts)                                                 |
 | Registration        | `REGISTER_PATH`, `RegisterEngineRequest`, `RegistrationMode`, `signRegistration`, `TolerantRegisterEngineResponse`, `checkRegistrationResponse`, `MAX_RELAYS`, `REGISTER_REQUEST_MAX_BYTES`, `REGISTER_RESPONSE_MAX_BYTES` | [registration.ts](../../packages/protocol/src/registration.ts)                                         |
-| Errors              | `ProblemDetails`, `TolerantProblemDetails`, `REGISTRATION_ERROR_CODE`                                                                                                                                                      | [problem.ts](../../packages/protocol/src/problem.ts)                                                   |
+| Errors              | `ProblemDetails`, `TolerantProblemDetails`, `REGISTRATION_ERROR_CODE`, `SuspensionReason`                                                                                                                                  | [problem.ts](../../packages/protocol/src/problem.ts)                                                   |
+| Unlink              | `unlinkPath`, `UnlinkRequest`, `buildUnlinkRequest`, `newUnlinkNonce`, `signUnlink`, `TolerantUnlinkResponse`, `UNLINK_ERROR_CODE`, `UNLINK_REQUEST_MAX_BYTES`, `verifyUnlink` (the dashboard's check)                     | [unlink.ts](../../packages/protocol/src/unlink.ts)                                                     |
 
-Golden vector: the `registration` case in [`signed-message-vectors.json`](../../packages/protocol/src/signed-message-vectors.json) (request, link code and signing input, with the RFC 8032 test key and its engine ID).
+Golden vectors: the `registration` and `unlink` cases in [`signed-message-vectors.json`](../../packages/protocol/src/signed-message-vectors.json) (request, link code or origin, signing input and signature, with the RFC 8032 test key and its engine ID).
 
 ## Conformance
 
