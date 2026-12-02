@@ -26360,6 +26360,60 @@
             "items": {
               "$ref": "#/components/schemas/CapabilityRef"
             }
+          },
+          "bookLanguage": {
+            "type": "object",
+            "properties": {
+              "keywords": {
+                "minItems": 1,
+                "maxItems": 512,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 96,
+                  "pattern": "^[A-Z][A-Z0-9_]*(?: [A-Z][A-Z0-9_]*)*$"
+                }
+              },
+              "modelAliases": {
+                "maxItems": 16,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 96,
+                  "pattern": "^[A-Z][A-Z0-9_]*(?: [A-Z][A-Z0-9_]*)*$"
+                }
+              },
+              "modelFields": {
+                "minItems": 1,
+                "maxItems": 32,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 32,
+                  "pattern": "^[a-z][a-z0-9-]*$"
+                }
+              },
+              "harnesses": {
+                "maxItems": 64,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                }
+              },
+              "thinkingLevels": {
+                "maxItems": 32,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                }
+              }
+            },
+            "required": ["keywords", "modelAliases", "modelFields", "harnesses", "thinkingLevels"],
+            "additionalProperties": false
           }
         },
         "required": ["name", "engineId", "hostname", "dashboardUrl", "mode", "capabilities"],

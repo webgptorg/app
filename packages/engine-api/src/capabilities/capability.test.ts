@@ -121,6 +121,23 @@ describe('EngineInfo', () => {
         expect(toTolerant(EngineInfoV1_0).parse(engineV1_1)).toEqual(engineV1_0);
     });
 
+    it('can send Book vocabulary without requiring the Book write capability', () => {
+        const bookLanguage = {
+            keywords: ['PERSONA', 'MODEL', 'MODELS'],
+            modelAliases: ['MODELS'],
+            modelFields: ['harness', 'model'],
+            harnesses: ['EXAMPLE'],
+            thinkingLevels: ['low'],
+        };
+        const info = EngineInfo.parse({ ...engineV1_1, bookLanguage });
+        expect(info.bookLanguage).toEqual(bookLanguage);
+        expect(supports(info, KNOWN_CAPABILITIES.bookEditor)).toBe(false);
+        expect(toTolerant(EngineInfoV1_0).parse(info)).toEqual(engineV1_0);
+        expect(EngineInfo.safeParse({ ...info, bookLanguage: { ...bookLanguage, keywords: ['.*'] } }).success).toBe(
+            false,
+        );
+    });
+
     it('lets this client read a later response with fields it does not know', () => {
         const later = {
             ...engineV1_1,
