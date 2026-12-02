@@ -38,6 +38,14 @@ describe('ProblemDetails', () => {
         expect(SuspensionReason.options).toEqual(['removed', 'suspended']);
     });
 
+    it('reads an unknown reason as absent on the engine, keeping the code, and refuses it on the dashboard', () => {
+        const later = { ...problem, status: 403, code: 'engine-suspended', reason: 'archived' };
+        const parsed = TolerantProblemDetails.parse(later);
+        expect(parsed.code).toBe('engine-suspended');
+        expect(parsed.reason).toBeUndefined();
+        expect(ProblemDetails.safeParse(later).success).toBe(false);
+    });
+
     it('lists the registration codes', () => {
         expect(Object.values(REGISTRATION_ERROR_CODE)).toEqual([
             'invalid-link-code',

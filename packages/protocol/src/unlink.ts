@@ -41,7 +41,7 @@ export type UnlinkResponse = z.infer<typeof UnlinkResponse>;
 export const TolerantUnlinkResponse = z.object(responseShape);
 
 /**
- * The problem codes the dashboard answers an unlink with, besides the route helper's `payload-too-large` and
+ * The problem codes the dashboard answers an unlink with, besides the route helper's `too-large` (413) and
  * `rate-limited`. `not-found` is an engine ID it never registered, or an old dashboard without the route: either way
  * the project has to be removed in the dashboard.
  */

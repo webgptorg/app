@@ -117,7 +117,7 @@ There is no in-place key rotation: the engine ID is the key's hash, so a new key
 
 ### Removal
 
-A removal is permanent for the engine's identity ([ADR 0028](../adr/0028-clean-removal.md)). Whoever removed it, the dashboard then answers heartbeats and registration with 403 `engine-suspended` and `reason: removed`; a platform suspension says `reason: suspended` and may be lifted. Old dashboards send no `reason`: handle that as `suspended`.
+A removal is permanent for the engine's identity ([ADR 0028](../adr/0028-clean-removal.md)). Whoever removed it, the dashboard then answers heartbeats and registration with 403 `engine-suspended` and `reason: removed`; a platform suspension says `reason: suspended` and may be lifted. Old dashboards send no `reason`, and `TolerantProblemDetails` reads a reason it does not know as absent: handle both as `suspended`.
 
 - **Removed:** stop sending heartbeats and opening tunnels until the owner links the server again, which makes a new identity. Show, in the terminal, `status` and the engine UI where it is still reachable locally: "Removed from <dashboard host> on <date>. Your data is still on this server. Link again: `ptbk link` (a new identity and address). Uninstall: `ptbk uninstall`." Keep the state across restarts.
 - **Suspended:** as today, keep beating on the interval and show "Suspended by Promptbook; contact support".
