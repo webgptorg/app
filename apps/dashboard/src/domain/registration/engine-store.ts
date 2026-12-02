@@ -18,6 +18,20 @@ export type EngineStatus = 'active' | 'suspended';
  */
 export const REMOVED = 'removed';
 
+/**
+ * What an owner's revocation wrote before ADR 0028. Migration 0022 rewrites these rows, but the Worker still running the
+ * old code during a deploy can write one after it ran, so it reads as {@link REMOVED} everywhere, and the next removal
+ * or heartbeat of that engine rewrites it and writes the tombstone it lacks.
+ */
+export const LEGACY_OWNER_REVOKED = 'owner-revoked';
+
+/** Every `status_reason` that means removed, for SQL `IN` lists. */
+export const REMOVED_REASONS = [REMOVED, LEGACY_OWNER_REVOKED] as const;
+
+export function isRemovedReason(statusReason: string | null): boolean {
+    return statusReason === REMOVED || statusReason === LEGACY_OWNER_REVOKED;
+}
+
 /** `status_reason` of an engine a platform admin suspended (I-05); the admin's own words go to the audit log only. */
 export const PLATFORM_SUSPENDED = 'platform-suspended';
 
@@ -26,7 +40,7 @@ export function suspensionReason(engine: Pick<EngineRecord, 'status' | 'statusRe
     if (engine.status === 'active') {
         return null;
     }
-    return engine.statusReason === REMOVED ? 'removed' : 'suspended';
+    return isRemovedReason(engine.statusReason) ? 'removed' : 'suspended';
 }
 
 /** The `org_audit_log` entry a rename writes with it. */
@@ -78,7 +92,7 @@ export interface EngineStore {
     /**
      * Marks the engine {@link REMOVED}, tombstones its identity and appends the `engine.remove` audit entry with its
      * actor, all or nothing. A platform suspension becomes a removal; an engine already removed stays as it is and gets
-     * no second entry or tombstone.
+     * no second entry or tombstone, apart from settling a {@link LEGACY_OWNER_REVOKED} row.
      */
     remove(orgId: OrgId, engineId: EngineId, removal: EngineRemoval): Promise<RemoveOutcome>;
     /**
@@ -93,4 +107,10 @@ export interface EngineStore {
     findForRegistration(engineId: EngineId): Promise<EngineRecord | null>;
     /** Whether the ID was removed (ADR 0028), in any organization, including one deleted since: it never comes back. */
     isTombstoned(engineId: EngineId): Promise<boolean>;
+    /**
+     * Rewrites a {@link LEGACY_OWNER_REVOKED} row to {@link REMOVED} and writes its tombstone (removed at its
+     * `updated_at`), as migration 0022 does; nothing for any other engine. Idempotent, and writes no audit entry: the
+     * revocation already has one.
+     */
+    settleLegacyRemoval(engineId: EngineId): Promise<void>;
 }

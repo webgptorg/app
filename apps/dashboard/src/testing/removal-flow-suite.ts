@@ -415,23 +415,34 @@ export function describeRemovalFlows(name: string, makeFixture: () => RemovalFlo
                 });
             });
 
-            it('is limited per engine and per address', async () => {
+            it('counts the per-engine limit only for signed requests, so unsigned ones cannot block one', async () => {
                 const { engine } = await organization();
-                const unknown = await createTestEngine();
-                const request = { body: utf8Encode('{}'), headers: {} };
-                for (let attempt = 0; attempt < 10; attempt++) {
-                    expect((await unlink(unknown.engineId, request, `192.0.2.${String(attempt)}`)).status).toBe(401);
+                const unsigned = { body: utf8Encode('{}'), headers: {} };
+                for (let attempt = 0; attempt < 25; attempt++) {
+                    const address = `192.0.2.${String(attempt)}`;
+                    expect((await unlink(engine.engineId, unsigned, address)).status).toBe(401);
                 }
-                expectProblem(await unlink(unknown.engineId, request, '192.0.2.100'), 429, 'rate-limited');
                 expect((await unlink(engine.engineId, await signed(engine), '192.0.2.100')).status).toBe(200);
+                for (let attempt = 1; attempt < 10; attempt++) {
+                    const address = `198.51.100.${String(attempt)}`;
+                    expect((await unlink(engine.engineId, await signed(engine), address)).status).toBe(200);
+                }
+                expectProblem(
+                    await unlink(engine.engineId, await signed(engine), '198.51.100.50'),
+                    429,
+                    'rate-limited',
+                );
+            });
 
+            it('is limited per address before anything is read', async () => {
+                const unsigned = { body: utf8Encode('{}'), headers: {} };
                 for (let attempt = 0; attempt < 30; attempt++) {
                     const someone = (await createTestEngine()).engineId;
-                    expect((await unlink(someone, request, '192.0.2.200')).status).toBe(401);
+                    expect((await unlink(someone, unsigned, '192.0.2.200')).status).toBe(401);
                 }
                 const fresh = (await createTestEngine()).engineId;
-                expectProblem(await unlink(fresh, request, '192.0.2.200'), 429, 'rate-limited');
-                expect((await unlink(fresh, request, '192.0.2.201')).status).toBe(401);
+                expectProblem(await unlink(fresh, unsigned, '192.0.2.200'), 429, 'rate-limited');
+                expect((await unlink(fresh, unsigned, '192.0.2.201')).status).toBe(401);
             });
         });
     });

@@ -2,7 +2,7 @@ import type { Hono } from 'hono';
 
 import type { PlatformEngineStore } from '../../domain/engines/platform-engine-store';
 import { suspendEngine, unsuspendEngine } from '../../domain/engines/suspend-engine';
-import { REMOVED, type EngineRecord } from '../../domain/registration/engine-store';
+import { isRemovedReason, type EngineRecord } from '../../domain/registration/engine-store';
 import { apiRoutes, type AdminEngineView } from '../../shared/api/routes';
 import type { DashboardDeps } from '../deps';
 import type { RouteBinder } from './bind-route';
@@ -15,7 +15,7 @@ export function adminEngineView(engine: EngineRecord): AdminEngineView {
         mode: engine.mode,
         registeredVersion: engine.engineVersion,
         status: engine.status,
-        suspendedBy: engine.status === 'active' ? null : engine.statusReason === REMOVED ? 'owner' : 'platform',
+        suspendedBy: engine.status === 'active' ? null : isRemovedReason(engine.statusReason) ? 'owner' : 'platform',
         createdAt: engine.createdAt,
         updatedAt: engine.updatedAt,
     };

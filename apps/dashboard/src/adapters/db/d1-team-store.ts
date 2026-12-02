@@ -12,7 +12,7 @@ import {
     type TeamId,
     type UserId,
 } from '../../domain/ids';
-import { REMOVED } from '../../domain/registration/engine-store';
+import { REMOVED_REASONS } from '../../domain/registration/engine-store';
 import { orgRoleSchema, teamRoleSchema } from '../../domain/roles';
 import type {
     InvitePreview,
@@ -76,7 +76,7 @@ function transaction(
 const live = (orgId: OrgId) => and(eq(teams.orgId, orgId), isNull(teams.deletedAt));
 
 // A project of its team: bound and not removed (ADR 0028). A platform suspension may be lifted, so it still counts.
-const project = sql`coalesce(${engines.statusReason}, '') <> ${REMOVED}`;
+const project = sql`coalesce(${engines.statusReason}, '') NOT IN (${REMOVED_REASONS[0]}, ${REMOVED_REASONS[1]})`;
 
 const memberAccessSchema = z.enum(['waiting', 'approved']);
 

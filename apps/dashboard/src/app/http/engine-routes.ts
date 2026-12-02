@@ -8,7 +8,7 @@ import type { EngineCreationPolicy } from '../../domain/registration/engine-crea
 import { linkCodeIdSchema, type LinkCodeId, type OrgId } from '../../domain/ids';
 import { issueLinkCode } from '../../domain/registration/issue-link-code';
 import { readLinkCodeStatus } from '../../domain/registration/read-link-code-status';
-import { REMOVED } from '../../domain/registration/engine-store';
+import { isRemovedReason } from '../../domain/registration/engine-store';
 import { apiRoutes, type EngineView, type LinkEligibilityView } from '../../shared/api/routes';
 import type { DashboardDeps } from '../deps';
 import { resolveLinkCodeView } from './link-code-view';
@@ -71,7 +71,7 @@ function engineView(overview: EngineOverview): EngineView {
         mode: engine.mode,
         registeredVersion: engine.engineVersion,
         status: overview.status,
-        suspendedBy: engine.status === 'active' ? null : engine.statusReason === REMOVED ? 'owner' : 'platform',
+        suspendedBy: engine.status === 'active' ? null : isRemovedReason(engine.statusReason) ? 'owner' : 'platform',
         createdAt: engine.createdAt,
         lastSeenAt: seen?.lastSeenAt ?? null,
         // Both are null after the retention purge, which keeps only the state and the time last seen.

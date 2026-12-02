@@ -485,6 +485,51 @@ export function describeRegistrationStoreContract(name: string, makeFixture: () 
             });
         });
 
+        it('reads a revocation the old code wrote as removed, and settles it once seen, without a second entry', async () => {
+            const { row } = await created(orgA);
+            await fixture.suspend(row, 'owner-revoked');
+            expect(await fixture.engines.remove(orgA, engine.engineId, removal(NOW + 20))).toBe('already-removed');
+            expect(await fixture.orgAudit(orgA)).toEqual([]);
+            expect(await fixture.engines.findInOrg(orgA, engine.engineId)).toEqual({
+                ...row,
+                status: 'suspended',
+                statusReason: 'removed',
+            });
+            expect(await fixture.tombstone(engine.engineId)).toEqual({
+                publicKey: row.publicKey,
+                hostname: row.hostname,
+                removedAt: row.updatedAt,
+            });
+        });
+
+        it('settles a legacy revocation by ID, idempotently, and leaves every other engine alone', async () => {
+            const { row } = await created(orgA);
+            await fixture.suspend(row, 'owner-revoked');
+            const unknown = (await createTestEngine()).engineId;
+            await fixture.engines.settleLegacyRemoval(unknown);
+            await fixture.engines.settleLegacyRemoval(engine.engineId);
+            await fixture.engines.settleLegacyRemoval(engine.engineId);
+            expect(await fixture.engines.findForRegistration(engine.engineId)).toMatchObject({
+                statusReason: 'removed',
+                updatedAt: row.updatedAt,
+            });
+            expect(await fixture.engines.isTombstoned(engine.engineId)).toBe(true);
+            expect(await fixture.engines.isTombstoned(unknown)).toBe(false);
+            expect(await fixture.orgAudit(orgA)).toEqual([]);
+        });
+
+        it('does not settle a platform suspension or an active engine', async () => {
+            const { row } = await created(orgA);
+            await fixture.engines.settleLegacyRemoval(engine.engineId);
+            expect(await fixture.engines.findInOrg(orgA, engine.engineId)).toEqual(row);
+            await fixture.suspend(row, 'platform-suspended');
+            await fixture.engines.settleLegacyRemoval(engine.engineId);
+            expect(await fixture.engines.findInOrg(orgA, engine.engineId)).toMatchObject({
+                statusReason: 'platform-suspended',
+            });
+            expect(await fixture.engines.isTombstoned(engine.engineId)).toBe(false);
+        });
+
         it('sets, keeps and clears the owner’s label, with one audit entry per change and never the label', async () => {
             const { row } = await created(orgA);
             const label = engineLabelSchema.parse('Produkce – Brno (2)');
@@ -638,6 +683,18 @@ export function describeRegistrationStoreContract(name: string, makeFixture: () 
                 expect(await fixture.platformEngines.find(engine.engineId)).toEqual(revoked);
                 expect(await fixture.adminAudit(engine.engineId)).toEqual([]);
                 expect(row.status).toBe('active');
+            });
+
+            it('never lifts a revocation the old code wrote', async () => {
+                const { row } = await created(orgA);
+                await fixture.suspend(row, 'owner-revoked');
+                expect(
+                    await fixture.platformEngines.unsuspend(
+                        engine.engineId,
+                        adminAudit('admin.engine.unsuspend', engine.engineId, NOW + 20),
+                    ),
+                ).toBe('removed');
+                expect(await fixture.adminAudit(engine.engineId)).toEqual([]);
             });
 
             it('answers not-found for an engine that does not exist, writing nothing', async () => {

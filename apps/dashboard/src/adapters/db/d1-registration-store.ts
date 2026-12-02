@@ -20,6 +20,7 @@ import {
     lte,
     ne,
     notExists,
+    notInArray,
     or,
     sql,
     type SQL,
@@ -31,8 +32,11 @@ import type { AdminAuditEntry } from '../../domain/auth/records';
 import type { PlatformEngineStore } from '../../domain/engines/platform-engine-store';
 import { linkCodeIdSchema, orgIdSchema, type OrgId } from '../../domain/ids';
 import {
+    isRemovedReason,
+    LEGACY_OWNER_REVOKED,
     PLATFORM_SUSPENDED,
     REMOVED,
+    REMOVED_REASONS,
     type EngineRecord,
     type EngineStore,
 } from '../../domain/registration/engine-store';
@@ -288,8 +292,35 @@ export function createD1EngineStore(db: Database): EngineStore {
         const row = await db.select().from(engines).where(inOrg(orgId, engineId)).get();
         return row === undefined ? null : toEngine(row);
     };
+    // Tombstone first, while the row still reads as legacy; both statements match nothing for any other engine.
+    const settleLegacyRemoval = async (engineId: EngineId): Promise<void> => {
+        const legacy = and(
+            eq(engines.engineId, engineId),
+            eq(engines.status, 'suspended'),
+            eq(engines.statusReason, LEGACY_OWNER_REVOKED),
+        );
+        await db.batch([
+            db
+                .insert(engineTombstones)
+                .select((qb) =>
+                    qb
+                        .select({
+                            engineId: engines.engineId,
+                            publicKey: engines.publicKey,
+                            hostname: engines.hostname,
+                            removedAt: engines.updatedAt,
+                        })
+                        .from(engines)
+                        .where(legacy),
+                )
+                .onConflictDoNothing(),
+            db.update(engines).set({ statusReason: REMOVED }).where(legacy),
+        ]);
+    };
 
     return {
+        settleLegacyRemoval,
+
         async countActive(orgId) {
             const row = await db
                 .select({ total: count() })
@@ -317,7 +348,11 @@ export function createD1EngineStore(db: Database): EngineStore {
         async remove(orgId, engineId, removal) {
             const notRemoved = and(
                 inOrg(orgId, engineId),
-                or(ne(engines.status, 'suspended'), isNull(engines.statusReason), ne(engines.statusReason, REMOVED)),
+                or(
+                    ne(engines.status, 'suspended'),
+                    isNull(engines.statusReason),
+                    notInArray(engines.statusReason, [...REMOVED_REASONS]),
+                ),
             );
             const { actor } = removal;
             const [, , removed] = await db.batch([
@@ -360,7 +395,11 @@ export function createD1EngineStore(db: Database): EngineStore {
             if (removed.length === 1) {
                 return 'removed';
             }
-            return (await findInOrg(orgId, engineId)) === null ? 'not-found' : 'already-removed';
+            if ((await findInOrg(orgId, engineId)) === null) {
+                return 'not-found';
+            }
+            await settleLegacyRemoval(engineId);
+            return 'already-removed';
         },
 
         // One batch: the audit insert, then the update, under the same condition, so an entry is written exactly when
@@ -479,7 +518,7 @@ export function createD1PlatformEngineStore(db: Database): PlatformEngineStore {
             if (engine === null) {
                 return 'not-found';
             }
-            return engine.status === 'suspended' && engine.statusReason === REMOVED ? 'removed' : 'not-suspended';
+            return engine.status === 'suspended' && isRemovedReason(engine.statusReason) ? 'removed' : 'not-suspended';
         },
     };
 }

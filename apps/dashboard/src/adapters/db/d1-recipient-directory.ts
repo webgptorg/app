@@ -11,7 +11,7 @@ import {
     type DirectoryMember,
     type DirectoryPerson,
 } from '../../domain/notifications/recipient-rules';
-import { REMOVED } from '../../domain/registration/engine-store';
+import { isRemovedReason, REMOVED_REASONS } from '../../domain/registration/engine-store';
 import { orgRoleSchema, teamRoleSchema, type TeamRole } from '../../domain/roles';
 import { projectName } from '../../shared/engine-label';
 import { z } from 'zod';
@@ -157,7 +157,7 @@ export function createD1RecipientDirectory(db: Database): RecipientDirectory {
                         eq(teams.id, engines.teamId),
                         isNull(teams.deletedAt),
                         sql`(SELECT count(*) FROM ${engines} AS sibling WHERE sibling.team_id = ${teams.id}
-                            AND coalesce(sibling.status_reason, '') <> ${REMOVED}) = 1`,
+                            AND coalesce(sibling.status_reason, '') NOT IN (${REMOVED_REASONS[0]}, ${REMOVED_REASONS[1]})) = 1`,
                     ),
                 )
                 .where(and(eq(engines.engineId, engineId), eq(engines.orgId, orgId)))
@@ -170,7 +170,7 @@ export function createD1RecipientDirectory(db: Database): RecipientDirectory {
                 hostname: engine.hostname,
                 active: engine.status === 'active',
             };
-            if (engine.statusReason !== REMOVED) {
+            if (!isRemovedReason(engine.statusReason)) {
                 return { orgName: org.name, project };
             }
             // Revocations from before ADR 0028 name their person the same way.

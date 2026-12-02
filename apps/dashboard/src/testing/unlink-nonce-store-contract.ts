@@ -34,6 +34,16 @@ export function describeUnlinkNonceStoreContract(name: string, makeFixture: () =
             expect(await fixture.held(engineId)).toBe(1);
         });
 
+        it('accepts exactly one of two concurrent claims of the same nonce', async () => {
+            const nonce = newUnlinkNonce(PROTOCOL_RANDOM);
+            const outcomes = await Promise.all([
+                fixture.store.claim(engineId, nonce, NOW, EXPIRES),
+                fixture.store.claim(engineId, nonce, NOW, EXPIRES),
+            ]);
+            expect([...outcomes].sort()).toEqual(['fresh', 'replayed']);
+            expect(await fixture.held(engineId)).toBe(1);
+        });
+
         it('keeps nonces apart per engine', async () => {
             const nonce = newUnlinkNonce(PROTOCOL_RANDOM);
             const other = (await createTestEngine()).engineId;

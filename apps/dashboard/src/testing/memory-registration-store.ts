@@ -4,7 +4,14 @@ import type { AdminAuditLog } from '../domain/auth/auth-store';
 import type { AdminAuditEntry } from '../domain/auth/records';
 import type { PlatformEngineStore } from '../domain/engines/platform-engine-store';
 import type { OrgAuditEntryId, OrgId } from '../domain/ids';
-import { PLATFORM_SUSPENDED, REMOVED, type EngineRecord, type EngineStore } from '../domain/registration/engine-store';
+import {
+    isRemovedReason,
+    LEGACY_OWNER_REVOKED,
+    PLATFORM_SUSPENDED,
+    REMOVED,
+    type EngineRecord,
+    type EngineStore,
+} from '../domain/registration/engine-store';
 import { LINK_CODE_LIMITS } from '../shared/link-code-limits';
 import type { LinkCodeRecord, LinkCodeStore } from '../domain/registration/link-code-store';
 
@@ -186,6 +193,21 @@ export function createMemoryRegistrationStores(deps: {
         },
     };
 
+    const settleLegacyRemoval = (engineId: EngineId): void => {
+        const engine = state.engines.get(engineId);
+        if (engine?.status !== 'suspended' || engine.statusReason !== LEGACY_OWNER_REVOKED) {
+            return;
+        }
+        state.engines.set(engineId, { ...engine, statusReason: REMOVED });
+        if (!state.tombstones.has(engineId)) {
+            state.tombstones.set(engineId, {
+                publicKey: engine.publicKey,
+                hostname: engine.hostname,
+                removedAt: engine.updatedAt,
+            });
+        }
+    };
+
     const engines: EngineStore = {
         countActive: (orgId) => Promise.resolve(activeEngineCount(orgId)),
         listForOrg: (orgId) =>
@@ -203,7 +225,8 @@ export function createMemoryRegistrationStores(deps: {
             if (engine?.orgId !== orgId) {
                 return Promise.resolve('not-found');
             }
-            if (engine.status === 'suspended' && engine.statusReason === REMOVED) {
+            if (engine.status === 'suspended' && isRemovedReason(engine.statusReason)) {
+                settleLegacyRemoval(engineId);
                 return Promise.resolve('already-removed');
             }
             state.engines.set(engineId, {
@@ -254,6 +277,10 @@ export function createMemoryRegistrationStores(deps: {
         },
         findForRegistration: (engineId) => Promise.resolve(state.engines.get(engineId) ?? null),
         isTombstoned: (engineId) => Promise.resolve(state.tombstones.has(engineId)),
+        settleLegacyRemoval(engineId) {
+            settleLegacyRemoval(engineId);
+            return Promise.resolve();
+        },
     };
 
     const adminAuditEntries: AdminAuditEntry[] = [];
@@ -290,7 +317,7 @@ export function createMemoryRegistrationStores(deps: {
             if (engine === undefined) {
                 return 'not-found';
             }
-            if (engine.status === 'suspended' && engine.statusReason === REMOVED) {
+            if (engine.status === 'suspended' && isRemovedReason(engine.statusReason)) {
                 return 'removed';
             }
             if (engine.status !== 'suspended' || engine.statusReason !== PLATFORM_SUSPENDED) {

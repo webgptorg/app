@@ -15,7 +15,7 @@ import { sha256Hex } from '../auth/secrets';
 import type { Clock } from '../ports/clock';
 import type { Logger } from '../ports/logger';
 import type { EngineCreationPolicy } from './engine-creation-policy';
-import { suspensionReason, type EngineStore } from './engine-store';
+import { LEGACY_OWNER_REVOKED, suspensionReason, type EngineStore } from './engine-store';
 import type { LinkCodeStore } from './link-code-store';
 import { newTeamId, type OrgId } from '../ids';
 import type { Random } from '../ports/random';
@@ -25,7 +25,7 @@ import { teamNameSchema } from '../../shared/team-name';
 
 export interface RegisterEngineDeps {
     readonly linkCodes: Pick<LinkCodeStore, 'findRedeemable' | 'redeemForNewEngine' | 'redeemForExistingEngine'>;
-    readonly engines: Pick<EngineStore, 'findForRegistration' | 'isTombstoned'>;
+    readonly engines: Pick<EngineStore, 'findForRegistration' | 'isTombstoned' | 'settleLegacyRemoval'>;
     /** Every engine belongs to a team (ADR 0018); a new one joins the team its link code named. */
     readonly teams: Pick<TeamStore, 'bindNewEngine'>;
     readonly random: Random;
@@ -99,6 +99,9 @@ async function attempt(
     if (existing !== null) {
         const reason = suspensionReason(existing);
         if (reason !== null) {
+            if (existing.statusReason === LEGACY_OWNER_REVOKED) {
+                await deps.engines.settleLegacyRemoval(engineId);
+            }
             return { kind: 'engine-suspended', reason };
         }
         if (existing.orgId !== orgId) {

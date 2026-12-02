@@ -95,8 +95,8 @@ const UNLINK_HEADER = UNLINK_SIGNATURE_HEADER.toLowerCase();
 
 /**
  * ADR 0028's unlink (`ptbk unlink`): an engine removes itself with a request signed by its key. Limited per IP, then
- * per engine, then capped at 1 KiB; the handler checks the header, looks up the key registered for the path's ID and
- * verifies the signature over the raw bytes before anything parses them. A malformed or oversized header counts as a
+ * capped at 1 KiB; the handler checks the header, looks up the key registered for the path's ID and verifies the
+ * signature over the raw bytes before anything parses them, and only then counts the engine's own limit. A malformed or oversized header counts as a
  * missing one, and either is `bad-signature`.
  */
 export const unlinkRoute = defineRoute({
@@ -105,7 +105,6 @@ export const unlinkRoute = defineRoute({
     auth: 'engine-signature',
     permission: null,
     rateLimit: 'unlink-ip',
-    engineRateLimit: 'unlink-engine',
     input: {
         params: z.strictObject({ engineId: EngineId }),
         query: null,
@@ -114,7 +113,7 @@ export const unlinkRoute = defineRoute({
         maxBodyBytes: UNLINK_REQUEST_MAX_BYTES,
     },
     output: UnlinkResponse,
-    errorCodes: Object.values(UNLINK_ERROR_CODE),
+    errorCodes: [...Object.values(UNLINK_ERROR_CODE), 'rate-limited'],
 });
 
 /** Machine API for engines. Cookies are ignored here. */
@@ -137,6 +136,7 @@ export function createV1Router(
         | 'usage'
         | 'notifications'
         | 'unlinkNonces'
+        | 'rateLimiter'
     > & {
         readonly policy: EngineCreationPolicy;
         readonly routes: RouteBinder;
@@ -208,7 +208,7 @@ export function createV1Router(
                     kind: 'problem',
                     status: 403,
                     code: REGISTRATION_ERROR_CODE.engineSuspended,
-                    extensions: { reason: outcome.reason },
+                    ...(outcome.reason === null ? {} : { extensions: { reason: outcome.reason } }),
                 };
             case 'bad-signature-header':
                 return { kind: 'problem', status: 401, code: HEARTBEAT_ERROR_CODE.badSignatureHeader };
@@ -236,6 +236,7 @@ export function createV1Router(
                 engineId: input.params.engineId,
                 rawBody: input.body,
                 signatureHeader: input.headers[UNLINK_HEADER] ?? null,
+                signal: request.signal,
             },
             (task) => {
                 request.waitUntil(task);
@@ -252,6 +253,8 @@ export function createV1Router(
                 return { kind: 'problem', status: 400, code: UNLINK_ERROR_CODE.invalidBody };
             case 'replayed-nonce':
                 return { kind: 'problem', status: 409, code: UNLINK_ERROR_CODE.replayedNonce };
+            case 'rate-limited':
+                return { kind: 'problem', status: 429, code: 'rate-limited' };
             case 'stale-ts':
                 return {
                     kind: 'problem',

@@ -1,7 +1,7 @@
 import type { EngineId } from '@ptbk/protocol';
 
 import type { OrgId } from '../domain/ids';
-import { REMOVED } from '../domain/registration/engine-store';
+import { isRemovedReason } from '../domain/registration/engine-store';
 import { orgRoleSchema } from '../domain/roles';
 import type { ProjectPlace, RecipientDirectory } from '../domain/notifications/recipient-directory';
 import {
@@ -83,7 +83,8 @@ export function createMemoryRecipientDirectory(deps: {
             const team = teamId === undefined ? undefined : deps.teams.teams.get(teamId);
             // A team lends its name to its only project; one of several projects goes by its own (ADR 0026).
             const projects = [...deps.teams.engineTeams].filter(
-                ([id, owner]) => owner === teamId && deps.registration.engines.get(id)?.statusReason !== REMOVED,
+                ([id, owner]) =>
+                    owner === teamId && !isRemovedReason(deps.registration.engines.get(id)?.statusReason ?? null),
             );
             const teamName = team === undefined || team.deletedAt !== null || projects.length !== 1 ? null : team.name;
             const project = {
@@ -91,7 +92,7 @@ export function createMemoryRecipientDirectory(deps: {
                 hostname: engine.hostname,
                 active: engine.status === 'active',
             };
-            if (engine.statusReason !== REMOVED) {
+            if (!isRemovedReason(engine.statusReason)) {
                 return Promise.resolve<ProjectPlace>({ orgName: org.name, project });
             }
             const removal = deps.registration.orgAudit

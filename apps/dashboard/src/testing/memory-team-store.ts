@@ -1,7 +1,7 @@
 import type { EngineId } from '@ptbk/protocol';
 
 import type { InviteId, LinkCodeId, OrgId, TeamId, UserId } from '../domain/ids';
-import { REMOVED } from '../domain/registration/engine-store';
+import { isRemovedReason } from '../domain/registration/engine-store';
 import type { TeamRole } from '../domain/roles';
 import type {
     InvitePreview,
@@ -101,7 +101,7 @@ export function createMemoryTeamStore(deps: {
             .filter(([, bound]) => bound === teamId)
             .flatMap(([engineId]) => {
                 const engine = deps.registration.engines.get(engineId);
-                return engine === undefined || engine.statusReason === REMOVED ? [] : [engine];
+                return engine === undefined || isRemovedReason(engine.statusReason) ? [] : [engine];
             })
             .sort((a, b) => a.createdAt - b.createdAt || (a.engineId < b.engineId ? -1 : 1))
             .map((engine) => engine.engineId);

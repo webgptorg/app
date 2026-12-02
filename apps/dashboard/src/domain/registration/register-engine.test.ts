@@ -256,6 +256,22 @@ describe('registerEngine', () => {
         }
     });
 
+    it('refuses an engine the old code revoked as removed, and tombstones it', async () => {
+        const t = setup();
+        const org = testOrgId();
+        const engine = await createTestEngine();
+        await t.register(await engine.register(await t.issue(org)));
+        const stored = t.stores.state.engines.get(engine.engineId);
+        if (stored === undefined) {
+            throw new Error('engine not stored');
+        }
+        t.stores.state.engines.set(engine.engineId, { ...stored, status: 'suspended', statusReason: 'owner-revoked' });
+        const code = await t.issue(testOrgId());
+        expect(await t.register(await engine.register(code))).toEqual({ kind: 'engine-suspended', reason: 'removed' });
+        expect(t.stores.state.engines.get(engine.engineId)).toMatchObject({ statusReason: 'removed' });
+        expect(t.stores.state.tombstones.has(engine.engineId)).toBe(true);
+    });
+
     it('refuses a tombstoned ID whose engine row is gone, in every organization', async () => {
         const t = setup();
         const engine = await createTestEngine();

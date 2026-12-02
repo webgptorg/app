@@ -8,6 +8,7 @@ import {
     type EngineId,
 } from '@ptbk/protocol';
 
+import type { RateLimiter } from '../ports/rate-limiter';
 import type { EngineStore } from '../registration/engine-store';
 import { removeEngine, type RemoveEngineDeps } from './remove-engine';
 import type { UnlinkNonceStore } from './unlink-nonce-store';
@@ -23,6 +24,7 @@ const REFUSED = {
 export interface UnlinkEngineDeps extends RemoveEngineDeps {
     readonly engines: Pick<EngineStore, 'remove' | 'findForRegistration'>;
     readonly nonces: UnlinkNonceStore;
+    readonly rateLimiter: RateLimiter;
     /** The origin engines sign for, from configuration, never from the request (ADR 0028). */
     readonly dashboardOrigin: string;
 }
@@ -33,6 +35,7 @@ export interface UnlinkInput {
     /** Exactly as received, at most `UNLINK_REQUEST_MAX_BYTES` (the route's cap). */
     readonly rawBody: Bytes;
     readonly signatureHeader: string | null;
+    readonly signal: AbortSignal;
 }
 
 export type UnlinkOutcome =
@@ -44,12 +47,15 @@ export type UnlinkOutcome =
     /** Signed, but not a strict `UnlinkRequest`, or for another engine ID than the path's. */
     | { readonly kind: 'invalid-body' }
     | { readonly kind: 'stale-ts'; readonly serverTime: Timestamp }
-    | { readonly kind: 'replayed-nonce' };
+    | { readonly kind: 'replayed-nonce' }
+    /** The engine's own budget, counted only for requests its key signed. */
+    | { readonly kind: 'rate-limited' };
 
 /**
  * An engine removing itself (ADR 0028 c, `ptbk unlink`), checked in the ADR's order: header, the key registered for the
- * path's ID (whatever its status), the signature over the raw bytes, then the body, the ID and the time, and last the
- * nonce, which is recorded before anything changes. Then the same removal as the dashboard's, with the engine as actor.
+ * path's ID (whatever its status), the signature over the raw bytes, then the body, the ID and the time, then the
+ * engine's own rate limit, and last the nonce, which is recorded before anything changes. The per-engine budget is
+ * counted only once the engine's key verified, so requests nobody signed cannot use it up. Then the same removal as the dashboard's, with the engine as actor.
  * Logs the engine ID and the outcome only: never the nonce, the signature or the body.
  */
 export async function unlinkEngine(
@@ -89,6 +95,13 @@ async function resolve(
     }
     if (verified.kind !== 'accepted') {
         return { kind: REFUSED[verified.kind] };
+    }
+    const budget = await deps.rateLimiter.consume('unlink-engine', engineId, input.signal);
+    if (budget === 'unavailable') {
+        deps.logger.error('rate-limit.unavailable', { rule: 'unlink-engine' });
+    }
+    if (budget !== 'allowed') {
+        return { kind: 'rate-limited' };
     }
     const nonce = await deps.nonces.claim(engineId, verified.request.nonce, now, now + UNLINK_NONCE_LIFETIME_MS);
     if (nonce === 'replayed') {

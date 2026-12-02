@@ -64,7 +64,7 @@ const ANONYMOUS_LIMITS = {
     'POST /api/invites/signin/verify': ['verify-ip', null],
     'POST /email/unsubscribe': ['unsubscribe-ip', null],
     'POST /v1/engines/:engineId/heartbeat': ['heartbeat-ip', 'heartbeat-engine'],
-    'POST /v1/engines/:engineId/unlink': ['unlink-ip', 'unlink-engine'],
+    'POST /v1/engines/:engineId/unlink': ['unlink-ip', null],
     'POST /v1/engines/register': ['registration-ip', null],
     'POST /webhooks/stripe': ['webhook-ip', null],
     'PUT /internal/v1/relays/presence': ['presence-relay', null],
@@ -129,7 +129,7 @@ describe('route table', () => {
         ).toEqual([
             'POST /v1/engines/register registration-ip undefined',
             'POST /v1/engines/:engineId/heartbeat heartbeat-ip heartbeat-engine',
-            'POST /v1/engines/:engineId/unlink unlink-ip unlink-engine',
+            'POST /v1/engines/:engineId/unlink unlink-ip undefined',
         ]);
     });
 
