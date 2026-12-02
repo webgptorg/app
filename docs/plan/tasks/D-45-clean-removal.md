@@ -2,7 +2,7 @@
 
 - **Lane:** D · **Modules:** `packages/protocol`, `apps/dashboard`, `apps/mock-engine`, `packages/conformance` · **Milestone:** M5
 - **Depends on:** C-03, D-05, D-06, D-41, D-43, I-05, M-06
-- **Status:** in progress (feat/d-45-remove-project-server)
+- **Status:** done (#431). The engine side (`ptbk unlink`, `ptbk uninstall`, the removed state) is with the engine team through the AGENT_BRIEF entry.
 - **Spec:** ADR [0028](../../adr/0028-clean-removal.md) (decisions, contract changes, threat analysis); ADR [0014](../../adr/0014-cryptography.md) and [0010](../../adr/0010-protocol-design-principles.md) §5 (signing contexts); ADR [0026](../../adr/0026-teams-v2.md) (a team is deleted only when empty); ADR [0027](../../adr/0027-notifications.md) (who is told); ADR [0025](../../adr/0025-metering-and-subscriptions.md) (a removed project stops counting); [spec, Pairing and identity](../../spec/zero-trust-spec.md#pairing-and-identity); [engineering.md](../../engineering.md#request-handling-every-http-endpoint); [docs/design/ui.md](../../design/ui.md)
 
 ## Goal
