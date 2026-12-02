@@ -2,7 +2,7 @@
 
 - **Lane:** D · **Modules:** `packages/ui`, `apps/dashboard` (and `apps/engine-ui`'s message catalogue for the shared strings) · **Milestone:** M5
 - **Depends on:** D-06, U-02
-- **Status:** in progress (feat/d-46-secure-feedback)
+- **Status:** done (#435)
 - **Spec:** ADR [0030](../../adr/0030-user-feedback.md) (decisions and threat analysis); [spec, Security hardening](../../spec/zero-trust-spec.md); [docs/design/ui.md](../../design/ui.md)
 
 ## Goal
@@ -36,7 +36,7 @@ Draft PR #301 put the third-party ucho widget into the dashboard. It needs CSP r
 
 ## Acceptance criteria
 
-- [ ] Unit tests: handoff schema and encode/decode, size stepping, sanitising, payload building; redaction changes the pixels.
-- [ ] Dashboard CSP test: the dialog, capture (mocked `getDisplayMedia`), the editor and the `/feedback` receiver run with no CSP or Trusted Types violation, and the only foreign request is the POST to clientcare.
-- [ ] Scoped checks for `@ptbk/ui` and `@ptbk/dashboard` pass.
-- [ ] **Status** line above set to `done (#<PR>)`.
+- [x] Unit tests: handoff schema and encode/decode, size stepping, sanitising, payload building; redaction changes the pixels.
+- [x] Dashboard CSP test: the dialog, capture (mocked `getDisplayMedia`), the editor and the `/feedback` receiver run with no CSP or Trusted Types violation, and the only foreign request is the POST to clientcare.
+- [x] Scoped checks for `@ptbk/ui` and `@ptbk/dashboard` pass.
+- [x] **Status** line above set to `done (#<PR>)`.

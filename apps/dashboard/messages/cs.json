@@ -813,6 +813,8 @@
   "trust_can_status_body": "Projekt nám každou minutu pošle pár čísel: jestli je online, jakou má verzi, jak je vytížený, kolik má agentů a členů a jestli čeká nastavení nebo aktualizace. Nikdy žádná jména ani texty.",
   "trust_can_stop_title": "Odebrat přístup",
   "trust_can_stop_body": "Můžeme přerušit spojení a odebrat lidi, kteří se přidali přes tento dashboard, pokud to vlastník projektu nevypne. I tehdy, a stejně tak při našem výpadku, Vaši agenti běží dál a nic se neztratí; jen se k projektu přes nás nedostanete, dokud to znovu nepojede.",
+  "trust_can_report_title": "Přečíst hlášení, které nám pošlete",
+  "trust_can_report_body": "Když nahlásíte problém, naše podpora ve firmě Contember dostane přesně to, co jste zkontrolovali a odeslali: Váš text a případně snímek obrazovky, na kterém můžete předem cokoli začernit. Jde z Vašeho prohlížeče rovnou k ní a nic neodejde bez Vašeho kliknutí.",
   "trust_check_title": "Ověřte si to sami",
   "trust_check_security": "Bezpečnostní stránka projektu ukazuje, jakou aplikaci projekt používá, její záznam ve veřejném logu a přesně to, co nám projekt naposledy poslal.",
   "trust_check_fingerprint": "Každý projekt má otisk: malý vzor a kód, který vypadá stejně tady i na projektu. Pokud se liší, nic tam nezadávejte a otevřete svůj projekt z tohoto dashboardu.",
