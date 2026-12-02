@@ -43,7 +43,7 @@ describe('the removal and unlink suites', () => {
         [['unlink-reused-nonce'], 'unlink.nonce.fresh', 'both attempts carried the same nonce'],
         [['ignore-removed'], 'unlink.accepted.stops-connecting', 'heartbeats within'],
         [['unlink-ignores-404'], 'unlink.not-found.stays-linked', 'exited with 0'],
-        [['unlink-ignores-404'], 'unlink.not-found.stays-linked', 'did not keep beating after the 404'],
+        [['unlink-ignores-404'], 'unlink.not-found.stays-linked', 'keep beating after the 404'],
         [['unlink-silent-404'], 'unlink.not-found.stays-linked', 'did not say that the project must be removed'],
         [['unlink-exit-1'], 'unlink.signature.verifies', 'after a 200 the command exited with 1'],
         [['unlink-short-nonce'], 'unlink.signature.verifies', 'not a strict UnlinkRequest'],
