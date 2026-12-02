@@ -90,7 +90,13 @@ export {
 export { LINK_CODE_BYTES, LinkCode, generateLinkCode } from './link-code';
 export { LINK_PATH, formatLinkUrl, parseLinkArgument, parseLinkUrl } from './link-url';
 export type { LinkArgumentParse, LinkUrlParse, LinkUrlProblem } from './link-url';
-export { PROBLEM_DETAILS_MAX_BYTES, ProblemDetails, REGISTRATION_ERROR_CODE, TolerantProblemDetails } from './problem';
+export {
+    PROBLEM_DETAILS_MAX_BYTES,
+    ProblemDetails,
+    REGISTRATION_ERROR_CODE,
+    SuspensionReason,
+    TolerantProblemDetails,
+} from './problem';
 export type { RegistrationErrorCode } from './problem';
 export {
     OWNER_HANDOFF_LIFETIME_MS,
@@ -130,6 +136,25 @@ export {
 } from './registry';
 export type { RoutableHostnames } from './registry';
 export { SIGNING_CONTEXT, signingInput } from './signing-input';
+export {
+    TolerantUnlinkResponse,
+    UNLINK_ERROR_CODE,
+    UNLINK_MAX_SKEW_MS,
+    UNLINK_NONCE_BYTES,
+    UNLINK_NONCE_LIFETIME_MS,
+    UNLINK_REQUEST_MAX_BYTES,
+    UNLINK_RESPONSE_MAX_BYTES,
+    UNLINK_SIGNATURE_HEADER,
+    UnlinkNonce,
+    UnlinkRequest,
+    UnlinkResponse,
+    buildUnlinkRequest,
+    newUnlinkNonce,
+    signUnlink,
+    unlinkPath,
+    verifyUnlink,
+} from './unlink';
+export type { UnlinkVerification, VerifyUnlinkInput } from './unlink';
 export type { SigningContext } from './signing-input';
 export { checkTunnelReady, negotiateTunnel, parseEngineMessage, parseRelayMessage } from './tunnel/handshake';
 export {

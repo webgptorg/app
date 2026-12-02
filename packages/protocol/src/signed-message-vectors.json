@@ -24,5 +24,13 @@
     "bodySha256Hex": "9dec5992598df7746abb23dee636de74c084a155667d66324aff765e7a19839c",
     "signingInputHex": "7074626b2d73696700117074626b2d6865617274626561742d7631000000209dec5992598df7746abb23dee636de74c084a155667d66324aff765e7a19839c",
     "signatureHeader": "ed25519=sKS9aSyCncyzsTR4IKIzBGGTH66szW98L9cf3HQIRSulLCuODOs0BKcZNijBN1NB8WfnlQBPwvzah_kabVStBQ"
+  },
+  "unlink": {
+    "description": "POST /v1/engines/{engineId}/unlink. Ptbk-Signature = ed25519=<base64url Ed25519 over signingInput('ptbk-unlink-v1', origin as UTF-8, raw 32-byte SHA-256 of the body)>; origin is the dashboard's serialized origin, no trailing slash.",
+    "origin": "https://app.ptbk.io",
+    "body": "{\"v\":1,\"engineId\":\"eh7ddx5bksrgcytl7bkai36se4\",\"ts\":\"2026-10-16T12:00:00Z\",\"nonce\":\"AAECAwQFBgcICQoLDA0ODw\"}",
+    "bodySha256Hex": "b2d3d7c182720b72b31894dac46634a841a5f0305be93d5b360da809981f389d",
+    "signingInputHex": "7074626b2d736967000e7074626b2d756e6c696e6b2d76310000001368747470733a2f2f6170702e7074626b2e696f00000020b2d3d7c182720b72b31894dac46634a841a5f0305be93d5b360da809981f389d",
+    "signatureHeader": "ed25519=Cmtk2GXLfTNfuZeoCvnmD-aqewKOo-ZM9ggGJ_ISb4GnQdejTMFL9FUekomk4c58TTtL7XqRiYxnashHDVwDBg"
   }
 }
