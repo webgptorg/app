@@ -1,8 +1,8 @@
 {
-  "id": "16fc50af-699c-474c-aafd-06c13e7cbcb4",
-  "prevId": "9369c3c4-2e63-488c-ba23-686ac0657369",
   "version": "6",
   "dialect": "sqlite",
+  "id": "4bf07f7b-f80b-4e39-a88d-b4c055c66f1e",
+  "prevId": "9369c3c4-2e63-488c-ba23-686ac0657369",
   "tables": {
     "access_tickets": {
       "name": "access_tickets",
@@ -182,15 +182,15 @@
         "billing_customers_org_id_organizations_id_fk": {
           "name": "billing_customers_org_id_organizations_id_fk",
           "tableFrom": "billing_customers",
+          "tableTo": "organizations",
           "columnsFrom": [
             "org_id"
           ],
-          "tableTo": "organizations",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -492,15 +492,15 @@
         "engine_hostnames_engine_id_engines_engine_id_fk": {
           "name": "engine_hostnames_engine_id_engines_engine_id_fk",
           "tableFrom": "engine_hostnames",
+          "tableTo": "engines",
           "columnsFrom": [
             "engine_id"
           ],
-          "tableTo": "engines",
           "columnsTo": [
             "engine_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -511,6 +511,59 @@
           "value": "\"engine_hostnames\".\"status\" in ('pending-dns', 'active')"
         }
       }
+    },
+    "engine_tombstones": {
+      "name": "engine_tombstones",
+      "columns": {
+        "engine_id": {
+          "name": "engine_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "public_key": {
+          "name": "public_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "hostname": {
+          "name": "hostname",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "engine_tombstones_public_key_unique": {
+          "name": "engine_tombstones_public_key_unique",
+          "columns": [
+            "public_key"
+          ],
+          "isUnique": true
+        },
+        "engine_tombstones_hostname_unique": {
+          "name": "engine_tombstones_hostname_unique",
+          "columns": [
+            "hostname"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
     },
     "engines": {
       "name": "engines",
@@ -635,15 +688,15 @@
         "engines_org_id_organizations_id_fk": {
           "name": "engines_org_id_organizations_id_fk",
           "tableFrom": "engines",
+          "tableTo": "organizations",
           "columnsFrom": [
             "org_id"
           ],
-          "tableTo": "organizations",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -760,15 +813,15 @@
         "invites_org_id_organizations_id_fk": {
           "name": "invites_org_id_organizations_id_fk",
           "tableFrom": "invites",
+          "tableTo": "organizations",
           "columnsFrom": [
             "org_id"
           ],
-          "tableTo": "organizations",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -847,20 +900,6 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
-        },
-        "vps_resource_id": {
-          "name": "vps_resource_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "vps_provider": {
-          "name": "vps_provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
         }
       },
       "indexes": {
@@ -885,23 +924,23 @@
             "org_id",
             "expires_at"
           ],
-          "where": "\"link_codes\".\"used_at\" is null",
-          "isUnique": false
+          "isUnique": false,
+          "where": "\"link_codes\".\"used_at\" is null"
         }
       },
       "foreignKeys": {
         "link_codes_org_id_organizations_id_fk": {
           "name": "link_codes_org_id_organizations_id_fk",
           "tableFrom": "link_codes",
+          "tableTo": "organizations",
           "columnsFrom": [
             "org_id"
           ],
-          "tableTo": "organizations",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1005,28 +1044,28 @@
         "memberships_org_id_organizations_id_fk": {
           "name": "memberships_org_id_organizations_id_fk",
           "tableFrom": "memberships",
+          "tableTo": "organizations",
           "columnsFrom": [
             "org_id"
           ],
-          "tableTo": "organizations",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "memberships_user_id_users_id_fk": {
           "name": "memberships_user_id_users_id_fk",
           "tableFrom": "memberships",
+          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1078,28 +1117,28 @@
         "notification_preferences_user_id_users_id_fk": {
           "name": "notification_preferences_user_id_users_id_fk",
           "tableFrom": "notification_preferences",
+          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "notification_preferences_org_id_organizations_id_fk": {
           "name": "notification_preferences_org_id_organizations_id_fk",
           "tableFrom": "notification_preferences",
+          "tableTo": "organizations",
           "columnsFrom": [
             "org_id"
           ],
-          "tableTo": "organizations",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1224,8 +1263,8 @@
             "engine_id",
             "kind"
           ],
-          "where": "\"notifications\".\"closed_at\" is null and \"notifications\".\"engine_id\" is not null",
-          "isUnique": true
+          "isUnique": true,
+          "where": "\"notifications\".\"closed_at\" is null and \"notifications\".\"engine_id\" is not null"
         },
         "notifications_open_org_idx": {
           "name": "notifications_open_org_idx",
@@ -1234,8 +1273,8 @@
             "org_id",
             "kind"
           ],
-          "where": "\"notifications\".\"closed_at\" is null and \"notifications\".\"engine_id\" is null",
-          "isUnique": true
+          "isUnique": true,
+          "where": "\"notifications\".\"closed_at\" is null and \"notifications\".\"engine_id\" is null"
         },
         "notifications_target_idx": {
           "name": "notifications_target_idx",
@@ -1251,8 +1290,8 @@
           "columns": [
             "due_at"
           ],
-          "where": "\"notifications\".\"closed_at\" is null and \"notifications\".\"due_at\" is not null",
-          "isUnique": false
+          "isUnique": false,
+          "where": "\"notifications\".\"closed_at\" is null and \"notifications\".\"due_at\" is not null"
         },
         "notifications_closed_idx": {
           "name": "notifications_closed_idx",
@@ -1266,28 +1305,28 @@
         "notifications_org_id_organizations_id_fk": {
           "name": "notifications_org_id_organizations_id_fk",
           "tableFrom": "notifications",
+          "tableTo": "organizations",
           "columnsFrom": [
             "org_id"
           ],
-          "tableTo": "organizations",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "notifications_user_id_users_id_fk": {
           "name": "notifications_user_id_users_id_fk",
           "tableFrom": "notifications",
+          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1345,6 +1384,14 @@
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
+        },
+        "actor_kind": {
+          "name": "actor_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'user'"
         }
       },
       "indexes": {
@@ -1361,15 +1408,15 @@
         "org_audit_log_org_id_organizations_id_fk": {
           "name": "org_audit_log_org_id_organizations_id_fk",
           "tableFrom": "org_audit_log",
+          "tableTo": "organizations",
           "columnsFrom": [
             "org_id"
           ],
-          "tableTo": "organizations",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1520,15 +1567,15 @@
         "passkeys_user_id_users_id_fk": {
           "name": "passkeys_user_id_users_id_fk",
           "tableFrom": "passkeys",
+          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1585,15 +1632,15 @@
         "public_face_checks_engine_id_engines_engine_id_fk": {
           "name": "public_face_checks_engine_id_engines_engine_id_fk",
           "tableFrom": "public_face_checks",
+          "tableTo": "engines",
           "columnsFrom": [
             "engine_id"
           ],
-          "tableTo": "engines",
           "columnsTo": [
             "engine_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1644,15 +1691,15 @@
         "relay_presence_relay_id_relay_presence_reports_relay_id_fk": {
           "name": "relay_presence_relay_id_relay_presence_reports_relay_id_fk",
           "tableFrom": "relay_presence",
+          "tableTo": "relay_presence_reports",
           "columnsFrom": [
             "relay_id"
           ],
-          "tableTo": "relay_presence_reports",
           "columnsTo": [
             "relay_id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -1838,28 +1885,28 @@
         "sessions_user_id_users_id_fk": {
           "name": "sessions_user_id_users_id_fk",
           "tableFrom": "sessions",
+          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "sessions_active_org_id_organizations_id_fk": {
           "name": "sessions_active_org_id_organizations_id_fk",
           "tableFrom": "sessions",
+          "tableTo": "organizations",
           "columnsFrom": [
             "active_org_id"
           ],
-          "tableTo": "organizations",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1985,15 +2032,15 @@
         "subscriptions_org_id_organizations_id_fk": {
           "name": "subscriptions_org_id_organizations_id_fk",
           "tableFrom": "subscriptions",
+          "tableTo": "organizations",
           "columnsFrom": [
             "org_id"
           ],
-          "tableTo": "organizations",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2054,28 +2101,28 @@
         "team_members_team_id_teams_id_fk": {
           "name": "team_members_team_id_teams_id_fk",
           "tableFrom": "team_members",
+          "tableTo": "teams",
           "columnsFrom": [
             "team_id"
           ],
-          "tableTo": "teams",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         },
         "team_members_user_id_users_id_fk": {
           "name": "team_members_user_id_users_id_fk",
           "tableFrom": "team_members",
+          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -2142,18 +2189,65 @@
         "teams_org_id_organizations_id_fk": {
           "name": "teams_org_id_organizations_id_fk",
           "tableFrom": "teams",
+          "tableTo": "organizations",
           "columnsFrom": [
             "org_id"
           ],
-          "tableTo": "organizations",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "unlink_nonces": {
+      "name": "unlink_nonces",
+      "columns": {
+        "engine_id": {
+          "name": "engine_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "nonce": {
+          "name": "nonce",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "unlink_nonces_expires_at_idx": {
+          "name": "unlink_nonces_expires_at_idx",
+          "columns": [
+            "expires_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "unlink_nonces_engine_id_nonce_pk": {
+          "columns": [
+            "engine_id",
+            "nonce"
+          ],
+          "name": "unlink_nonces_engine_id_nonce_pk"
+        }
+      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
@@ -2266,15 +2360,15 @@
         "usage_daily_engines_org_id_organizations_id_fk": {
           "name": "usage_daily_engines_org_id_organizations_id_fk",
           "tableFrom": "usage_daily_engines",
+          "tableTo": "organizations",
           "columnsFrom": [
             "org_id"
           ],
-          "tableTo": "organizations",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -2363,15 +2457,15 @@
         "usage_daily_meters_org_id_organizations_id_fk": {
           "name": "usage_daily_meters_org_id_organizations_id_fk",
           "tableFrom": "usage_daily_meters",
+          "tableTo": "organizations",
           "columnsFrom": [
             "org_id"
           ],
-          "tableTo": "organizations",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -2439,28 +2533,28 @@
         "usage_daily_people_org_id_organizations_id_fk": {
           "name": "usage_daily_people_org_id_organizations_id_fk",
           "tableFrom": "usage_daily_people",
+          "tableTo": "organizations",
           "columnsFrom": [
             "org_id"
           ],
-          "tableTo": "organizations",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "usage_daily_people_user_id_users_id_fk": {
           "name": "usage_daily_people_user_id_users_id_fk",
           "tableFrom": "usage_daily_people",
+          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {
@@ -2564,28 +2658,28 @@
         "usage_events_org_id_organizations_id_fk": {
           "name": "usage_events_org_id_organizations_id_fk",
           "tableFrom": "usage_events",
+          "tableTo": "organizations",
           "columnsFrom": [
             "org_id"
           ],
-          "tableTo": "organizations",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "cascade"
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         },
         "usage_events_user_id_users_id_fk": {
           "name": "usage_events_user_id_users_id_fk",
           "tableFrom": "usage_events",
+          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
-          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2818,15 +2912,15 @@
         "website_license_snapshots_org_id_organizations_id_fk": {
           "name": "website_license_snapshots_org_id_organizations_id_fk",
           "tableFrom": "website_license_snapshots",
+          "tableTo": "organizations",
           "columnsFrom": [
             "org_id"
           ],
-          "tableTo": "organizations",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2878,15 +2972,15 @@
         "website_links_org_id_organizations_id_fk": {
           "name": "website_links_org_id_organizations_id_fk",
           "tableFrom": "website_links",
+          "tableTo": "organizations",
           "columnsFrom": [
             "org_id"
           ],
-          "tableTo": "organizations",
           "columnsTo": [
             "id"
           ],
-          "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "no action",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -2945,38 +3039,14 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "checkConstraints": {}
-    },
-    "vps_oauth_clients": {
-      "name": "vps_oauth_clients",
-      "columns": {
-        "callback": {
-          "name": "callback",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "client_id": {
-          "name": "client_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
     }
   },
   "views": {},
   "enums": {},
   "_meta": {
-    "columns": {},
     "schemas": {},
-    "tables": {}
+    "tables": {},
+    "columns": {}
   },
   "internal": {
     "indexes": {}

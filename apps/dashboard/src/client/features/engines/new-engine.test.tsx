@@ -564,7 +564,7 @@ describe('new engine page', () => {
             expect(screen.getByText(HOSTNAME)).toBeTruthy();
             expect(
                 screen.getByText(
-                    'Your terminal shows the same fingerprint. If they differ, this is not your project: revoke it from its page and link yours with a new code.',
+                    'Your terminal shows the same fingerprint. If they differ, this is not your project: remove it from its page and link yours with a new code.',
                 ),
             ).toBeTruthy();
             expect(await screen.findByText("Waiting for the project's first heartbeat.")).toBeTruthy();

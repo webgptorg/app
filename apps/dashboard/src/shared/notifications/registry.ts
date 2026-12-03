@@ -4,6 +4,7 @@ import { agentWaitingKind, taskFailedKind, toolSignInKind } from './kinds/engine
 import { joinRequestKind } from './kinds/join-request';
 import { peopleChangeKind } from './kinds/people-change';
 import { planLimitKind } from './kinds/plan-limit';
+import { projectRemovedKind } from './kinds/project-removed';
 import { projectStatusKind } from './kinds/project-status';
 import { updateWaitingKind } from './kinds/update-waiting';
 import type {
@@ -21,6 +22,7 @@ export const NOTIFICATION_KINDS = {
     'join-request': joinRequestKind,
     'people-change': peopleChangeKind,
     'plan-limit': planLimitKind,
+    'project-removed': projectRemovedKind,
     'agent-waiting': agentWaitingKind,
     'task-failed': taskFailedKind,
     'tool-sign-in': toolSignInKind,

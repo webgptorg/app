@@ -20,6 +20,8 @@ import { createAuthorizer, type PolicyTable } from '../domain/authz/authorizer';
 import type { BillingStore } from '../domain/billing/billing-store';
 import type { CustomHostnameStore } from '../domain/custom-hostnames/custom-hostname-store';
 import type { PlatformEngineStore } from '../domain/engines/platform-engine-store';
+import type { UnlinkNonceStore } from '../domain/engines/unlink-nonce-store';
+import { createMemoryUnlinkNonceStore } from './memory-unlink-nonce-store';
 import type { EngineStore } from '../domain/registration/engine-store';
 import type { LinkCodeStore } from '../domain/registration/link-code-store';
 import type { EngineHostnameStore } from '../domain/registry/engine-hostname-store';
@@ -41,6 +43,9 @@ import type { HeartbeatEngineReader } from '../domain/status/heartbeat-engine-re
 import type { RouteContract } from '../shared/api/contract';
 import { syntheticWebhookSecret, TEST_OFF_PLAN, TEST_PLANS } from './billing-fixtures';
 import { createFixedEntitlements } from '../domain/billing/entitlements';
+import { ADVISORY_ORG_PLANS, createFixedOrgPlans, createSubscriptionOrgPlans } from '../domain/billing/org-plans';
+import type { OrganizationDirectoryStore } from '../domain/admin/organization-directory';
+import { createMemoryOrganizationDirectoryStore } from './memory-organization-directory-store';
 import { createAdvisoryEntitlements } from '../domain/licensing/advisory-entitlements';
 import type { WebsiteLicensingStore } from '../domain/licensing/website-licensing-store';
 import { createFakeWebsite, FAKE_HANDOFF_URL, type FakeWebsite } from './fake-website';
@@ -197,6 +202,8 @@ export function createAuthHarness(options: {
         readonly engines: EngineStore;
         readonly platformEngines: PlatformEngineStore;
     };
+    /** In memory unless given (the D1 store, in the workers project). */
+    readonly unlinkNonces?: UnlinkNonceStore;
     /** Default to in-memory ones; the registry reader then reads the registration stores' engines. */
     readonly relayTokens?: RelayTokenStore;
     readonly registry?: RegistryReader;
@@ -226,6 +233,8 @@ export function createAuthHarness(options: {
     /** The meters' store; by default one over the harness's in-memory stores. */
     readonly metering?: MeteringStore;
     readonly vpsProviders?: NonNullable<DashboardDeps['vpsProviders']>;
+    /** The staff console's reads (D-44); in memory over the harness's own state unless given. */
+    readonly organizationDirectory?: OrganizationDirectoryStore;
     readonly engineInstallation?: EngineInstallRelease;
     readonly installReleases?: EngineInstallReleaseSource;
 }): AuthHarness {
@@ -283,9 +292,10 @@ export function createAuthHarness(options: {
               : { BILLING_PLANS: TEST_PLANS, STRIPE_WEBHOOK_SECRET: webhookSecret }),
         ...(options.heartbeat === undefined ? {} : { HEARTBEAT: options.heartbeat }),
     });
+    const catalogue = createPlanCatalogue(planCatalogueSchema.parse(TEST_PLANS));
     const testBilling = createTestBilling({
         clock,
-        catalogue: createPlanCatalogue(planCatalogueSchema.parse(TEST_PLANS)),
+        catalogue,
         dashboardOrigin: ORIGIN,
         logger,
         webhookSecret,
@@ -359,10 +369,18 @@ export function createAuthHarness(options: {
         links: authLinks(ORIGIN),
         devOutbox: options.email === 'cloudflare' ? null : outbox,
         ...(config.billing.adapter === 'off'
-            ? { billing: null, entitlements: createFixedEntitlements(config.billing.grant) }
+            ? {
+                  billing: null,
+                  entitlements: createFixedEntitlements(config.billing.grant),
+                  orgPlans: createFixedOrgPlans(config.billing.grant),
+              }
             : config.billing.adapter === 'website'
-              ? { billing: null, entitlements: createAdvisoryEntitlements() }
-              : { billing: testBilling.billing, entitlements: testBilling.entitlements }),
+              ? { billing: null, entitlements: createAdvisoryEntitlements(), orgPlans: ADVISORY_ORG_PLANS }
+              : {
+                    billing: testBilling.billing,
+                    entitlements: testBilling.entitlements,
+                    orgPlans: createSubscriptionOrgPlans({ store: testBilling.store, catalogue }),
+                }),
         licensing:
             config.licenses === null
                 ? null
@@ -376,6 +394,7 @@ export function createAuthHarness(options: {
         teams,
         memberKey: memberKeySource(config.memberKeySeed),
         platformEngines: registration.platformEngines,
+        unlinkNonces: options.unlinkNonces ?? createMemoryUnlinkNonceStore(),
         relayTokens: options.relayTokens ?? createMemoryRelayTokenStore(),
         registry: options.registry ?? createMemoryRegistryReader(registration.engines),
         engineHostnames: customHostnames,
@@ -386,7 +405,23 @@ export function createAuthHarness(options: {
         relayPresence,
         usage: usageRecorder,
         metering,
+        organizationDirectory:
+            options.organizationDirectory ??
+            createMemoryOrganizationDirectoryStore({
+                orgs: () => authState?.orgs.values() ?? [],
+                users: () => authState?.users.values() ?? [],
+                memberships: () => authState?.memberships ?? [],
+                activeDays: () => [
+                    ...[...usage.state.engineDays.values()].map(({ orgId, day }) => ({ orgId, day })),
+                    ...[...usage.state.people].map((key) => {
+                        const [day = '', orgId = ''] = key.split('|');
+                        return { orgId, day };
+                    }),
+                ],
+                meterDays: () => ('days' in metering ? (metering as MemoryMeteringStore).days.values() : []),
+            }),
         notifications,
+        recipients: directory,
         notificationStore,
         unsubscribeTokens,
     };

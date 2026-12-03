@@ -59,6 +59,16 @@ describe('createFsIdentityStore', () => {
         expect(verifyEd25519(identity.publicKey, message, await identity.sign(message))).toBe(true);
     });
 
+    it('replaces the key with a new 0600 one, which later starts load', async () => {
+        const first = await createFsIdentityStore(dataDir).loadOrCreate();
+        const oldPem = await readFile(keyPath, 'utf8');
+        const replaced = await createFsIdentityStore(dataDir).replace();
+        expect(replaced.engineId).not.toBe(first.engineId);
+        expect(await readFile(keyPath, 'utf8')).not.toBe(oldPem);
+        expect(await modeOf(keyPath)).toBe(0o600);
+        expect((await createFsIdentityStore(dataDir).loadOrCreate()).engineId).toBe(replaced.engineId);
+    });
+
     it('keeps one key when two first starts race', async () => {
         const [a, b] = await Promise.all([
             createFsIdentityStore(dataDir).loadOrCreate(),

@@ -222,7 +222,7 @@ export function bindTeamRoutes(
         );
         return {
             kind: 'ok',
-            body: await resolveLinkCodeView(deps, outcome, request.signal),
+            body: await resolveLinkCodeView(deps, outcome, request.signal, { forTeam: true }),
         };
     });
 

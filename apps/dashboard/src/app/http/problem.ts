@@ -15,7 +15,7 @@ const TITLES: Readonly<Record<ProblemStatus, string>> = {
 };
 
 /** RFC 9457 extension members a route may add; each is declared in the problem schema. */
-export type ProblemExtensions = Pick<Problem, 'serverTime'>;
+export type ProblemExtensions = Pick<Problem, 'serverTime' | 'reason'>;
 
 export function problemResponse(
     status: ProblemStatus,

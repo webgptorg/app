@@ -32,9 +32,7 @@ describeEngineFlows(
         return rows.results.flatMap((row) => Object.values(row));
     },
     async (_, engineId) => {
-        await env.DB.prepare(
-            "UPDATE engines SET status = 'suspended', status_reason = 'owner-revoked' WHERE engine_id = ?",
-        )
+        await env.DB.prepare("UPDATE engines SET status = 'suspended', status_reason = 'removed' WHERE engine_id = ?")
             .bind(engineId)
             .run();
     },

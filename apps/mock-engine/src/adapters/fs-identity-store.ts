@@ -13,6 +13,7 @@ import {
     ensurePrivateDirectory,
     lstatOrNull,
     privacyProblem,
+    replacePrivateFile,
     syncDirectory,
     writeNewPrivateFile,
 } from './private-files';
@@ -52,10 +53,14 @@ function toPem(pkcs8: ArrayBuffer): string {
  * the directory are synced before the key is used, so a crash cannot leave an engine registered with a key it lost.
  */
 async function createKey(path: string): Promise<void> {
+    await writeNewPrivateFile(path, await newKeyPem());
+    await syncDirectory(dirname(path));
+}
+
+async function newKeyPem(): Promise<string> {
     // Extractable only for this one export; the key is imported non-extractable when loaded.
     const keyPair = await generateEd25519KeyPair({ extractable: true });
-    await writeNewPrivateFile(path, toPem(await crypto.subtle.exportKey('pkcs8', keyPair.privateKey)));
-    await syncDirectory(dirname(path));
+    return toPem(await crypto.subtle.exportKey('pkcs8', keyPair.privateKey));
 }
 
 function parseKey(pem: string): { readonly der: Buffer; readonly jwk: JsonWebKey } | null {
@@ -99,6 +104,13 @@ export function createFsIdentityStore(dataDir: string, options: FsIdentityStoreO
             );
             if ((await lstatOrNull(keyPath)) === null) await createKey(keyPath);
             assertPrivate(privacyProblem(await lstat(keyPath), key, uid));
+            return loadKey(keyPath);
+        },
+        async replace() {
+            assertPrivate(
+                await ensurePrivateDirectory({ label: 'PTBK_DATA_DIR', path: dataDir, kind: 'directory' }, uid),
+            );
+            await replacePrivateFile(keyPath, await newKeyPem());
             return loadKey(keyPath);
         },
     };

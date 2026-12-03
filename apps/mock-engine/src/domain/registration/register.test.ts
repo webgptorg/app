@@ -47,6 +47,10 @@ function counting(api: DashboardApi): DashboardApi & { readonly calls: () => num
             calls++;
             return api.heartbeat(engineId, rawBody, signature, signal);
         },
+        unlink(engineId, rawBody, signature, signal) {
+            calls++;
+            return api.unlink(engineId, rawBody, signature, signal);
+        },
         calls: () => calls,
     };
 }
@@ -258,6 +262,7 @@ describe('registerEngine', () => {
             const invalid: DashboardApi = {
                 register: (): Promise<RegisterCall> => Promise.resolve({ kind: 'invalid-response', status: 200 }),
                 heartbeat: (...args) => dashboard.api.heartbeat(...args),
+                unlink: (...args) => dashboard.api.unlink(...args),
             };
             expect(await registerEngine(deps(dashboard.issueLinkCode('org-a'), { api: invalid }))).toEqual({
                 kind: 'refused-response',
@@ -301,6 +306,7 @@ describe('registerEngine', () => {
             const failing: DashboardApi = {
                 register: (): Promise<RegisterCall> => Promise.resolve({ kind: 'unavailable', status: 502 }),
                 heartbeat: (...args) => dashboard.api.heartbeat(...args),
+                unlink: (...args) => dashboard.api.unlink(...args),
             };
             expect(await registerEngine(deps(dashboard.issueLinkCode('org-a'), { api: failing }))).toEqual({
                 kind: 'unavailable',

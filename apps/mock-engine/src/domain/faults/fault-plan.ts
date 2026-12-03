@@ -19,7 +19,7 @@ export const FaultPlan = z.strictObject({
             min: z.int().min(0).max(MAX_LATENCY_MS),
             max: z.int().min(0).max(MAX_LATENCY_MS),
         })
-        .refine(({ min, max }) => min <= max, { message: 'min must not exceed max', path: ['max'] })
+        .refine(({ min, max }) => min <= max, { error: 'min must not exceed max', path: ['max'] })
         .default({ min: 0, max: 0 }),
     errorRate: rate.default(0),
     errorStatus: z.union([z.literal(500), z.literal(502), z.literal(503)]).default(503),

@@ -23,8 +23,8 @@ export const DASHBOARD_POLICY = {
     'engine.read': { scope: 'org', orgRoles: EVERYONE, ...PLAIN },
     // The owner's own name for an engine (D-06): account metadata, audited, never sent to the engine.
     'engine.rename': { scope: 'org', orgRoles: MANAGERS, ...PLAIN },
-    // Permanent: relays stop routing the engine ID, and recovery is a new engine identity (D-06).
-    'engine.revoke': { scope: 'org', orgRoles: MANAGERS, ...SENSITIVE_STEP_UP },
+    // Permanent for the project's identity (ADR 0028): relays stop routing it, and linking again makes a new one.
+    'engine.remove': { scope: 'org', orgRoles: MANAGERS, ...SENSITIVE_STEP_UP },
     // Teams (ADR 0018). Members see and leave their own teams; the handlers narrow `team.read` to them.
     'team.read': { scope: 'org', orgRoles: EVERYONE, ...PLAIN },
     'team.leave': { scope: 'org', orgRoles: EVERYONE, ...PLAIN },
@@ -50,6 +50,8 @@ export const DASHBOARD_POLICY = {
     'invite.accept': { scope: 'self', ...PLAIN },
     // Read-only list of organizations in a problem state; acting on one (suspension, I-05) needs its own step-up action.
     'admin.billing.read': { scope: 'platform', ...PLAIN },
+    // Every organization's owners, plan or licence and meter readings against its limits, for sales (D-44).
+    'admin.organizations.read': { scope: 'platform', ...PLAIN },
     // Any organization's engine with its status, for abuse handling (I-05).
     'admin.engine.read': { scope: 'platform', ...PLAIN },
     // Suspend and unsuspend an engine for abuse or non-payment (I-05); audited, with the admin's reason.
@@ -59,7 +61,6 @@ export const DASHBOARD_POLICY = {
     // Attach, DNS-check and remove an Enterprise customer's hostname (D-08); every change is audited.
     'admin.hostnames.manage': { scope: 'platform', ...STEP_UP },
     // No routes yet; listed now so the recovery cooldown covers them from day one.
-    'engine.remove': { scope: 'org', orgRoles: MANAGERS, ...SENSITIVE },
     'engine.hostnames.manage': { scope: 'org', orgRoles: MANAGERS, ...SENSITIVE },
     'billing.owner.change': { scope: 'org', orgRoles: ['owner'], ...SENSITIVE },
     // The person's own notifications and preferences in the active organization (D-41); handlers read and write only

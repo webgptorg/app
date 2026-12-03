@@ -34,6 +34,8 @@ export interface FakeRecipientDirectory extends RecipientDirectory {
             readonly hostname: string;
             readonly active?: boolean;
             readonly linker?: UserId;
+            /** Only for a removed project: who removed it, as the audit log says. */
+            readonly removedBy?: string | null;
         },
     ): void;
     setOrgName(orgId: OrgId, name: string | null): void;
@@ -45,7 +47,10 @@ export interface FakeRecipientDirectory extends RecipientDirectory {
 /** The directory's rules over hand-made people, for unit tests. */
 export function createFakeRecipientDirectory(): FakeRecipientDirectory {
     const people = new Map<OrgId, readonly FakePerson[]>();
-    const projects = new Map<string, { label: string; hostname: string; active: boolean; linker: UserId | null }>();
+    const projects = new Map<
+        string,
+        { label: string; hostname: string; active: boolean; linker: UserId | null; removedBy?: string | null }
+    >();
     const orgNames = new Map<OrgId, string | null>();
     const requesters = new Map<EngineId, readonly string[]>();
     let failing = false;
@@ -79,6 +84,7 @@ export function createFakeRecipientDirectory(): FakeRecipientDirectory {
                 hostname: project.hostname,
                 active: project.active ?? true,
                 linker: project.linker ?? null,
+                ...(project.removedBy === undefined ? {} : { removedBy: project.removedBy }),
             }),
         setOrgName: (orgId, name) => orgNames.set(orgId, name),
         setRequesters: (engineId, emails) => requesters.set(engineId, emails),
@@ -103,7 +109,15 @@ export function createFakeRecipientDirectory(): FakeRecipientDirectory {
             const project = projects.get(`${orgId}|${engineId}`);
             return project === undefined
                 ? null
-                : { orgName, project: { label: project.label, hostname: project.hostname, active: project.active } };
+                : {
+                      orgName,
+                      project: {
+                          label: project.label,
+                          hostname: project.hostname,
+                          active: project.active,
+                          ...(project.removedBy === undefined ? {} : { removedBy: project.removedBy }),
+                      },
+                  };
         },
         async waitingRequesters(engineId) {
             await check();

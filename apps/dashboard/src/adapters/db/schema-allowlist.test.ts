@@ -11,9 +11,13 @@ const ALLOWLIST: Readonly<Record<string, readonly string[]>> = {
     billing_customers: ['org_id', 'stripe_customer_id', 'created_at'],
     // Insert-only record of platform admin actions: who, what, on which target, why. No engine content.
     admin_audit_log: ['id', 'admin_user_id', 'action', 'target_type', 'target_id', 'reason', 'created_at'],
-    // Insert-only record of what organization members did to the organization's resources (D-06: engine revocation):
-    // who, what, on which target. No engine content, no free text.
-    org_audit_log: ['id', 'org_id', 'actor_user_id', 'action', 'target_type', 'target_id', 'created_at'],
+    // Insert-only record of what organization members did to the organization's resources (D-06: engine revocation),
+    // or an engine to itself (ADR 0028: its unlink): who, what, on which target. No engine content, no free text.
+    org_audit_log: ['id', 'org_id', 'actor_user_id', 'action', 'target_type', 'target_id', 'created_at', 'actor_kind'],
+    // A removed engine's identity, kept for good (ADR 0028): its ID, public key and the hostname derived from it.
+    engine_tombstones: ['engine_id', 'public_key', 'hostname', 'removed_at'],
+    // Unlink nonces seen within their 5-minute lifetime (ADR 0028): random, never secret, nothing about the engine.
+    unlink_nonces: ['engine_id', 'nonce', 'expires_at'],
     // Signup and recovery links: the token only as SHA-256, the address it was sent to, 15-minute lifetime.
     email_tokens: ['token_hash', 'purpose', 'email', 'user_id', 'created_at', 'expires_at', 'used_at'],
     // Certificates for the engine domain from Certificate Transparency (I-05): public metadata only, the names, the

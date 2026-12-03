@@ -14,11 +14,12 @@ export async function resolveLinkCodeView(
     deps: Pick<DashboardDeps, 'config' | 'installReleases'>,
     issued: Issued,
     signal: AbortSignal,
+    { forTeam = false }: { readonly forTeam?: boolean } = {},
 ): Promise<LinkCodeView> {
     const configured = deps.config.engineInstallation;
-    if (configured === undefined) return issuedLinkCodeView(deps.config, issued);
+    if (configured === undefined) return issuedLinkCodeView(deps.config, issued, forTeam);
     const release = await deps.installReleases.current(configured, signal);
-    return issuedLinkCodeView({ ...deps.config, engineInstallation: release }, issued);
+    return issuedLinkCodeView({ ...deps.config, engineInstallation: release }, issued, forTeam);
 }
 
 /** The view of a code just issued: the code, its link URL and each install tab with one of them filled in. */
@@ -28,6 +29,7 @@ export function issuedLinkCodeView(
         'dashboardOrigin' | 'installCommands' | 'installGuideUrl' | 'engineInstallation' | 'digitalOcean'
     >,
     issued: Issued,
+    forTeam = false,
 ): LinkCodeView {
     // Engines take only https:// link URLs; config refuses {linkUrl} on a plain-http (dev) origin.
     const linkUrl = config.dashboardOrigin.startsWith('https://')
@@ -42,7 +44,7 @@ export function issuedLinkCodeView(
     return {
         linkCodeId: issued.linkCodeId,
         linkCode: issued.linkCode,
-        ...(linkUrl !== null && config.engineInstallation?.digitalOceanOwner
+        ...(!forTeam && linkUrl !== null && config.engineInstallation?.digitalOceanOwner
             ? {
                   vpsProviders: [{ provider: 'digitalocean' as const, referralUrl: config.digitalOcean?.referralUrl }],
               }

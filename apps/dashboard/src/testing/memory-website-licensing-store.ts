@@ -79,6 +79,9 @@ export function createMemoryWebsiteLicensingStore(
         ownerEmails(orgId) {
             return Promise.resolve([...ownerEmailsOf(orgId)].sort());
         },
+        listLicenses() {
+            return Promise.resolve(new Map([...licenses].map(([orgId, stored]) => [orgId as OrgId, stored])));
+        },
         readLicense(orgId) {
             return Promise.resolve(licenses.get(orgId) ?? null);
         },

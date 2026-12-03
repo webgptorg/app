@@ -95,7 +95,7 @@ export function VpsProgress({ link, provider }: { readonly link: string; readonl
     }, [deadline, now]);
     const timedOut = deadline !== undefined && deadline === expiredDeadline;
     const status = useQuery({
-        ...linkCodeQuery(api, link),
+        ...linkCodeQuery(api, link, undefined),
         refetchInterval: (q) => (q.state.data?.status === 'pending' && !timedOut ? LINK_POLL_MS : false),
     });
     const linked = status.data?.status === 'linked' ? status.data : null;

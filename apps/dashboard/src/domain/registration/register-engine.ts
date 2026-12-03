@@ -8,13 +8,14 @@ import {
     type OwnerSetupCommitment,
     type RegisterEngineRequest,
     type RegisterEngineResponse,
+    type SuspensionReason,
 } from '@ptbk/protocol';
 
 import { sha256Hex } from '../auth/secrets';
 import type { Clock } from '../ports/clock';
 import type { Logger } from '../ports/logger';
 import type { EngineCreationPolicy } from './engine-creation-policy';
-import type { EngineStore } from './engine-store';
+import { LEGACY_OWNER_REVOKED, suspensionReason, type EngineStore } from './engine-store';
 import type { LinkCodeStore } from './link-code-store';
 import { newTeamId, type OrgId } from '../ids';
 import type { Random } from '../ports/random';
@@ -24,7 +25,7 @@ import { teamNameSchema } from '../../shared/team-name';
 
 export interface RegisterEngineDeps {
     readonly linkCodes: Pick<LinkCodeStore, 'findRedeemable' | 'redeemForNewEngine' | 'redeemForExistingEngine'>;
-    readonly engines: Pick<EngineStore, 'findForRegistration'>;
+    readonly engines: Pick<EngineStore, 'findForRegistration' | 'isTombstoned' | 'settleLegacyRemoval'>;
     /** Every engine belongs to a team (ADR 0018); a new one joins the team its link code named. */
     readonly teams: Pick<TeamStore, 'bindNewEngine'>;
     readonly random: Random;
@@ -49,8 +50,8 @@ export type RegisterOutcome =
     /** One outcome for an unknown, expired and used code, so registration is no oracle for codes. */
     | { readonly kind: 'invalid-link-code' }
     | { readonly kind: 'bad-signature' }
-    /** Suspended by a platform admin or revoked by its owner. */
-    | { readonly kind: 'engine-suspended' }
+    /** Removed (ADR 0028), in this or any organization, or suspended by a platform admin; `reason` says which. */
+    | { readonly kind: 'engine-suspended'; readonly reason: SuspensionReason }
     /** The key's engine ID belongs to another organization; the code stays unused. */
     | { readonly kind: 'engine-exists' }
     | { readonly kind: 'not-entitled' }
@@ -90,10 +91,18 @@ async function attempt(
         return { kind: 'invalid-link-code' };
     }
     const { orgId, ownerSetupCommitment } = redeemable;
+    // A removed identity never comes back, whichever organization asks and even once its own is gone (ADR 0028).
+    if (await deps.engines.isTombstoned(engineId)) {
+        return { kind: 'engine-suspended', reason: 'removed' };
+    }
     const existing = await deps.engines.findForRegistration(engineId);
     if (existing !== null) {
-        if (existing.status === 'suspended') {
-            return { kind: 'engine-suspended' };
+        const reason = suspensionReason(existing);
+        if (reason !== null) {
+            if (existing.statusReason === LEGACY_OWNER_REVOKED) {
+                await deps.engines.settleLegacyRemoval(engineId);
+            }
+            return { kind: 'engine-suspended', reason };
         }
         if (existing.orgId !== orgId) {
             return { kind: 'engine-exists' };

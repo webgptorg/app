@@ -19,7 +19,7 @@ export interface TeamRecord {
     readonly name: TeamName;
     readonly createdAt: number;
     /**
-     * Its projects (ADR 0026): engines bound to it that were not removed (owner-revoked), oldest first. A
+     * Its projects (ADR 0026): engines bound to it that were not removed (ADR 0028), oldest first. A
      * platform-suspended one still counts.
      */
     readonly engineIds: readonly EngineId[];

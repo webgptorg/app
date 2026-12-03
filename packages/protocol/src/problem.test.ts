@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ProblemDetails, REGISTRATION_ERROR_CODE, TolerantProblemDetails } from './problem';
+import { ProblemDetails, REGISTRATION_ERROR_CODE, SuspensionReason, TolerantProblemDetails } from './problem';
 
 const problem = {
     type: 'https://ptbk.io/problems/invalid-link-code',
@@ -25,8 +25,25 @@ describe('ProblemDetails', () => {
         ['an empty title', { ...problem, title: '' }],
         ['a non-UTC serverTime', { ...problem, serverTime: '2026-10-16T12:00:00+02:00' }],
         ['a missing code', { type: problem.type, title: problem.title, status: problem.status }],
+        ['an unknown reason', { ...problem, code: 'engine-suspended', reason: 'deleted' }],
     ])('rejects %s', (_, value) => {
         expect(ProblemDetails.safeParse(value).success).toBe(false);
+    });
+
+    it('carries why an engine is refused (ADR 0028), and an old engine strips it', () => {
+        const removed = { ...problem, status: 403, code: 'engine-suspended', reason: 'removed' };
+        expect(ProblemDetails.parse(removed)).toEqual(removed);
+        expect(ProblemDetails.parse({ ...removed, reason: 'suspended' }).reason).toBe('suspended');
+        expect(TolerantProblemDetails.parse({ ...removed, later: 1 })).toEqual(removed);
+        expect(SuspensionReason.options).toEqual(['removed', 'suspended']);
+    });
+
+    it('reads an unknown reason as absent on the engine, keeping the code, and refuses it on the dashboard', () => {
+        const later = { ...problem, status: 403, code: 'engine-suspended', reason: 'archived' };
+        const parsed = TolerantProblemDetails.parse(later);
+        expect(parsed.code).toBe('engine-suspended');
+        expect(parsed.reason).toBeUndefined();
+        expect(ProblemDetails.safeParse(later).success).toBe(false);
     });
 
     it('lists the registration codes', () => {

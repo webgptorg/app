@@ -21,6 +21,8 @@ const STATUS: OperatorStatus = {
     ownerSetUp: false,
     heartbeat: { sentAt: '2026-10-26T10:31:02Z', answer: 'refused', status: 401, clockSkewS: -600 },
     addressGaps: [],
+    removed: null,
+    suspended: false,
 };
 
 function run(status: OperatorStatus | null, json: boolean) {
@@ -81,6 +83,25 @@ describe('statusLines', () => {
         expect(lines).toContain('Owner         set up');
         expect(lines).toContain('Heartbeat     none sent yet');
         expect(lines.at(-1)).toBe('Address       waiting for a relay connection and a certificate');
+    });
+
+    it('says that a removed engine was removed, where and when, and what the operator can do', () => {
+        const lines = statusLines({
+            ...STATUS,
+            mode: 'local',
+            relays: [],
+            removed: { dashboardUrl: 'https://app.ptbk.test', at: '2026-12-02T10:00:00Z' },
+        });
+        expect(lines).toContain('Link          removed from https://app.ptbk.test');
+        expect(lines.at(-1)).toBe(
+            'Removed from app.ptbk.test on 2026-12-02. Your data is still on this server. Link again: `mock-engine connect --link <code>` (a new identity and address). Uninstall: stop the engine; its data stays in PTBK_DATA_DIR.',
+        );
+    });
+
+    it('says that a suspended engine should contact support', () => {
+        expect(statusLines({ ...STATUS, suspended: true })).toContain(
+            'Link          linked to https://app.ptbk.test, but suspended by Promptbook; contact support',
+        );
     });
 
     it('describes every heartbeat answer', () => {

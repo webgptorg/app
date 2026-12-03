@@ -40,6 +40,17 @@ describe('issuedLinkCodeView', () => {
         expect(view.installCommands[1]?.id).toBe('connect');
         expect(view.installationOptions?.map((option) => option.kind)).toEqual(['command', 'ai', 'download']);
     });
+    it('offers DigitalOcean for organization pairing without adding it to team-admin pairing', () => {
+        const settings = {
+            ...config('https://app.ptbk.io', ['ptbk connect --link {linkUrl}']),
+            engineInstallation: { ...TEST_ENGINE_INSTALLATION, digitalOceanOwner: true as const },
+        };
+        expect(issuedLinkCodeView(settings, ISSUED).vpsProviders).toMatchObject([{ provider: 'digitalocean' }]);
+        const teamView = issuedLinkCodeView(settings, ISSUED, true);
+        expect(teamView.vpsProviders).toBeUndefined();
+        expect(teamView.installationOptions?.map((option) => option.kind)).toEqual(['command', 'ai', 'download']);
+    });
+
     it('fills in the link URL, single-quoted as the template has it, and the code', () => {
         const view = issuedLinkCodeView(
             config('https://app.ptbk.link', ["ptbk connect --link '{linkUrl}'", 'connect --link {linkCode} $&']),
