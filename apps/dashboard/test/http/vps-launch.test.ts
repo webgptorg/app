@@ -1,14 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { digitalOceanProvider } from '../../src/adapters/registration/digitalocean';
 import { sha256Hex } from '../../src/domain/auth/secrets';
-import { linkCodeIdSchema, orgIdSchema, userIdSchema } from '../../src/domain/ids';
+import { linkCodeIdSchema, orgIdSchema, teamIdSchema, userIdSchema } from '../../src/domain/ids';
 import { signUp } from '../../src/testing/auth-flows';
 import { createAuthHarness } from '../../src/testing/auth-harness';
 import { TEST_OFF_PLAN } from '../../src/testing/billing-fixtures';
 import { createMemoryAuthStore } from '../../src/testing/memory-auth-store';
 import { TEST_ENGINE_INSTALLATION } from '../../src/testing/install-fixtures';
 import { createTestEngine, engineRecord } from '../../src/testing/test-engine';
-import { sessionViewSchema, type LinkCodeView } from '../../src/shared/api/routes';
+import { linkCodeViewSchema, sessionViewSchema, teamViewSchema, type LinkCodeView } from '../../src/shared/api/routes';
 import { DIGITALOCEAN } from '../../src/shared/vps-catalog';
 
 async function fixture(scenario: 'ok' | 'price' | 'rejected' | 'unknown' | 'old' | 'no-grant', maxEngines = 3) {
@@ -98,6 +98,50 @@ describe('DigitalOcean launch', () => {
             reservation: { provider: 'digitalocean', resourceId: '123', startedAt: f.harness.clock.nowMs() },
         });
     });
+    it('offers cloud launch when an organization owner links into a team, without granting it to team admins', async () => {
+        const f = await fixture('ok');
+        const team = await f.browser.request('POST', '/api/teams', { name: 'Cloud test' });
+        expect(team.status).toBe(200);
+        const teamId = teamIdSchema.parse(teamViewSchema.parse((team.body as { team: unknown }).team).teamId);
+        const teamPath = '/api/teams/' + teamId;
+        const issuedByOwner = await f.browser.request('POST', teamPath + '/link-codes');
+        expect(issuedByOwner.status).toBe(200);
+        const ownerCode = linkCodeViewSchema.parse(issuedByOwner.body);
+        expect(ownerCode.vpsProviders).toEqual([{ provider: 'digitalocean' }]);
+        const ownerVps = '/api/engines/link-codes/' + ownerCode.linkCodeId + '/vps';
+        expect((await f.browser.request('POST', ownerVps + '/authorize', { provider: 'digitalocean' })).status).toBe(
+            200,
+        );
+        const launch = await f.browser.request('POST', ownerVps, {
+            code: 'fixture-code',
+            verifier: 'a'.repeat(43),
+            provider: 'digitalocean',
+            monthlyUsd: 24,
+        });
+        expect(launch.status).toBe(200);
+        expect(f.creations).toHaveLength(1);
+        expect(
+            await f.harness.deps.teams.isTeamLinkCode(f.org, teamId, linkCodeIdSchema.parse(ownerCode.linkCodeId)),
+        ).toBe(true);
+
+        const member = f.harness.browser();
+        const { verify } = await signUp(f.harness, member);
+        const userId = userIdSchema.parse(sessionViewSchema.parse(verify.body).user.id);
+        f.store.state.memberships.push({ orgId: f.org, userId, role: 'member', createdAt: f.harness.clock.nowMs() });
+        expect((await member.request('POST', '/api/session/active-org', { orgId: f.org })).status).toBe(200);
+        expect((await f.browser.request('POST', teamPath + '/members', { userId })).status).toBe(204);
+        expect(
+            (await f.browser.request('POST', teamPath + '/members/' + userId + '/role', { role: 'admin' })).status,
+        ).toBe(204);
+        const issuedByAdmin = await member.request('POST', teamPath + '/link-codes');
+        expect(issuedByAdmin.status).toBe(200);
+        const adminCode = linkCodeViewSchema.parse(issuedByAdmin.body);
+        expect(adminCode.vpsProviders).toBeUndefined();
+        const adminVps = '/api/engines/link-codes/' + adminCode.linkCodeId + '/vps';
+        expect((await member.request('POST', adminVps + '/authorize', { provider: 'digitalocean' })).status).toBe(403);
+        expect(f.creations).toHaveLength(1);
+    });
+
     it('retains the reservation when a create response is lost', async () => {
         const f = await fixture('unknown');
         await f.submit();
