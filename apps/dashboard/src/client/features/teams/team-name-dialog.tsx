@@ -8,6 +8,7 @@ import { normalizeTeamName, teamNameSchema, type TeamName } from '../../../share
 export function TeamNameDialog(props: {
     readonly open: boolean;
     readonly title: string;
+    readonly description?: string;
     readonly submitLabel: string;
     readonly initial?: string;
     /** A suggested name rather than the current one: selected, so typing replaces it and Enter keeps it. */
@@ -17,7 +18,13 @@ export function TeamNameDialog(props: {
     readonly onClose: () => void;
 }) {
     return (
-        <Dialog open={props.open} onClose={props.onClose} title={props.title} size="sm">
+        <Dialog
+            open={props.open}
+            onClose={props.onClose}
+            title={props.title}
+            {...(props.description === undefined ? {} : { description: props.description })}
+            size="sm"
+        >
             <NameForm {...props} />
         </Dialog>
     );

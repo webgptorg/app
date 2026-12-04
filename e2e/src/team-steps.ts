@@ -159,7 +159,7 @@ export async function linkTeamEngine(
     await dashboard.subscribe();
 
     await page.goto(`${DASHBOARD_ORIGIN}/engines`);
-    await page.getByRole('button', { name: 'New team' }).click();
+    await page.getByRole('button', { name: 'New project' }).click();
     await page.getByLabel('Team name').fill(team);
     await page.getByRole('button', { name: 'Create team' }).click();
     await expect(page).toHaveURL(/\/engines\/new\?.*link=[a-z2-7]{26}/);
@@ -232,7 +232,7 @@ export async function inviteToEngine(page: Page, team: string, email: string): P
     await page.getByRole('link', { name: team, exact: true }).click();
     await expect(page.getByRole('heading', { name: team, level: 1 })).toBeVisible();
     await page.getByRole('button', { name: 'Invite people' }).click();
-    const dialog = page.getByRole('dialog', { name: `Invite people to ${team}` });
+    const dialog = page.getByRole('dialog', { name: `Invite people to the ${team} team` });
     await dialog.getByLabel('Email addresses').fill(email);
     await expect(dialog.getByRole('checkbox', { name: team })).toBeChecked();
     await dialog.getByRole('button', { name: 'Send invitations' }).click();

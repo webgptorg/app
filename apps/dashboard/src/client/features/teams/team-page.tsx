@@ -505,7 +505,7 @@ export function TeamPage(props: { readonly teamId: string }) {
                     <InviteDialog
                         open={inviting}
                         teamIds={[view.teamId]}
-                        engineName={view.name}
+                        teamName={view.name}
                         onClose={() => {
                             setInviting(false);
                         }}
