@@ -26,7 +26,7 @@ import {
     type TeamMemberView,
     type TeamView,
 } from '../../../shared/api/routes';
-import type { TeamName } from '../../../shared/team-name';
+import { teamNameSchema, type TeamName } from '../../../shared/team-name';
 import { useApiClient } from '../../api/api-client-context';
 import { dataOrThrow, enginesQuery, problemCode, queryKeys } from '../../api/queries';
 import { ButtonLink } from '../../core/link';
@@ -38,7 +38,7 @@ import { useSession } from '../session/use-session';
 import { StepUpFailedError, useStepUp } from '../step-up/step-up';
 import { LinkProjectButton, ProjectRow } from './project-row';
 import { accessState, personStateLabel, roleLabel, type PersonState } from './team-labels';
-import { TeamNameDialog } from './team-name-dialog';
+import { NameDialog } from './name-dialog';
 import { teamKeys, teamQuery } from './team-queries';
 import { TeamUsage } from './team-usage';
 
@@ -322,9 +322,13 @@ function TeamMenu(props: { readonly team: TeamView }) {
     return (
         <>
             <ActionMenu items={items} label={m.team_actions({ name: props.team.name })} />
-            <TeamNameDialog
+            <NameDialog<TeamName>
                 open={renaming}
                 title={m.team_rename_title()}
+                nameLabel={m.team_name_label()}
+                nameHint={m.team_name_hint()}
+                parseName={(name) => teamNameSchema.safeParse(name).data}
+                invalidName={m.team_name_invalid()}
                 submitLabel={m.team_rename_submit()}
                 initial={props.team.name}
                 pending={rename.isPending}

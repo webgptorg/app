@@ -1,0 +1,1 @@
+ALTER TABLE `link_codes` ADD `project_name` text;
