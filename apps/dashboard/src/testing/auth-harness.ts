@@ -232,6 +232,7 @@ export function createAuthHarness(options: {
     readonly usageStore?: Pick<UsageStore, 'insertEvents'>;
     /** The meters' store; by default one over the harness's in-memory stores. */
     readonly metering?: MeteringStore;
+    readonly vpsProviders?: NonNullable<DashboardDeps['vpsProviders']>;
     /** The staff console's reads (D-44); in memory over the harness's own state unless given. */
     readonly organizationDirectory?: OrganizationDirectoryStore;
     readonly engineInstallation?: EngineInstallRelease;
@@ -353,6 +354,7 @@ export function createAuthHarness(options: {
     const relayPresence = options.relayPresence ?? createMemoryRelayPresenceStore();
     const deps: DashboardDeps = {
         config,
+        ...(options.vpsProviders ? { vpsProviders: options.vpsProviders } : {}),
         installReleases: options.installReleases ?? createConfiguredEngineInstallReleaseSource(),
         clock,
         random: cryptoRandom,

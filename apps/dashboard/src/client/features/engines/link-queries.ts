@@ -7,6 +7,9 @@ import { dataOrThrow } from '../../api/queries';
 
 // Here rather than in api/queries.ts, which the entry loads: only /engines/new asks for these.
 
+/** Poll the current pairing while the page is visible. */
+export const LINK_POLL_MS = 3000;
+
 /**
  * The team a link on `/engines/new` is for, if any. Its codes are then read through the team's routes, which its team
  * admins may use too (ADR 0026); the organization's routes are for its owners and admins only.
