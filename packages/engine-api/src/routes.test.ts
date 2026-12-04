@@ -77,6 +77,7 @@ const CAPABILITY_BY_PATH = [
     ['/settings/dashboard-removals', KNOWN_CAPABILITIES.accessRequests],
     ['/chats/{chatId}/live-audio', RESERVED_CAPABILITIES.liveAudio],
     ['/browser-sessions', KNOWN_CAPABILITIES.browserTab],
+    ['/live-sessions/{sessionId}/desktop', KNOWN_CAPABILITIES.walletDesktop],
     ['/browser-tabs', KNOWN_CAPABILITIES.browserTab],
     ['/browser-help-requests', KNOWN_CAPABILITIES.browserTab],
     ['/onboarding', KNOWN_CAPABILITIES.onboarding],
@@ -209,7 +210,13 @@ describe('ENGINE_API_ROUTES', () => {
 
 describe('capability routes', () => {
     it('covers every capability', () => {
-        const covered = new Set(capabilityRoutes.map((route) => route.capability?.id));
+        const covered = new Set(
+            capabilityRoutes.flatMap((route) =>
+                route.alternateCapability
+                    ? [route.capability?.id, route.alternateCapability.id]
+                    : [route.capability?.id],
+            ),
+        );
         // `file-scanning` adds no route: it changes what `files@1` reports; `live-video` will extend live audio.
         expect([...covered].sort()).toEqual(
             [...Object.values(KNOWN_CAPABILITIES), ...Object.values(RESERVED_CAPABILITIES)]

@@ -88,6 +88,10 @@ function validBody(route: RouteDefinition): unknown {
             return { promptId: 'matrix-prompt', action: 'back' };
         case 'openBrowserSignIn':
             return { browser: null, origin: 'https://accounts.example' };
+        case 'startWalletDesktop':
+            return {};
+        case 'sendWalletDesktopInput':
+            return { frameId: 'unknown-frame', input: { op: 'key', keys: ['Tab'] } };
         case 'speakChatMessage':
             return { formats: ['audio/wav'] };
         case 'testAgentDraft':
@@ -172,10 +176,11 @@ const memberOf = (role: (typeof ROLES)[number]): string => {
 };
 
 beforeAll(async () => {
-    // With the live browser and voice too, so their routes are in the matrix.
+    // Include the opt-in live browser, desktop and voice routes in the matrix.
     harness = await createApiHarness({
         rateLimiter: { consume: () => ({ kind: 'allowed' }) },
         liveBrowser: true,
+        walletDesktop: 'available',
         voice: true,
     });
 });

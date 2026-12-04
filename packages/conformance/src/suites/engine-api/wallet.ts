@@ -1,4 +1,4 @@
-import { ENGINE_API_ROUTE_LIST, ENGINE_API_ROUTES, KNOWN_CAPABILITIES } from '@ptbk/engine-api';
+import { ENGINE_API_ROUTE_LIST, ENGINE_API_ROUTES, KNOWN_CAPABILITIES, PERMISSIONS } from '@ptbk/engine-api';
 import type { RouteDefinition } from '@ptbk/engine-api';
 import { encodeBase64Std, encodeBase64Url, utf8Encode } from '@ptbk/protocol';
 
@@ -9,7 +9,7 @@ import { describe } from './api';
 import { requireCapability } from './capability-support';
 import { EVENT_WINDOW_MS, readRoute } from './schemas';
 import { SUITE, attempt } from './support';
-import { createWorld } from './world';
+import { createWorld, sessionFor } from './world';
 
 const R = ENGINE_API_ROUTES;
 const CANARY_LENGTH = 32;
@@ -45,6 +45,68 @@ const NOT_READY = 'the Wallet is not ready on this engine, or saving a login wan
 const NO_REQUEST_LEVER = 'the target cannot raise a Wallet request (ConformanceTarget.walletRequest)';
 
 export const WALLET_CHECKS: readonly ConformanceCheck[] = [
+    {
+        id: 'engine-api.wallet-desktop.owner-and-attachment',
+        suite: SUITE,
+        title: 'The desktop cannot be taken by a non-owner or before attaching the owner’s Wallet tab',
+        async run(ctx) {
+            const world = await createWorld(ctx);
+            await requireCapability(world, KNOWN_CAPABILITIES.walletDesktop);
+            const record = await world.createWalletLogin('desktop', randomToken(ctx.random, CANARY_LENGTH));
+            if (record === null) skip(NOT_READY);
+            const { owner } = world;
+            const result = await owner.call(R.openBrowserSignIn, {
+                body: { browser: null, origin: record.origin, wallet: { kind: 'record', id: record.id } },
+            });
+            if (result.kind === 'problem' && result.problem.code === 'step-up-required') skip(NOT_READY);
+            if (result.kind === 'problem') fail(`Wallet sign-in answered ${result.problem.code}`);
+            const params = { sessionId: result.data.id };
+            ctx.resources.defer((signal) => owner.withSignal(signal).send(R.endBrowserSession, { params }));
+            const member = await sessionFor(
+                ctx,
+                { kind: 'member', permissions: [...PERMISSIONS] },
+                'the desktop is owner-only',
+            );
+            await member.problem(R.getWalletDesktop, { params }, 'forbidden');
+            const read = await owner.ok(R.getWalletDesktop, { params });
+            if (read.state !== 'unavailable' || read.reason === 'not-pending')
+                fail('Availability permits or misidentifies a Wallet tab before its browser channel is attached');
+            // Deliberately do not attach the channel: a conformance suite can target a real private desktop.
+            const started = await owner.call(R.startWalletDesktop, { params, body: {} });
+            if (started.kind !== 'problem' || !['browser-busy', 'unavailable'].includes(started.problem.code))
+                fail('Desktop takeover without a live attachment did not fail closed');
+            if ((await owner.ok(R.getBrowserSession, { params })).status !== 'open')
+                fail('Declining desktop takeover unexpectedly ended its Wallet browser session');
+            return new Findings().outcome();
+        },
+    },
+    {
+        id: 'engine-api.wallet-sign-in.target',
+        suite: SUITE,
+        title: 'Wallet sign-in opens the selected record on its own site and a cancelled session ends',
+        async run(ctx) {
+            const world = await createWorld(ctx);
+            await requireCapability(world, KNOWN_CAPABILITIES.walletSignIn);
+            const record = await world.createWalletLogin('sign-in', randomToken(ctx.random, CANARY_LENGTH));
+            if (!record) skip(NOT_READY);
+            const { owner } = world;
+            const body = { origin: record.origin, browser: null, wallet: { kind: 'record' as const, id: record.id } };
+            await owner.problem(
+                R.openBrowserSignIn,
+                { body: { ...body, origin: 'https://other.conformance.invalid' } },
+                'browser-origin-refused',
+            );
+            const opened = await owner.ok(R.openBrowserSignIn, { body });
+            const params = { sessionId: opened.id };
+            ctx.resources.defer((signal) => owner.withSignal(signal).send(R.endBrowserSession, { params }));
+            if (opened.kind !== 'sign-in' || opened.mode !== 'controlling')
+                fail('Wallet did not open a private sign-in session');
+            await owner.problem(R.openBrowserSignIn, { body }, 'browser-busy');
+            if ((await owner.ok(R.endBrowserSession, { params })).status !== 'ended')
+                fail('Cancelling left the Wallet session open');
+            return new Findings().outcome();
+        },
+    },
     {
         id: 'engine-api.secrets.never-returned',
         suite: SUITE,

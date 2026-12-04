@@ -1,7 +1,7 @@
-# 0019. Live audio, video and the browser tab ride inside the engine's TLS
+# 0019. Live audio, video, the browser tab and the Wallet desktop ride inside the engine's TLS
 
-- **Status:** Accepted (revised 2026-11-20)
-- **Date:** 2026-11-05; revised 2026-11-20
+- **Status:** Accepted for the live browser (revised 2026-11-20); Wallet desktop amendment proposed 2026-12-02
+- **Date:** 2026-11-05; revised 2026-11-20; Wallet desktop amendment 2026-12-02
 
 ## Context
 
@@ -19,6 +19,17 @@ On 2026-11-20 Seb widened the browser tab (issue #331): besides a fresh tab for 
 - **Agents.** (i) Help requests are built: an agent stuck on a login, captcha, confirmation or blocked page raises one, the owner takes control with one click, and the agent waits for a structured outcome. (ii) Narration is designed only: a tab carries the `agentId`, `chatId`, `taskId` and `runId` of its work, so the UI shows that work's existing run and chat events next to the stream; there is no new narration channel. (iii) What the agent learns is the help request's resolution: an outcome from a closed set (`handed-back`, `ended`, `expired`, `idle`, `blocked-origin`, `dismissed`, `revoked`, `cancelled`) and the tab's origin, never frames, input or typed text.
 - **The channel format is fixed** with `browser-tab@1`: strict JSON control messages per direction, a closed set of input events and keys in tab coordinates (no clipboard, file chooser, downloads, JavaScript or CDP from the client, no modifier but Shift), navigation reported as an origin only, and binary media with a 13-byte header and a 64 KiB cap per message.
 - **Bounded and blocked.** `MAX_BROWSER_TAB_SESSION_MS` (10 minutes) per session, `BROWSER_IDLE_MS` (2 minutes) without input ends a controller's session, frames stop and input is dropped on browser-internal, Wallet and secret pages and on origins outside the allowlist while a human controls the tab. The audit log holds metadata only.
+
+## Wallet desktop amendment (2026-12-02)
+
+Some sign-in prompts (such as the operating system's authenticator picker) do not appear in a browser tab capture. The owner can explicitly switch from a Wallet-bound sign-in tab to control the engine host's primary desktop, then return to the same tab, Wallet record or request step. A legacy `browser-tab@1` engine gets exactly the existing tab UI. The owner sees a warning that other applications on the display are visible before any lease opens.
+
+- **Separate capability and lease.** `wallet-desktop@1` owns five [typed JSON operations](../../packages/engine-api/src/capabilities/wallet-desktop.ts) under `/api/v1/live-sessions/{sessionId}/desktop`. No new page, relay service, legacy `/computer` link, or unrestricted native tool endpoint. It uses the engine's existing native desktop adapter behind the scoped owner lease, not the global viewer's takeover controls.
+- **Same trust boundary.** Reads and writes use the private engine origin's TLS connection through the relay. The gateway session that opened the browser tab must still be valid, own its attachment and hold owner permissions. Lease creation also requires passkey step-up. A lease is for that session and one eligible Wallet target, not a bearer grant. Frames and input are never placed in caches, events, traces, or agent tool results. The owner client draws from memory on a canvas under the existing CSP. Only one capture or input is in flight in the UI, and it never replays input after an uncertain result.
+- **Tab hand-back stays explicit.** Desktop control is exclusive across projects sharing the same native desktop. While it is live, the tab stays open but does not stream to the owner or accept tab input. The desktop lease cannot complete Wallet verification, advance a request, or resume the waiting agent. Closing the desktop, expiry or losing its attachment only expires desktop access. Explicit tab hand-back after returning still verifies the requested service and account. A failed or unsupported desktop leaves the tab flow usable.
+- **Respect OS boundaries.** Only a configured headful project browser with a usable native graphical session can take over. Capturing the whole display is never a way to bypass Wallet protection, host permissions, or a protected OS dialog. Hardware presence, biometrics, or security keys may still require someone at the engine host. The feature is opt-in in the mock and requires native supported-host verification before being marked verified for rollout.
+
+See the [Wallet desktop transport and verification guide](../engine-integration/wallet-desktop.md).
 
 ## Consequences
 
