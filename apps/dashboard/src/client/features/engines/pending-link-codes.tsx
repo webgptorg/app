@@ -39,6 +39,9 @@ function PendingLinkCodeRow(props: { readonly code: PendingLinkCode }) {
     return (
         <li className="flex items-center gap-4 py-2.5">
             <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm tabular-nums">
+                {props.code.projectName === undefined ? null : (
+                    <span className="font-medium [overflow-wrap:anywhere]">{props.code.projectName}</span>
+                )}
                 <span>{m.link_codes_created({ created })}</span>
                 <span className="text-xs text-text-muted">
                     {m.link_codes_until({ until: locale.formatDateTime(new Date(props.code.expiresAt)) })}

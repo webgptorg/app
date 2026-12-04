@@ -14,7 +14,7 @@ export type AppMatchMedia = (
 export interface AppBrowser {
     /** Theme preference; `undefined` when the browser refuses storage. */
     readonly storage: PreferenceStorage | undefined;
-    /** This tab's `sessionStorage`, for the owner setup secret only; `undefined` when the browser refuses storage. */
+    /** This tab's `sessionStorage`, for project setup and Checkout; `undefined` when the browser refuses storage. */
     readonly sessionStorage: OwnerSetupStorage | undefined;
     readonly matchMedia: AppMatchMedia;
     /** WebAuthn ceremonies; `@simplewebauthn/browser` in the app, a scripted fake in tests. */

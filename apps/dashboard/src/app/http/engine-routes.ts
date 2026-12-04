@@ -34,17 +34,19 @@ export async function linkCodeStatus(
     linkCodeId: LinkCodeId,
 ): Promise<RouteResult<typeof apiRoutes.getLinkCode>> {
     const status = await readLinkCodeStatus(deps, orgId, linkCodeId);
+    const name =
+        status.kind === 'not-found' || status.projectName === undefined ? {} : { projectName: status.projectName };
     switch (status.kind) {
         case 'not-found':
             return { kind: 'problem', status: 404, code: 'not-found' };
         case 'pending':
-            return { kind: 'ok', body: { status: 'pending' as const, expiresAt: status.expiresAt } };
+            return { kind: 'ok', body: { status: 'pending' as const, expiresAt: status.expiresAt, ...name } };
         case 'expired':
-            return { kind: 'ok', body: { status: 'expired' as const } };
+            return { kind: 'ok', body: { status: 'expired' as const, ...name } };
         case 'linked':
             return {
                 kind: 'ok',
-                body: { status: 'linked' as const, engineId: status.engineId, hostname: status.hostname },
+                body: { status: 'linked' as const, engineId: status.engineId, hostname: status.hostname, ...name },
             };
     }
 }
@@ -119,6 +121,7 @@ export function bindEngineRoutes(
             { orgId: session.actor.orgId, userId: session.actor.userId },
             input.body?.ownerSetupCommitment ?? null,
             request.signal,
+            input.body?.projectName,
         );
         if (outcome.kind === 'issued') {
             request.waitUntil(
@@ -157,6 +160,7 @@ export function bindEngineRoutes(
                     linkCodeId: code.id,
                     createdAt: code.createdAt,
                     expiresAt: code.expiresAt,
+                    ...(code.projectName === undefined ? {} : { projectName: code.projectName }),
                 })),
             },
         };
