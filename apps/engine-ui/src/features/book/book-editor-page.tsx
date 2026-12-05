@@ -1,9 +1,9 @@
 import { KNOWN_CAPABILITIES } from '@ptbk/engine-api';
 import type { AgentSource, Diagnostic, Revision, RevisionSummary } from '@ptbk/engine-api';
-import { Banner, Button, Dialog, ErrorState, Skeleton, StatusDot } from '@ptbk/ui';
+import { Button, ErrorState, Skeleton, StatusDot } from '@ptbk/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Save } from 'lucide-react';
-import { useCallback, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useRef, useState } from 'react';
 
 import { cx } from '../../app/cx';
 import { useEngineApi } from '../../app/engine-api-context';
@@ -16,12 +16,13 @@ import type { BookView } from './book-view-switch';
 import { agentSourceQueryOptions } from './book-queries';
 import { BookEditor } from './editor/book-editor';
 import type { BookEditorHandle } from './editor/book-editor';
-import { BookViewer } from './editor/book-viewer';
 import { ProblemsList } from './problems-list';
 import { RevisionDialog } from './revision-dialog';
 import { draftAgentName } from './test-chat/draft-agent-name';
 import { TestChatPanel } from './test-chat/test-chat-panel';
 import { useBookWorkspace } from './use-book-workspace';
+
+const BookConflictBanner = lazy(async () => ({ default: (await import('./book-conflict-banner')).BookConflictBanner }));
 
 /** Shaped like the editor and its toolbar, so the content replaces it without shifting the layout. */
 export function BookEditorSkeleton() {
@@ -57,7 +58,6 @@ function BookWorkspace({ initial }: { initial: AgentSource }) {
         reload,
     } = useBookWorkspace(initial);
     const editor = useRef<BookEditorHandle>(null);
-    const [showConflictDiff, setShowConflictDiff] = useState(false);
     const [openRevision, setOpenRevision] = useState<RevisionSummary | null>(null);
     const testable = useAllows({ capability: KNOWN_CAPABILITIES.testChat, permission: 'agents.write' });
     const [view, setView] = useState<BookView>('book');
@@ -110,36 +110,16 @@ function BookWorkspace({ initial }: { initial: AgentSource }) {
                 </div>
             </div>
             {conflict === null ? null : (
-                <Banner
-                    tone="warning"
-                    title={m.book_conflict_title()}
-                    action={
-                        <div className="flex flex-wrap gap-2">
-                            <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => {
-                                    setShowConflictDiff(true);
-                                }}
-                            >
-                                {m.book_conflict_diff()}
-                            </Button>
-                            <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => {
-                                    editor.current?.reset(conflict.source);
-                                    reload();
-                                    setShowConflictDiff(false);
-                                }}
-                            >
-                                {m.book_conflict_reload()}
-                            </Button>
-                        </div>
-                    }
-                >
-                    {m.book_conflict_body()}
-                </Banner>
+                <Suspense fallback={null}>
+                    <BookConflictBanner
+                        draft={draft}
+                        saved={conflict.source}
+                        onReload={() => {
+                            editor.current?.reset(conflict.source);
+                            reload();
+                        }}
+                    />
+                </Suspense>
             )}
             {/* The editor and the test chat share the screen's height, so the test composer is always in view. */}
             <div
@@ -212,19 +192,6 @@ function BookWorkspace({ initial }: { initial: AgentSource }) {
                     }}
                 />
             )}
-            {conflict !== null && showConflictDiff ? (
-                <Dialog
-                    open
-                    size="lg"
-                    title={m.book_conflict_diff_title()}
-                    description={m.book_conflict_diff_body()}
-                    onClose={() => {
-                        setShowConflictDiff(false);
-                    }}
-                >
-                    <BookViewer source={draft} compareWith={conflict.source} label={m.book_conflict_diff_title()} />
-                </Dialog>
-            ) : null}
         </div>
     );
 }

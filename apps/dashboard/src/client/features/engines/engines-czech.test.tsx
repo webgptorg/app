@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { apiRoutes } from '../../../shared/api/routes';
+import { teamNameSchema } from '../../../shared/team-name';
 import { ENGINE_ID, engineView, linkCodeView, session } from '../../testing/fixtures';
 import { renderApp } from '../../testing/render-app';
 import { ok } from '../../testing/scripted-api';
@@ -15,6 +16,42 @@ describe('engines in Czech', () => {
     });
     afterEach(() => {
         vi.restoreAllMocks();
+    });
+
+    it('starts a new project from the projects list and explains the team step', async () => {
+        const app = renderApp({
+            path: '/engines',
+            session: session({ locale: 'cs', permissions: ['org.read', 'team.read', 'team.manage'] }),
+            script: (api) => {
+                api.on(
+                    apiRoutes.listTeams,
+                    ok({
+                        teams: [
+                            {
+                                teamId: 'tttttttttttttttttttttttttt',
+                                name: teamNameSchema.parse('Northwind'),
+                                engineIds: [],
+                                role: 'member',
+                                permissions: ['team.engine.link'],
+                                memberCount: 1,
+                                isMember: true,
+                                createdAt: 0,
+                            },
+                        ],
+                    }),
+                );
+            },
+        });
+        expect(await screen.findByText('V tomto týmu zatím nejsou žádné projekty.')).toBeTruthy();
+        expect(screen.getByRole('link', { name: 'Připojit projekt' })).toBeTruthy();
+        await app.user.click(screen.getByRole('button', { name: 'Nový projekt' }));
+        const dialog = screen.getByRole('dialog', {
+            name: 'Nový projekt',
+            description: 'Nejdřív založíte tým pro nový projekt. Projekt připojíte v dalším kroku.',
+        });
+        expect(within(dialog).getByLabelText('Název týmu')).toBeTruthy();
+        expect(within(dialog).getByRole('button', { name: 'Vytvořit tým' })).toBeTruthy();
+        expect(app.api.callsTo(apiRoutes.createTeam)).toEqual([]);
     });
 
     it('renders the list, the engine page and the remove dialog without missing texts', async () => {

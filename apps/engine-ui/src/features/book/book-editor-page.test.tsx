@@ -513,6 +513,23 @@ describe('agent Book and model settings', { timeout: TIMEOUT_MS }, () => {
         });
     });
 
+    it('shows a concurrent edit from Settings without discarding the shared draft', async () => {
+        const app = await openEditor();
+        appendToBook('\nRULE Mine');
+        await saveElsewhere(app.real, `${SOURCE}\nRULE From elsewhere`);
+        await app.user.click(screen.getByRole('tab', { name: 'Settings' }));
+        await app.user.click(await screen.findByRole('button', { name: 'Save' }, WAIT));
+        await app.user.click(await screen.findByRole('button', { name: 'View the differences' }, WAIT));
+        const dialog = await screen.findByRole('dialog', { name: 'Your text compared with the saved version' }, WAIT);
+        await within(dialog).findByTestId('book-viewer', {}, WAIT);
+        expect(bookText('book-viewer')).toBe(`${SOURCE}\nRULE Mine\n`);
+        await app.user.click(within(dialog).getByRole('button', { name: 'Close' }));
+        expect(screen.getByText('Unsaved changes')).toBeDefined();
+        await app.user.click(screen.getByRole('tab', { name: 'Book' }));
+        await screen.findByTestId('book-editor', {}, WAIT);
+        expect(bookText()).toBe(`${SOURCE}\nRULE Mine`);
+    });
+
     it('reads legacy source on a core-only engine without requesting editing routes', async () => {
         const app = await openEditor({ coreOnly: true });
         expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();

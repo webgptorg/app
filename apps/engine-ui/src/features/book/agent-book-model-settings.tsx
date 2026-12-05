@@ -1,6 +1,7 @@
 import type { AgentSource } from '@ptbk/engine-api';
-import { Banner, Button, ErrorState, Section, Skeleton } from '@ptbk/ui';
+import { Button, ErrorState, Section, Skeleton } from '@ptbk/ui';
 import { useQuery } from '@tanstack/react-query';
+import { lazy, Suspense } from 'react';
 
 import { useEngineApi } from '../../app/engine-api-context';
 import { m } from '../../paraglide/messages';
@@ -9,23 +10,17 @@ import { agentSourceQueryOptions } from './book-queries';
 import { ModelSettings } from './model-settings';
 import { useBookWorkspace } from './use-book-workspace';
 
+const BookConflictBanner = lazy(async () => ({ default: (await import('./book-conflict-banner')).BookConflictBanner }));
+
 function ModelForm({ initial }: { initial: AgentSource }) {
     const { draft, change, canWrite, dirty, save, saveDraft, conflict, reload } = useBookWorkspace(initial);
     return (
         <div className="grid gap-3">
             <ModelSettings source={draft} editable={canWrite} onChange={change} />
-            {conflict !== null && (
-                <Banner
-                    tone="warning"
-                    title={m.book_conflict_title()}
-                    action={
-                        <Button size="sm" onClick={reload}>
-                            {m.book_conflict_reload()}
-                        </Button>
-                    }
-                >
-                    {m.book_conflict_body()}
-                </Banner>
+            {conflict === null ? null : (
+                <Suspense fallback={null}>
+                    <BookConflictBanner draft={draft} saved={conflict.source} onReload={reload} />
+                </Suspense>
             )}
             {canWrite ? (
                 <div className="flex items-center gap-3">

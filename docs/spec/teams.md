@@ -238,8 +238,8 @@ Contracts change in a new version alongside the old one ([rule 5](../../AGENTS.m
 ## Dashboard UI
 
 - **Projects** in the navigation lists the projects grouped by team (ADR 0026). A team with one project is one row, as in v1: the team's name, its project's status, the number of people, and Open. A team with several shows its name, linking to the team page, over a row per project; one without projects says so, with "Link a project" for whoever may.
-  - Org owners and admins see every team, plus "New team". Members and team admins see their own teams.
-- **Creating a team:** a name, then the existing link flow (install command), which binds the new project to the team. The creator is the first member and becomes engine owner through the setup secret, as today. Team admins link through the same flow, into their own team.
+  - Org owners and admins see every team, plus "New project". Members and team admins see their own teams.
+- **Creating a project in a new team:** "New project" explains that the team is named and created first, then opens the link flow (install command) to bind a project to it. The creator is the first member and becomes engine owner through the setup secret, as today. Team admins link through the same flow, into their own team.
 - **Team page:**
   - a header with the team's name, its number of projects and people, and a ⋯ menu with Rename and, for an empty team, Delete;
   - a Projects section: each project with its status and Open, and "Link a project";
