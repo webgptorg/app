@@ -27,6 +27,8 @@ export interface AppBrowser {
     readonly frameDrawer?: ((canvas: HTMLCanvasElement) => FrameDrawer) | undefined;
     /** Microphone, recorder and audio output for voice; without it, the window's own. */
     readonly voiceMedia?: VoiceMedia | undefined;
+    /** Opens a URL in a new tab with no opener and no referrer; without it, `window.open`. */
+    readonly openTab?: ((url: string) => void) | undefined;
 }
 
 const BrowserContext = createContext<AppBrowser | null>(null);

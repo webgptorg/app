@@ -2,7 +2,7 @@
 
 - **Lane:** U · **Module:** `apps/engine-ui` · **Milestone:** M5
 - **Depends on:** D-46
-- **Status:** todo
+- **Status:** done (#436)
 - **Spec:** ADR [0030](../../adr/0030-user-feedback.md); [ADR 0003](../../adr/0003-ui-as-signed-bundle.md) (ships in a signed UI release)
 
 ## Goal
@@ -18,6 +18,6 @@ A member reports a problem from inside a project with a screenshot they reviewed
 
 ## Acceptance criteria
 
-- [ ] Unit tests for the menu entry's visibility and the handoff URL.
-- [ ] engine-ui `test:csp`: the dialog, capture (mocked `getDisplayMedia`) and editor run with no CSP or Trusted Types violation, and opening the handoff makes no request.
-- [ ] **Status** line above set to `done (#<PR>)`.
+- [x] Unit tests for the menu entry's visibility and the handoff URL.
+- [x] engine-ui `test:csp`: the dialog, capture (mocked `getDisplayMedia`) and editor run with no CSP or Trusted Types violation, and opening the handoff makes no request.
+- [x] **Status** line above set to `done (#<PR>)`.
