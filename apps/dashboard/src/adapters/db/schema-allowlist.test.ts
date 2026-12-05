@@ -56,7 +56,7 @@ const ALLOWLIST: Readonly<Record<string, readonly string[]>> = {
     ],
     // One-time link codes: the code only as SHA-256, who issued it for which organization, a 30-minute lifetime, the
     // engine that redeemed it and the team that engine joins, and until it is spent the SHA-256 of the pairing tab's
-    // owner setup secret (ADR 0023), never the secret.
+    // owner setup secret (ADR 0023), never the secret. An optional dashboard-supplied project name is metadata.
     link_codes: [
         'code_hash',
         'org_id',
@@ -68,6 +68,7 @@ const ALLOWLIST: Readonly<Record<string, readonly string[]>> = {
         'id',
         'team_id',
         'owner_setup_commitment',
+        'project_name',
     ],
     // Teams (ADR 0018): a name the organization typed, and who is in it. No engine content.
     teams: ['id', 'org_id', 'name', 'created_at', 'deleted_at'],

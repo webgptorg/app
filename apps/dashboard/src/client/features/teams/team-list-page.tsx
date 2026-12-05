@@ -1,18 +1,17 @@
-import { BrandRobot, Button, EmptyState, ErrorState, Skeleton } from '@ptbk/ui';
+import { BrandRobot, Button, EmptyState, ErrorState, Section, Skeleton } from '@ptbk/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 
 import { m } from '../../../paraglide/messages';
-import { apiRoutes, type EngineView, type TeamView } from '../../../shared/api/routes';
-import type { TeamName } from '../../../shared/team-name';
+import type { EngineView, TeamView } from '../../../shared/api/routes';
+import { engineLabelSchema, type EngineLabel } from '../../../shared/engine-label';
 import { LicenseNotice } from '../licensing/license-notice';
 import { useApiClient } from '../../api/api-client-context';
-import { dataOrThrow, enginesQuery } from '../../api/queries';
+import { enginesQuery } from '../../api/queries';
 import { useBrowser } from '../../core/browser';
 import { Link } from '../../core/link';
-import { useAppMutation } from '../../core/mutations';
 import { engineDisplayName, EngineIdentity } from '../engines/engine-identity';
 import { EngineStatusPill } from '../engines/engine-status-pill';
 import { PendingLinkCodes } from '../engines/pending-link-codes';
@@ -20,11 +19,10 @@ import { Page } from '../shell/page';
 import { useSession } from '../session/use-session';
 import { InviteOffers } from './invite-offers';
 import { OpenTeamButton } from './open-team-button';
-import { TeamNameDialog } from './team-name-dialog';
-import { teamKeys, teamsQuery } from './team-queries';
+import { NameDialog } from './name-dialog';
+import { teamsQuery } from './team-queries';
 import { LinkProjectButton, ProjectRow } from './project-row';
 
-const MANAGE_PERMISSION = 'team.manage';
 const LINK_PERMISSION = 'engine.link';
 const TEAM_LINK_PERMISSION = 'team.engine.link';
 
@@ -57,7 +55,7 @@ function SingleProjectTeam(props: { readonly team: TeamView; readonly engine: En
 
 /**
  * A team and its projects under it (ADR 0026): the team's name leads to its page, each project row is the same as on
- * that page. A team without projects says so, with "Link a project" for whoever may.
+ * that page. Empty teams are shown separately, with "Link a project" for whoever may.
  */
 function TeamGroup(props: { readonly team: TeamView; readonly engines: readonly EngineView[] | undefined }) {
     const { team } = props;
@@ -78,12 +76,11 @@ function TeamGroup(props: { readonly team: TeamView; readonly engines: readonly 
                 </span>
             </div>
             {team.engineIds.length === 0 ? (
-                <div className="flex flex-wrap items-center gap-3 py-2 text-sm text-text-muted">
-                    {m.team_no_engine_body()}
-                    {team.permissions.includes(TEAM_LINK_PERMISSION) ? (
+                team.permissions.includes(TEAM_LINK_PERMISSION) ? (
+                    <div className="py-2">
                         <LinkProjectButton teamId={team.teamId} primary />
-                    ) : null}
-                </div>
+                    </div>
+                ) : null
             ) : (
                 <ul className="divide-y divide-hairline">
                     {team.engineIds.map((engineId) => (
@@ -100,21 +97,12 @@ function TeamGroup(props: { readonly team: TeamView; readonly engines: readonly 
     );
 }
 
-/** Creates a team, then goes straight to linking its first project (teams spec, "Dashboard UI"). */
-function NewTeamButton(props: { readonly primary: boolean }) {
-    const api = useApiClient();
+/** Records the name in this navigation, so nothing is created until the pairing flow begins. */
+function NewProjectButton(props: { readonly primary: boolean }) {
+    const orgId = useSession().activeOrg.id;
     const navigate = useNavigate();
     const { now } = useBrowser();
     const [suggestion, setSuggestion] = useState<string>();
-    const create = useAppMutation({
-        mutationFn: async (name: TeamName) =>
-            dataOrThrow(await api.call(apiRoutes.createTeam, { body: { name } })).team,
-        invalidates: [teamKeys.all],
-        onSuccess: async (team) => {
-            setSuggestion(undefined);
-            await navigate({ to: '/engines/new', search: { team: team.teamId } });
-        },
-    });
     return (
         <>
             <Button
@@ -129,15 +117,21 @@ function NewTeamButton(props: { readonly primary: boolean }) {
                 <Plus aria-hidden className="size-4" />
                 {m.teams_new()}
             </Button>
-            <TeamNameDialog
+            <NameDialog<EngineLabel>
                 open={suggestion !== undefined}
                 {...(suggestion === undefined ? {} : { initial: suggestion, suggested: true })}
                 title={m.teams_new_title()}
                 description={m.teams_new_description()}
+                nameLabel={m.teams_new_name_label()}
+                parseName={(name) => engineLabelSchema.safeParse(name).data}
+                invalidName={m.engine_name_invalid()}
                 submitLabel={m.teams_new_submit()}
-                pending={create.isPending}
                 onSubmit={(name) => {
-                    create.mutate(name);
+                    setSuggestion(undefined);
+                    void navigate({
+                        to: '/engines/new',
+                        state: (previous) => ({ ...previous, namedProject: { orgId, name } }),
+                    });
                 }}
                 onClose={() => {
                     setSuggestion(undefined);
@@ -154,10 +148,11 @@ function NewTeamButton(props: { readonly primary: boolean }) {
 export function TeamListPage() {
     const api = useApiClient();
     const session = useSession();
-    const canManage = session.activeOrg.permissions.includes(MANAGE_PERMISSION);
     const canLink = session.activeOrg.permissions.includes(LINK_PERMISSION);
     const teams = useQuery(teamsQuery(api));
     const engines = useQuery(enginesQuery(api));
+    const connected = (teams.data ?? []).filter((team) => team.engineIds.length > 0);
+    const empty = (teams.data ?? []).filter((team) => team.engineIds.length === 0);
 
     function content() {
         if (teams.isPending) {
@@ -177,20 +172,21 @@ export function TeamListPage() {
                 />
             );
         }
-        if (teams.data.length === 0) {
+        if (connected.length === 0) {
+            const canSeeProjects = canLink || teams.data.length > 0;
             return (
                 <EmptyState
                     illustration={<BrandRobot pose="assembling" size="md" />}
-                    title={canManage ? m.teams_empty_title() : m.teams_empty_member_title()}
+                    title={canSeeProjects ? m.teams_empty_title() : m.teams_empty_member_title()}
                     headingLevel={2}
-                    description={canManage ? m.teams_empty_body() : m.teams_empty_member_body()}
-                    {...(canManage ? { action: <NewTeamButton primary /> } : {})}
+                    description={canSeeProjects ? m.teams_empty_body() : m.teams_empty_member_body()}
+                    {...(canLink ? { action: <NewProjectButton primary /> } : {})}
                 />
             );
         }
         return (
             <ul className="divide-y divide-hairline" aria-label={m.teams_title()}>
-                {teams.data.map((team) => (
+                {connected.map((team) => (
                     <TeamGroup key={team.teamId} team={team} engines={engines.data} />
                 ))}
             </ul>
@@ -200,12 +196,21 @@ export function TeamListPage() {
     return (
         <Page
             title={m.teams_title()}
-            {...(canManage && (teams.data?.length ?? 0) > 0 ? { actions: <NewTeamButton primary /> } : {})}
+            {...(canLink && connected.length > 0 ? { actions: <NewProjectButton primary /> } : {})}
         >
             <InviteOffers />
             <LicenseNotice />
             {content()}
             {canLink ? <PendingLinkCodes /> : null}
+            {empty.length === 0 ? null : (
+                <Section title={m.teams_without_projects()} count={empty.length}>
+                    <ul className="divide-y divide-hairline" aria-label={m.teams_without_projects()}>
+                        {empty.map((team) => (
+                            <TeamGroup key={team.teamId} team={team} engines={engines.data} />
+                        ))}
+                    </ul>
+                </Section>
+            )}
         </Page>
     );
 }
