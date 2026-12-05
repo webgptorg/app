@@ -1,5 +1,5 @@
 import { AgentId, createProblem } from '@ptbk/engine-api';
-import type { Diagnostic, EngineApiClient, Permission } from '@ptbk/engine-api';
+import type { Diagnostic, EngineApiClient, EngineInfo, Permission } from '@ptbk/engine-api';
 import { createInMemoryEngine } from '@ptbk/engine-api/in-memory';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -30,15 +30,24 @@ type Agents = EngineApiClient['agents'];
 
 interface Setup {
     readonly permissions?: readonly Permission[];
+    readonly coreOnly?: boolean;
+    readonly bookLanguage?: EngineInfo['bookLanguage'];
     /** Replaces client methods, e.g. to hold an answer back. */
     readonly agents?: Partial<Agents>;
 }
 
-function setup({ permissions, agents = {} }: Setup = {}) {
+function setup({ permissions, agents = {}, coreOnly = false, bookLanguage }: Setup = {}) {
     const engine = createInMemoryEngine({
         clock: { now: () => TEST_NOW },
+        ...(coreOnly ? { capabilities: [] } : {}),
         seed: {
-            engine: { name: 'Test engine', hostname: 'engine.localhost', dashboardUrl: null, mode: 'local' },
+            engine: {
+                name: 'Test engine',
+                hostname: 'engine.localhost',
+                dashboardUrl: null,
+                mode: 'local',
+                ...(bookLanguage !== undefined ? { bookLanguage } : {}),
+            },
             agents: [{ id: AGENT, source: SOURCE }],
         },
         ...(permissions === undefined ? {} : { member: { id: 'member-owner', permissions, role: 'member' } }),
@@ -87,6 +96,26 @@ async function saveElsewhere(real: Agents, source: string) {
 }
 
 describe('the book editor page', { timeout: TIMEOUT_MS }, () => {
+    it('highlights a commitment from the paired engine even when editing is unavailable', async () => {
+        await openEditor({
+            coreOnly: true,
+            bookLanguage: {
+                keywords: ['PERSONA', 'ENGINE NOTE'],
+                modelAliases: [],
+                modelFields: ['model'],
+                harnesses: [],
+                thinkingLevels: [],
+            },
+        });
+        appendToBook('\nENGINE NOTE keep this');
+        await waitFor(() => {
+            const tokens = [...editorView().contentDOM.querySelectorAll('.tok-keyword')].map(
+                (element) => element.textContent,
+            );
+            expect(tokens).toContain('ENGINE NOTE');
+        });
+    });
+
     it('says "not found" for an agent ID that cannot be one', async () => {
         renderWithProviders({ path: '/agents/not%20an%20id/book' });
         expect(await screen.findByRole('heading', { level: 1, name: 'Agent not found' }, WAIT)).toBeDefined();
@@ -431,5 +460,84 @@ describe('the book editor page', { timeout: TIMEOUT_MS }, () => {
         expect(editorView().contentDOM.getAttribute('aria-label')).toBe('Book source');
         expect(editorView().contentDOM.getAttribute('contenteditable')).toBe('true');
         await expectNoAxeViolations(document.body);
+    });
+});
+
+describe('agent Book and model settings', { timeout: TIMEOUT_MS }, () => {
+    it('edits the same unsaved source in both tabs and saves it against the original revision', async () => {
+        const app = await openEditor();
+        const initial = await app.real.getSource(AGENT, AbortSignal.timeout(1000));
+        if (initial.kind !== 'ok') throw new Error('Missing test Book');
+        const text = [
+            'AGENT Ada',
+            'PERSONA Research',
+            'MODEL harness=OPENAI_CODEX model=original thinking=high provider=OpenAI',
+            'NOTE Keep the exact text.',
+            '',
+        ].join('\n');
+        replaceBook(text);
+        await app.user.click(screen.getByRole('tab', { name: 'Settings' }));
+        const group = await screen.findByRole('region', { name: 'Model' }, WAIT);
+        expect(await within(group).findByText('OpenAI Codex · original · high · OpenAI')).toBeDefined();
+        await app.user.click(within(group).getByRole('button', { name: 'Edit' }));
+        let dialog = await screen.findByRole('dialog');
+        const model = within(dialog).getByLabelText('Model ID');
+        await app.user.clear(model);
+        await app.user.type(model, 'custom-v2');
+        await app.user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+        await app.user.click(within(group).getByRole('button', { name: 'Add combination' }));
+        dialog = await screen.findByRole('dialog');
+        await app.user.selectOptions(within(dialog).getByLabelText('Harness'), 'CLAUDE_CODE');
+        await app.user.selectOptions(within(dialog).getByLabelText('Thinking level'), 'max');
+        await app.user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+        expect(app.spies.updateSource).not.toHaveBeenCalled();
+        await app.user.click(screen.getByRole('tab', { name: 'Book' }));
+        await screen.findByTestId('book-editor', {}, WAIT);
+        const updated = bookText();
+        expect(updated).toBe(
+            text.replace(
+                'MODEL harness=OPENAI_CODEX model=original thinking=high provider=OpenAI',
+                'MODEL\nharness=OPENAI_CODEX model=custom-v2 thinking=high provider=OpenAI\nharness=CLAUDE_CODE thinking=max',
+            ),
+        );
+        await app.user.click(screen.getByRole('button', { name: 'Save' }));
+        await waitFor(() => {
+            expect(app.spies.updateSource).toHaveBeenCalledWith(
+                AGENT,
+                {
+                    source: updated,
+                    baseRevisionId: initial.data.revisionId,
+                },
+                expect.anything(),
+            );
+        });
+    });
+
+    it('shows a concurrent edit from Settings without discarding the shared draft', async () => {
+        const app = await openEditor();
+        appendToBook('\nRULE Mine');
+        await saveElsewhere(app.real, `${SOURCE}\nRULE From elsewhere`);
+        await app.user.click(screen.getByRole('tab', { name: 'Settings' }));
+        await app.user.click(await screen.findByRole('button', { name: 'Save' }, WAIT));
+        await app.user.click(await screen.findByRole('button', { name: 'View the differences' }, WAIT));
+        const dialog = await screen.findByRole('dialog', { name: 'Your text compared with the saved version' }, WAIT);
+        await within(dialog).findByTestId('book-viewer', {}, WAIT);
+        expect(bookText('book-viewer')).toBe(`${SOURCE}\nRULE Mine\n`);
+        await app.user.click(within(dialog).getByRole('button', { name: 'Close' }));
+        expect(screen.getByText('Unsaved changes')).toBeDefined();
+        await app.user.click(screen.getByRole('tab', { name: 'Book' }));
+        await screen.findByTestId('book-editor', {}, WAIT);
+        expect(bookText()).toBe(`${SOURCE}\nRULE Mine`);
+    });
+
+    it('reads legacy source on a core-only engine without requesting editing routes', async () => {
+        const app = await openEditor({ coreOnly: true });
+        expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+        await app.user.click(screen.getByRole('tab', { name: 'Settings' }));
+        const group = await screen.findByRole('region', { name: 'Model' }, WAIT);
+        expect(await within(group).findByText('Any model')).toBeDefined();
+        expect(within(group).queryByRole('button')).toBeNull();
+        expect(app.spies.validate).not.toHaveBeenCalled();
+        expect(app.spies.listRevisions).not.toHaveBeenCalled();
     });
 });

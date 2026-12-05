@@ -288,6 +288,7 @@ Every `Agent` carries `origin` (2026-11-05), as the Reborn engine models agents 
 ## Capabilities
 
 - `GET /engine` (`EngineInfo`) returns `capabilities: [{ id, version }]` (`CapabilityRef`) and `engineId`. `KNOWN_CAPABILITIES` lists `runs@1`, `tasks@1`, `files@1`, `triggers@1`, `integrations@1`, `test-chat@1`, `access-requests@1`, `file-scanning@1`, `members@1`, `api-tokens@1`, `audit@1`, `book-editor@1`, `agent-management@1`, `voice-input@1`, `voice-output@1`, `ai-tools@1`, `updates@1` and `notifications@1` ([capability.ts](../../packages/engine-api/src/capabilities/capability.ts)).
+- The optional `EngineInfo.bookLanguage` carries keywords (including aliases), MODEL aliases and fields, plus the language's recognized harness and thinking selectors. Derive these from the running engine's Book parser, not the dashboard or the installed model catalogue. Engines that omit it get the editor's legacy fallback. It is not a capability and never enables saving.
 - **The engine is the source.** The UI shows a screen only when the engine reports it, so features the Reborn engine does not have are capabilities too, not core (2026-11-05):
   - `members@1`: roles, invites, role changes and removals (`PATCH`/`DELETE /members/{memberId}`, `/invites`). `GET /members`, `GET /members/{memberId}` and `/me` stay core. Without it, access is binary: whoever can sign in is the one level of member.
   - `api-tokens@1`: every `/api-tokens` route.
