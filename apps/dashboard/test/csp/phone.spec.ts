@@ -65,9 +65,9 @@ test('sign up, subscribe, add a project and invite someone on a phone', async ({
     await expectNoSidewaysScroll(page, '/billing');
 
     await page.goto('/engines');
-    await page.getByRole('button', { name: 'New team' }).tap();
+    await page.getByRole('button', { name: 'New project' }).tap();
     // A dialog is a sheet on the bottom edge: the whole width, its actions under the thumb.
-    const create = page.getByRole('dialog', { name: 'New team' });
+    const create = page.getByRole('dialog', { name: 'New project' });
     await create.evaluate((element) =>
         Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
     );

@@ -267,7 +267,7 @@ describe('teams list', () => {
         expect(app.navigations).toEqual([]);
     });
 
-    it('creates a team and goes on to link its engine', async () => {
+    it('starts a new project by creating its team and goes on to link the project', async () => {
         const app = renderApp({
             path: '/teams',
             session: ADMIN,
@@ -292,11 +292,12 @@ describe('teams list', () => {
             },
         });
         expect(await screen.findByRole('heading', { name: 'No projects yet' })).toBeTruthy();
-        await app.user.click(screen.getByRole('button', { name: 'New team' }));
-        const name = screen.getByLabelText<HTMLInputElement>('Team name');
+        await app.user.click(screen.getByRole('button', { name: 'New project' }));
+        const dialog = screen.getByRole('dialog', { name: 'New project' });
+        const name = within(dialog).getByLabelText<HTMLInputElement>('Team name');
         expect(name.value).toMatch(/^project-2026-10-(19|20|21)$/);
         const suggested = name.value;
-        await app.user.click(screen.getByRole('button', { name: 'Create team' }));
+        await app.user.click(within(dialog).getByRole('button', { name: 'Create team' }));
         await waitFor(() => {
             expect(app.history.location.pathname).toBe('/engines/new');
         });
@@ -334,7 +335,7 @@ describe('teams list', () => {
     it('tells a member in no team whom to ask', async () => {
         renderApp({ path: '/teams', session: MEMBER });
         expect(await screen.findByRole('heading', { name: "You're not in a team yet" })).toBeTruthy();
-        expect(screen.queryByRole('button', { name: 'New team' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'New project' })).toBeNull();
         expect(screen.queryByRole('link', { name: 'People' })).toBeNull();
     });
 });
@@ -393,8 +394,9 @@ describe('team page', () => {
         await expectNoAxeViolations(app.container);
 
         await app.user.click(within(people).getByRole('button', { name: 'Invite people' }));
-        const dialog = await screen.findByRole('dialog', { name: 'Invite people to Northwind' });
-        expect(await within(dialog).findByRole('checkbox', { name: 'Northwind' })).toHaveProperty('checked', true);
+        const dialog = await screen.findByRole('dialog', { name: 'Invite people to the Northwind team' });
+        const teamPicker = await within(dialog).findByRole('group', { name: 'Teams' });
+        expect(within(teamPicker).getByRole('checkbox', { name: 'Northwind' })).toHaveProperty('checked', true);
         await app.user.click(within(dialog).getByRole('button', { name: 'Send invitations' }));
         expect(within(dialog).getByText('Enter one or more email addresses.')).toBeTruthy();
         await app.user.type(within(dialog).getByLabelText('Email addresses'), 'eve@example.test, eve@example.test');
@@ -418,7 +420,7 @@ describe('team page', () => {
         });
         const people = await screen.findByRole('region', { name: 'People' });
         await app.user.click(within(people).getByRole('button', { name: 'Invite people' }));
-        const dialog = await screen.findByRole('dialog', { name: 'Invite people to Northwind' });
+        const dialog = await screen.findByRole('dialog', { name: 'Invite people to the Northwind team' });
         await app.user.type(await within(dialog).findByLabelText('Email addresses'), 'eve@example.test');
         await app.user.click(within(dialog).getByRole('button', { name: 'Send invitations' }));
         expect(
@@ -778,7 +780,7 @@ describe('people page', () => {
             },
         });
         expect(await screen.findByText('Northwind')).toBeTruthy();
-        expect(screen.getByText('No projects')).toBeTruthy();
+        expect(screen.getByText('No teams')).toBeTruthy();
         await expectNoAxeViolations(app.container);
         await app.user.click(screen.getByRole('button', { name: 'Actions for bob@example.test' }));
         await app.user.click(screen.getByRole('menuitemradio', { name: 'Admin' }));
@@ -786,6 +788,28 @@ describe('people page', () => {
         await app.user.click(screen.getByRole('button', { name: 'Actions for ada@example.test' }));
         await app.user.click(screen.getByRole('menuitemradio', { name: 'Member' }));
         expect(await screen.findByText('The organization needs at least one owner.')).toBeTruthy();
+    });
+
+    it.each([
+        [false, 'Already in the organization: 1'],
+        [true, 'Added to the selected teams: 1'],
+    ] as const)('reports what happened for an existing member when a team is selected: %s', async (select, message) => {
+        const app = renderApp({
+            path: '/people',
+            session: ADMIN,
+            script: (api) => {
+                people(api);
+                api.on(apiRoutes.createInvites, ok({ results: [{ email: 'bob@example.test', outcome: 'added' }] }));
+            },
+        });
+        await app.user.click(await screen.findByRole('button', { name: 'Invite people' }));
+        const dialog = screen.getByRole('dialog', { name: 'Invite people' });
+        if (select) {
+            await app.user.click(await within(dialog).findByRole('checkbox', { name: 'Northwind' }));
+        }
+        await app.user.type(within(dialog).getByLabelText('Email addresses'), 'bob@example.test');
+        await app.user.click(within(dialog).getByRole('button', { name: 'Send invitations' }));
+        expect(await screen.findByText(message)).toBeTruthy();
     });
 
     it('removes someone from the organization, and resends and revokes invitations', async () => {
@@ -853,6 +877,7 @@ describe('invitation page', () => {
             },
         });
         expect(await screen.findByRole('heading', { name: 'Join Acme' })).toBeTruthy();
+        expect(screen.getByRole('heading', { name: 'Teams' })).toBeTruthy();
         expect(screen.getByText('Northwind')).toBeTruthy();
         expect(app.history.location.hash).toBe('');
         expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
@@ -1078,7 +1103,7 @@ describe('invitations offered after sign-in', () => {
         });
         const offers = await screen.findByRole('list', { name: 'Invitations' });
         expect(within(offers).getByText("You're invited to Acme by boss@example.test")).toBeTruthy();
-        expect(within(offers).getByText('Projects: Northwind')).toBeTruthy();
+        expect(within(offers).getByText('Teams: Northwind')).toBeTruthy();
         expect(await screen.findByRole('heading', { name: "You're not in a team yet" })).toBeTruthy();
         await expectNoAxeViolations(app.container);
 

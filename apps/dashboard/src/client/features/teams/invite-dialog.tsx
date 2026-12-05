@@ -32,11 +32,10 @@ export function InviteDialog(props: {
     readonly onClose: () => void;
     /** Teams ticked when the dialog opens, e.g. the team page it was opened from. */
     readonly teamIds?: readonly string[];
-    /** The team or project it was opened for, which then names the dialog. */
-    readonly engineName?: string;
+    /** The team preselected by the page that opened the dialog. */
+    readonly teamName?: string;
 }) {
-    const title =
-        props.engineName === undefined ? m.invite_title() : m.invite_title_engine({ engine: props.engineName });
+    const title = props.teamName === undefined ? m.invite_title() : m.invite_title_engine({ engine: props.teamName });
     return (
         <Dialog open={props.open} onClose={props.onClose} title={title} description={m.invite_body()}>
             <InviteForm {...props} />
@@ -61,10 +60,9 @@ function InviteForm(props: Parameters<typeof InviteDialog>[0]) {
     const roles: readonly OrgRole[] =
         session.activeOrg.role === 'owner' ? ['member', 'admin', 'owner'] : ['member', 'admin'];
     const invite = useAppMutation({
-        mutationFn: async () =>
-            dataOrThrow(
-                await api.call(apiRoutes.createInvites, { body: { emails: [...emails], role, teamIds: [...chosen] } }),
-            ).results,
+        mutationFn: async (teamIds: string[]) =>
+            dataOrThrow(await api.call(apiRoutes.createInvites, { body: { emails: [...emails], role, teamIds } }))
+                .results,
         invalidates: [teamKeys.all, teamKeys.people, ...[...chosen].map((teamId) => teamKeys.team(teamId))],
         errorMessage: (error) => {
             const code = problemCode(error);
@@ -76,10 +74,13 @@ function InviteForm(props: Parameters<typeof InviteDialog>[0]) {
             }
             return code === 'license-limit' ? m.invite_license_limit() : undefined;
         },
-        successMessage: (results) =>
-            results.every((result) => result.outcome === 'added')
-                ? m.invite_added({ count: results.length })
-                : m.invite_sent({ count: results.length }),
+        successMessage: (results, teamIds) => {
+            const count = results.length;
+            if (!results.every((result) => result.outcome === 'added')) {
+                return m.invite_sent({ count });
+            }
+            return teamIds.length === 0 ? m.invite_already_in_org({ count }) : m.invite_added({ count });
+        },
         onSuccess: props.onClose,
     });
     return (
@@ -93,7 +94,7 @@ function InviteForm(props: Parameters<typeof InviteDialog>[0]) {
                     emailsField.current?.focus();
                     return;
                 }
-                invite.mutate();
+                invite.mutate([...chosen]);
             }}
         >
             {session.licensing ? (
