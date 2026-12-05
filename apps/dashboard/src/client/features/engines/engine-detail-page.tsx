@@ -197,7 +197,7 @@ function EngineDetail(props: {
                         <Button
                             variant="secondary"
                             size="md"
-                            // One name at every width; a phone shows only its first word, so the actions keep one row.
+                            // Keep the text short so the row of actions still fits on a phone.
                             aria-label={m.invite_to_engine()}
                             onClick={() => {
                                 setInviting(true);
@@ -205,8 +205,7 @@ function EngineDetail(props: {
                             }}
                         >
                             <UserPlus aria-hidden className="size-4" />
-                            <span className="sm:hidden">{m.invite_to_engine_short()}</span>
-                            <span className="max-sm:hidden">{m.invite_to_engine()}</span>
+                            {m.invite_to_engine_short()}
                         </Button>
                     )}
                     {engine.status === 'suspended' ? null : team?.isMember === true ? (
@@ -304,7 +303,7 @@ function EngineDetail(props: {
                     <InviteDialog
                         open={inviting}
                         teamIds={[inviteTeam.teamId]}
-                        engineName={name}
+                        teamName={inviteTeam.name}
                         onClose={() => {
                             setInviting(false);
                         }}

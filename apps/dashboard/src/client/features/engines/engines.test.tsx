@@ -507,22 +507,30 @@ describe('engine name', () => {
         expect(screen.queryByRole('button', { name: 'Name it' })).toBeNull();
     });
 
-    it('invites people to the engine from its page, with its team ticked and the others still offered', async () => {
+    it('invites people to the project’s team, with that team ticked and the others still offered', async () => {
         const other: TeamView = { ...teamWith('Contoso'), teamId: 'uuuuuuuuuuuuuuuuuuuuuuuuuu', engineIds: [] };
+        const northwind = teamWith('Northwind');
         const app = renderApp({
             path: `/engines/${ENGINE_ID}`,
             session: session({ permissions: ['engine.read', 'team.read', 'org.members.manage'] }),
             script: (api) => {
-                engine(engineView())(api);
-                api.on(apiRoutes.listTeams, ok({ teams: [teamWith('Northwind'), other] }));
+                engine(engineView({ label: LABEL }))(api);
+                api.on(
+                    apiRoutes.listTeams,
+                    ok({
+                        teams: [{ ...northwind, engineIds: [...northwind.engineIds, EngineId.parse(OTHER_ID)] }, other],
+                    }),
+                );
                 api.on(
                     apiRoutes.createInvites,
                     ok({ results: [{ email: 'eve@example.test', outcome: 'invited' as const }] }),
                 );
             },
         });
-        await app.user.click(await screen.findByRole('button', { name: 'Invite to this project' }));
-        const dialog = await screen.findByRole('dialog', { name: 'Invite people to Northwind' });
+        const invite = await screen.findByRole('button', { name: 'Invite to the team' });
+        expect(screen.getByRole('heading', { name: LABEL, level: 1 })).toBeTruthy();
+        await app.user.click(invite);
+        const dialog = await screen.findByRole('dialog', { name: 'Invite people to the Northwind team' });
         expect(within(dialog).getByRole('checkbox', { name: 'Northwind' })).toHaveProperty('checked', true);
         expect(within(dialog).getByRole('checkbox', { name: 'Contoso' })).toHaveProperty('checked', false);
         await expectNoAxeViolations(app.container);
@@ -544,7 +552,7 @@ describe('engine name', () => {
             },
         });
         expect(await screen.findByRole('heading', { name: 'Northwind', level: 1 })).toBeTruthy();
-        expect(screen.queryByRole('button', { name: 'Invite to this project' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Invite to the team' })).toBeNull();
         app.unmount();
 
         renderApp({
@@ -556,7 +564,7 @@ describe('engine name', () => {
             },
         });
         expect(await screen.findByRole('heading', { name: 'Northwind', level: 1 })).toBeTruthy();
-        expect(screen.queryByRole('button', { name: 'Invite to this project' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Invite to the team' })).toBeNull();
     });
 
     it('opens through an access ticket for someone in the engine’s team, as the list does', async () => {

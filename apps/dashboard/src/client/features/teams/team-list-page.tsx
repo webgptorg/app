@@ -133,6 +133,7 @@ function NewTeamButton(props: { readonly primary: boolean }) {
                 open={suggestion !== undefined}
                 {...(suggestion === undefined ? {} : { initial: suggestion, suggested: true })}
                 title={m.teams_new_title()}
+                description={m.teams_new_description()}
                 submitLabel={m.teams_new_submit()}
                 pending={create.isPending}
                 onSubmit={(name) => {
