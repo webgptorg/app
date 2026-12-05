@@ -29,6 +29,9 @@ import { useCurrentLiveSession, useLiveSessions } from './live-sessions';
 import { useHandBack, useTakeControl, useWatchTab } from './use-browser-actions';
 import { useAgentName } from './use-agent-name';
 import { useLiveView } from './use-live-view';
+import { useWalletDesktop } from './use-wallet-desktop';
+import { WalletDesktopControl } from './wallet-desktop-control';
+import { WalletDesktopScreen } from './wallet-desktop-screen';
 
 const route = getRouteApi('/browser/$sessionId');
 
@@ -175,6 +178,7 @@ function ViewerActions({ session, view }: { readonly session: LiveSession; reado
 
 function Viewer({ session }: { readonly session: LiveSession }) {
     const view = useLiveView(session);
+    const desktop = useWalletDesktop(view);
     const tab = useBrowserTab(session.tabId);
     const agentName = useAgentName(tab?.agentId ?? null);
     const watchAgain = useWatchTab();
@@ -186,6 +190,37 @@ function Viewer({ session }: { readonly session: LiveSession }) {
     if (signIn) title = m.browser_title_sign_in({ site });
     else if (agentName !== null) title = m.browser_title_agent({ agent: agentName });
     const ended = view.endReason !== null;
+    const desktopStatus = desktop.status;
+    if (desktopStatus?.state === 'active') {
+        return (
+            <Page
+                title={desktop.mine ? m.wallet_desktop_active() : m.wallet_desktop_already_active()}
+                description={m.wallet_desktop_active_body()}
+                actions={
+                    <Button
+                        variant="primary"
+                        className="min-h-11"
+                        loading={desktop.end.isPending}
+                        onClick={() => {
+                            desktop.end.mutate({ leaseId: desktopStatus.leaseId });
+                        }}
+                    >
+                        {m.wallet_desktop_return()}
+                    </Button>
+                }
+            >
+                {desktop.mine ? (
+                    <WalletDesktopScreen
+                        key={desktopStatus.leaseId}
+                        sessionId={session.id}
+                        leaseId={desktopStatus.leaseId}
+                        enabled={desktop.available && !desktop.end.isPending}
+                        refresh={desktop.refresh}
+                    />
+                ) : null}
+            </Page>
+        );
+    }
     return (
         <Page
             title={title}
@@ -235,6 +270,16 @@ function Viewer({ session }: { readonly session: LiveSession }) {
                     {tab === undefined ? null : <LinkedWork tab={tab} agentName={agentName} />}
                     {view.others > 0 && !ended ? (
                         <p className="text-text-muted">{m.browser_others({ count: view.others })}</p>
+                    ) : null}
+                    {desktop.available && desktopStatus !== undefined ? (
+                        <WalletDesktopControl
+                            sessionId={session.id}
+                            status={desktopStatus}
+                            starting={desktop.start.isPending}
+                            onConfirm={() => {
+                                desktop.start.mutate({ sessionId: session.id });
+                            }}
+                        />
                     ) : null}
                     <p className="text-xs text-text-muted">{m.browser_trust()}</p>
                 </aside>

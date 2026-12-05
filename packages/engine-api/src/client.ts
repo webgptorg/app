@@ -286,6 +286,27 @@ export interface EngineApiClient {
             signal: AbortSignal,
         ): Result<'dismissBrowserHelpRequest'>;
     };
+    /** `wallet-desktop@1`: an owner-only native desktop lease inside their existing Wallet browser session. */
+    readonly walletDesktop: {
+        status(sessionId: Param<'getWalletDesktop', 'sessionId'>, signal: AbortSignal): Result<'getWalletDesktop'>;
+        start(sessionId: Param<'startWalletDesktop', 'sessionId'>, signal: AbortSignal): Result<'startWalletDesktop'>;
+        end(
+            sessionId: Param<'endWalletDesktop', 'sessionId'>,
+            leaseId: Param<'endWalletDesktop', 'leaseId'>,
+            signal: AbortSignal,
+        ): Result<'endWalletDesktop'>;
+        frame(
+            sessionId: Param<'getWalletDesktopFrame', 'sessionId'>,
+            leaseId: Param<'getWalletDesktopFrame', 'leaseId'>,
+            signal: AbortSignal,
+        ): Result<'getWalletDesktopFrame'>;
+        input(
+            sessionId: Param<'sendWalletDesktopInput', 'sessionId'>,
+            leaseId: Param<'sendWalletDesktopInput', 'leaseId'>,
+            body: Body<'sendWalletDesktopInput'>,
+            signal: AbortSignal,
+        ): Result<'sendWalletDesktopInput'>;
+    };
     /** `files@1`; every capability group answers 404 `capability-not-supported` unless `GET /engine` advertises it. */
     readonly files: {
         list(query: Query<'listFiles'>, signal: AbortSignal): Result<'listFiles'>;
@@ -585,6 +606,15 @@ export function createEngineApiClient(transport: EngineApiTransport): EngineApiC
             getHelpRequest: (requestId, signal) => call(R.getBrowserHelpRequest, { params: { requestId } }, signal),
             dismissHelpRequest: (requestId, signal) =>
                 call(R.dismissBrowserHelpRequest, { params: { requestId } }, signal),
+        },
+        walletDesktop: {
+            status: (sessionId, signal) => call(R.getWalletDesktop, { params: { sessionId } }, signal),
+            start: (sessionId, signal) => call(R.startWalletDesktop, { params: { sessionId }, body: {} }, signal),
+            end: (sessionId, leaseId, signal) => call(R.endWalletDesktop, { params: { sessionId, leaseId } }, signal),
+            frame: (sessionId, leaseId, signal) =>
+                call(R.getWalletDesktopFrame, { params: { sessionId, leaseId } }, signal),
+            input: (sessionId, leaseId, body, signal) =>
+                call(R.sendWalletDesktopInput, { params: { sessionId, leaseId }, body }, signal),
         },
         files: {
             list: (query, signal) => call(R.listFiles, { query }, signal),

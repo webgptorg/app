@@ -153,6 +153,7 @@ import { OWNER_PERMISSIONS } from './permissions';
 import type { Permission, Role } from './permissions';
 import { createProblem } from './problem';
 import type { EngineApiStreamItem, ParsedRouteRequest, RouteBody, RouteDefinition } from './route';
+import { supportsRoute } from './route';
 import { matchMediaType } from './media-type';
 import type { EngineApiRouteId } from './routes';
 import { SecurityOverview } from './security';
@@ -393,6 +394,8 @@ export interface InMemoryEngineCoreOptions {
      * another request. Without it, a session goes by what its gateway session held at its latest request.
      */
     readonly browserPermissions?: (memberId: MemberId, sessionId: SessionId) => ReadonlySet<Permission> | null;
+    /** A fake native desktop, opt-in and separate from the tab-only browser. */
+    readonly walletDesktop?: 'available' | 'headless';
     /** How many events `GET /events` can replay after a reconnect (default 1,000). */
     readonly eventBufferSize?: number;
     /** Paces scripted replies; defaults to a timer. */
@@ -768,6 +771,8 @@ export const DEFAULT_CAPABILITIES: readonly CapabilityRef[] = Object.values(KNOW
     (ref) =>
         ref !== KNOWN_CAPABILITIES.fileScanning &&
         ref !== KNOWN_CAPABILITIES.browserTab &&
+        ref !== KNOWN_CAPABILITIES.walletSignIn &&
+        ref !== KNOWN_CAPABILITIES.walletDesktop &&
         ref !== KNOWN_CAPABILITIES.voiceInput &&
         ref !== KNOWN_CAPABILITIES.voiceOutput,
 );
@@ -835,7 +840,14 @@ export function createInMemoryEngineCore(options: InMemoryEngineCoreOptions = {}
         lastSeenAt: now(),
     });
     const capabilities = (options.capabilities ?? DEFAULT_CAPABILITIES).map((ref) => CapabilityRef.parse(ref));
-    const state = createState(options.seed ?? {}, seedMember, now, capabilities, options.uploadPolicies);
+    const state = createState(
+        options.seed ?? {},
+        seedMember,
+        now,
+        capabilities,
+        options.uploadPolicies,
+        options.walletDesktop,
+    );
     const counters = new Map<string, number>();
     const eventWaiters = new Set<() => void>();
     const eventListeners = new Set<(event: EngineEvent) => void>();
@@ -1178,7 +1190,7 @@ export function createInMemoryEngineCore(options: InMemoryEngineCoreOptions = {}
             signal.throwIfAborted();
             await auditTail;
             // An engine without the capability has no such route, whoever asks.
-            if (route.capability && !supports(state.engine, route.capability)) {
+            if (!supportsRoute(state.engine, route)) {
                 return { kind: 'problem', problem: createProblem('capability-not-supported') };
             }
             // Read on every request, so a removed member is signed out and a changed role applies at once.
@@ -1233,7 +1245,10 @@ export function createInMemoryEngineCore(options: InMemoryEngineCoreOptions = {}
             return { kind: 'ok', data: checkSuccess(route, result.data) };
         };
     const attach: InMemoryEngineCore['attachLiveChannel'] = (actor, sessionId, sink) => {
-        if (!supports(state.engine, KNOWN_CAPABILITIES.browserTab)) {
+        if (
+            !supports(state.engine, KNOWN_CAPABILITIES.browserTab) &&
+            !supports(state.engine, KNOWN_CAPABILITIES.walletSignIn)
+        ) {
             return { kind: 'refused', problem: createProblem('capability-not-supported') };
         }
         if (!state.members.has(actor.memberId)) return { kind: 'refused', problem: createProblem('unauthenticated') };
@@ -1661,6 +1676,7 @@ function createState(
     now: () => Timestamp,
     capabilities: readonly CapabilityRef[],
     uploadPolicies: FileUploadPolicies | undefined,
+    walletDesktop: InMemoryEngineCoreOptions['walletDesktop'],
 ): InMemoryState {
     const at = now();
     const byId = <T extends { readonly id: string }>(items: readonly T[]): Map<string, T> =>
@@ -1733,7 +1749,7 @@ function createState(
             records: byId((seed.wallet?.records ?? []).map((record) => WalletRecord.parse(record))),
             requests: byId((seed.wallet?.pending ?? []).map((record) => WalletRequest.parse(record))),
         },
-        browser: createInMemoryBrowser(),
+        browser: createInMemoryBrowser(walletDesktop),
         aiTools: createInMemoryAiTools(at),
         apiTokens: byId((seed.apiTokens ?? []).map((record) => ApiToken.parse(record))),
         passkeys: byId(

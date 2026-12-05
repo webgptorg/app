@@ -325,6 +325,8 @@ describe('every response of that run', () => {
         // `ai-tools@1`, whose sign-ins the shared suite does not drive.
         const notCovered = new Set<string>([
             KNOWN_CAPABILITIES.browserTab.id,
+            // live-browser.test.ts exercises the scoped Wallet lease through the real gateway.
+            KNOWN_CAPABILITIES.walletDesktop.id,
             KNOWN_CAPABILITIES.aiTools.id,
             KNOWN_CAPABILITIES.voiceInput.id,
             KNOWN_CAPABILITIES.voiceOutput.id,

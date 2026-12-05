@@ -45,6 +45,8 @@ sequenceDiagram
 
 The in-memory engine leaves `browser-tab@1` out of `DEFAULT_CAPABILITIES`; a core or the mock engine opts in. An engine advertises it only when it can do it at that moment (a browser tool that runs); runtime unavailability on a call is 503 `unavailable`, not a missing capability.
 
+The opt-in [`wallet-desktop@1` fallback](wallet-desktop.md) is bound to an existing `wallet-sign-in@1` owner tab. It uses same-origin HTTPS polling inside the engine's TLS, not another WebSocket, and leaves the tab's channel format unchanged.
+
 ## The live browser
 
 ### Two attachments
@@ -256,3 +258,11 @@ Nothing here is in code yet. When phase 2 is planned, its task types these messa
 4. **Screencast settings.** Format (JPEG is the obvious first), quality and frame-rate defaults, and when to re-encode below 64 KiB.
 5. **A visible indicator** in the terminal dashboard for a remote session.
 6. Anything here that conflicts with Reborn's behaviour. The engine spec wins on behaviour; this page then changes.
+
+### Manual sign-in from Wallet
+
+An engine advertising `wallet-sign-in@1` implements the owner sign-in subset of the live browser. A Wallet record or pending request opens the signed viewer using `openBrowserSignIn` with its origin and a `wallet` target. A request carries its current step. The engine checks the target, origin, account context and browser on open. The ordinary session read, live channel, hand-back and end operations apply. General tab watching and help requests still require `browser-tab@1`. Clients communicating with a browser-tab-only engine omit the optional target.
+
+The four shared HTTP operations declare `wallet-sign-in@1` as their alternate capability in OpenAPI. A missing Wallet item returns 404, an outdated step returns 409 `wallet-request-moved`, and a mismatched origin returns 422 `browser-origin-refused`. On hand-back, 409 `wallet-sign-in-incomplete` keeps the session open to finish verification. A simultaneous operation can return 409 `browser-busy`.
+
+Password rejection describes one attempted method. Show **Sign in manually** beside the credential action in Wallet. An existing provider session, a popup, an identity-provider redirect or a second factor supported in the tab can complete the original sign-in. Keep account validation on the target service and resume matching work on explicit hand-back. Closing the viewer leaves work waiting. Native desktop dialogs and whole-computer controls are outside this capability.

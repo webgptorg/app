@@ -357,6 +357,7 @@ export async function startMockEngine(config: MockEngineConfig, deps: MockEngine
         passkeys: config.passkeys,
         ...(config.onboarding === null ? {} : { onboarding: config.onboarding }),
         liveBrowser: config.liveBrowser,
+        ...(config.walletDesktop === undefined ? {} : { walletDesktop: config.walletDesktop }),
         voice: config.voice,
         dashboardAttention: config.dashboardAttention,
         browserPermissions: (memberId, sessionId) => sessionStore?.permissionsOf(memberId, sessionId) ?? null,
@@ -367,17 +368,18 @@ export async function startMockEngine(config: MockEngineConfig, deps: MockEngine
     });
     const sessions = createSessionStore({ engine: () => runtime.controller(), clock: deps.clock, random: deps.random });
     sessionStore = sessions;
-    const stopLiveBrowser = config.liveBrowser
-        ? startLiveBrowserTicks(deps.clock, () => {
-              try {
-                  runtime.controller().browserTick();
-              } catch (error) {
-                  logger.error('live-browser.tick-failed', {
-                      problem: error instanceof Error ? error.name : 'unknown',
-                  });
-              }
-          })
-        : null;
+    const stopLiveBrowser =
+        config.liveBrowser || config.walletDesktop !== undefined
+            ? startLiveBrowserTicks(deps.clock, () => {
+                  try {
+                      runtime.controller().browserTick();
+                  } catch (error) {
+                      logger.error('live-browser.tick-failed', {
+                          problem: error instanceof Error ? error.name : 'unknown',
+                      });
+                  }
+              })
+            : null;
     const ownerSetUpNow = (): boolean => hasOwner(runtime.controller().inspect());
     // Assigned below; the owner changes only through requests and commands that come after startup.
     let onboardingChanged = (): void => undefined;
