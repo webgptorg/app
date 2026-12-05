@@ -13,9 +13,10 @@ import {
     type EngineStore,
 } from '../domain/registration/engine-store';
 import { LINK_CODE_LIMITS } from '../shared/link-code-limits';
-import type { LinkCodeRecord, LinkCodeStore } from '../domain/registration/link-code-store';
+import type { LinkCodeRecord, LinkCodeStore, VpsLaunchStatus } from '../domain/registration/link-code-store';
 
 export interface StoredLinkCode extends LinkCodeRecord {
+    readonly launch?: VpsLaunchStatus | null;
     readonly usedAt: number | null;
     readonly engineId: EngineId | null;
 }
@@ -105,6 +106,30 @@ export function createMemoryRegistrationStores(deps: {
             state.linkCodes.set(record.codeHash, { ...record, usedAt: null, engineId: null });
             return Promise.resolve('inserted');
         },
+        reserveVps(input) {
+            const code = codes().find((c) => c.id === input.id && c.createdByUserId === input.userId);
+            if (!redeemable(code, input.orgId, input.now) || code.launch) return Promise.resolve(false);
+            state.linkCodes.delete(code.codeHash);
+            state.linkCodes.set(input.codeHash, {
+                ...code,
+                codeHash: input.codeHash,
+                ownerSetupCommitment: null,
+                launch: { provider: input.provider, resourceId: null, startedAt: input.now },
+            });
+            return Promise.resolve(true);
+        },
+        finishVps(input, resourceId) {
+            const code = state.linkCodes.get(input.codeHash);
+            if (code?.id === input.id && code.orgId === input.orgId)
+                state.linkCodes.set(input.codeHash, {
+                    ...code,
+                    launch: resourceId === null ? null : { provider: input.provider, resourceId, startedAt: input.now },
+                });
+            return Promise.resolve();
+        },
+        vpsStatus(orgId, id) {
+            return Promise.resolve(codes().find((c) => c.id === id && c.orgId === orgId)?.launch ?? null);
+        },
         listPending: (orgId, now) =>
             Promise.resolve(
                 codes()
@@ -129,8 +154,13 @@ export function createMemoryRegistrationStores(deps: {
             state.linkCodes.set(code.codeHash, { ...code, expiresAt: now, ownerSetupCommitment: null });
             return Promise.resolve('cancelled');
         },
-        findState(orgId, id, now) {
-            const code = codes().find((candidate) => candidate.id === id && candidate.orgId === orgId);
+        findState(orgId, id, now, issuer) {
+            const code = codes().find(
+                (candidate) =>
+                    candidate.id === id &&
+                    candidate.orgId === orgId &&
+                    (issuer === undefined || candidate.createdByUserId === issuer),
+            );
             if (code === undefined) {
                 return Promise.resolve(null);
             }
