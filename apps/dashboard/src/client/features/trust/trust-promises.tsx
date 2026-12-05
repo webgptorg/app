@@ -45,6 +45,12 @@ const CANNOT: readonly Point[] = [
 const CAN: readonly Point[] = [
     { id: 'status', title: () => m.trust_can_status_title(), body: () => m.trust_can_status_body(), Icon: PulseIcon },
     { id: 'stop', title: () => m.trust_can_stop_title(), body: () => m.trust_can_stop_body(), Icon: PowerIcon },
+    {
+        id: 'report',
+        title: () => m.trust_can_report_title(),
+        body: () => m.trust_can_report_body(),
+        Icon: MagnifierIcon,
+    },
 ];
 
 function Points(props: {

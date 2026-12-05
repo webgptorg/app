@@ -1,0 +1,4 @@
+:root {
+    --feedback-canvas-border: var(--color-hairline);
+    --feedback-canvas-bg: var(--color-sunken);
+}

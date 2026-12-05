@@ -53,6 +53,10 @@ engine-ui runs under the engine's CSP with Trusted Types, so the same ESLint ban
 
 `bun run --filter @ptbk/ui test`: the `dom` project (jsdom, `src/**/*.test.tsx`, with stand-ins for `<dialog>`, the Popover API and `matchMedia` in `src/testing/dom-gaps.ts`) and the `node` project (`test/`: tokens, contrast, fonts, lint rules), with 90% line and branch coverage. Real-browser behaviour (top layer, focus, contrast, motion) is checked against the gallery by engine-ui's `test:csp`.
 
+## Feedback
+
+`FeedbackDialog`, `FeedbackFields` and `ScreenshotEditor` are the problem reporter both apps use ([ADR 0030](../../docs/adr/0030-user-feedback.md)). The screenshot is one frame of the current tab from `getDisplayMedia`, with every track stopped at once, at most 1920 px wide. It is edited and shown only on a `<canvas>`: a black-out replaces the pixels under it, and what the canvas shows is the raster that is sent. Images are decoded with `createImageBitmap`, never through an `<img>` or a `data:` URL in the DOM. The reporter's words come in as a `texts` prop rather than `UiMessages`, so they load with the reporter. `prepareHandoff` and `decodeHandoffFragment` are the two ends of the `/feedback#r=…` handoff from engine-ui to the dashboard, with its strict schema, so writer and reader cannot drift.
+
 ## Engine fingerprint
 
 `TrustMark` draws the engine fingerprint: a code and a pattern that users compare between the engine's terminal and setup page, engine-ui's security page (U-06) and the dashboard's engine list (D-06), like Signal safety numbers. It is a recognition aid; the security property stays the engine ID in the hostname.

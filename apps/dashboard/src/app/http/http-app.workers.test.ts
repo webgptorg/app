@@ -11,7 +11,8 @@ function expectSecurityHeaders(response: Response): void {
     const csp = response.headers.get('Content-Security-Policy') ?? '';
     expect(csp).toContain("default-src 'self'");
     expect(csp).toContain("script-src 'self'");
-    expect(csp).toContain("connect-src 'self'");
+    // Our own origin, and clientcare for the feedback a person sends (ADR 0030); never an engine.
+    expect(csp).toMatch(/connect-src 'self' https:\/\/clientcare\.contember\.com;/);
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).toContain("require-trusted-types-for 'script'");
     expect(csp).toContain("trusted-types 'none'");
