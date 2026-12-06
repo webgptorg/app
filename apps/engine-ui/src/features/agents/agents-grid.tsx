@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 
 import { cx } from '../../app/cx';
 import { m } from '../../paraglide/messages';
+import { agentDescription } from './agent-description';
 import { agentColor } from '../chat/references/agent-color';
 import { isWorking, NO_ACTIVITY } from './agent-activity';
 import type { AgentActivity } from './agent-activity';
@@ -80,7 +81,7 @@ function AgentCard({ agent, activity, named, onOpen }: CardProps) {
                         {agent.name}
                     </button>
                     <span id={detailsId} className="flex min-w-0 flex-col gap-1.5">
-                        <span className="truncate text-xs text-text-muted">{agent.profile.description}</span>
+                        <span className="truncate text-xs text-text-muted">{agentDescription(agent)}</span>
                         <AgentStatusLine agentId={agent.id} activity={activity} withTime />
                     </span>
                 </span>

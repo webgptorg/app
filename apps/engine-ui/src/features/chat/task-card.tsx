@@ -2,6 +2,7 @@ import { useLocale } from '@ptbk/ui';
 
 import { cx } from '../../app/cx';
 import { m } from '../../paraglide/messages';
+import { chatTaskCopy } from '../tasks/task-copy';
 import type { TaskView } from './message-views';
 import { AgentChip } from './references/agent-chip';
 import { OpenTaskLink } from './references/open-task-link';
@@ -26,7 +27,7 @@ export function TaskCard({ view }: { readonly view: TaskView }) {
     const { task, agent } = view;
     const state = task?.state ?? 'unknown';
     const taskId = task?.taskId ?? null;
-    const detail = task?.detail ?? '';
+    const detail = chatTaskCopy(task?.detail ?? '');
     const commit = task?.commit ?? null;
     const open = state === 'completed' && taskId !== null && canOpenTasks;
     return (

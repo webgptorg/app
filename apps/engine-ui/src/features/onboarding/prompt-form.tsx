@@ -18,6 +18,9 @@ import { useEngineApi } from '../../app/engine-api-context';
 import { engineInfoQueryOptions } from '../engine/engine-queries';
 
 import { m } from '../../paraglide/messages';
+import { getLocale } from '../../paraglide/runtime';
+import { OriginalDiagnostic } from '../../app/original-diagnostic';
+import { onboardingCopy, onboardingPromptCopy } from './onboarding-copy';
 import { OneTimeValue } from '../wallet/one-time-value';
 import { OnboardingUpload } from './onboarding-upload';
 import type { UploadedFile } from './onboarding-upload';
@@ -45,7 +48,8 @@ type PromptFormProps<Prompt> = PromptActions & { readonly prompt: Prompt };
  * One prompt as the engine sent it. Its texts are the engine's and render as plain text. Only the kind and its fields
  * decide what renders, never the step's title or position, so the engine may ask its steps in any order.
  */
-export function PromptForm({ prompt, ...actions }: PromptFormProps<ReadOnboardingPrompt>) {
+export function PromptForm({ prompt: enginePrompt, ...actions }: PromptFormProps<ReadOnboardingPrompt>) {
+    const prompt = onboardingPromptCopy(enginePrompt);
     switch (prompt.kind) {
         case 'text':
             return <TextPrompt prompt={prompt} {...actions} />;
@@ -139,7 +143,11 @@ function Frame({
     return (
         <form className="flex flex-col gap-6" onSubmit={handle} noValidate>
             {children}
-            {prompt.error === null ? null : <Banner tone="danger">{prompt.error}</Banner>}
+            {prompt.error === null ? null : (
+                <Banner tone="danger">
+                    <PromptDiagnostic text={prompt.error} fallback={m.onboarding_answer_refused()} />
+                </Banner>
+            )}
             {forward === null && !prompt.canGoBack ? null : (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     {prompt.canGoBack ? (
@@ -165,6 +173,17 @@ function Question({ prompt }: { readonly prompt: OnboardingPrompt }) {
             <p className="text-base [overflow-wrap:anywhere]">{prompt.question}</p>
             {prompt.hint === null ? null : <p className="text-sm text-text-muted">{prompt.hint}</p>}
             <PromptDetails details={prompt.details} />
+        </div>
+    );
+}
+
+function PromptDiagnostic({ text, fallback }: { readonly text: string; readonly fallback: string }) {
+    const translated = onboardingCopy(text);
+    if (getLocale() !== 'cs' || translated !== text) return <>{translated}</>;
+    return (
+        <div className="space-y-1">
+            <p>{fallback}</p>
+            <OriginalDiagnostic text={text} />
         </div>
     );
 }
@@ -644,7 +663,11 @@ function HarnessLogin({ prompt, busy, onAnswer, onBack, onAlternative }: PromptF
                         </Button>
                     }
                 >
-                    {prompt.diagnostic ?? m.onboarding_login_failed_body()}
+                    {prompt.diagnostic === null ? (
+                        m.onboarding_login_failed_body()
+                    ) : (
+                        <PromptDiagnostic text={prompt.diagnostic} fallback={m.onboarding_login_failed_body()} />
+                    )}
                 </Banner>
             ) : null}
             <p className="text-xs text-text-muted">{m.onboarding_login_trust()}</p>

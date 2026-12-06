@@ -72,6 +72,37 @@ const sentence = (text: string) => (_content: string, element: Element | null) =
     element?.tagName === 'SPAN' && element.textContent === text;
 
 describe('home', { timeout: TIMEOUT_MS }, () => {
+    it('shows Czech labels for real engine task reasons and the default owner account', async () => {
+        const seed = createDemoSeed(TEST_NOW);
+        const template = seed.tasks?.[0]?.task;
+        if (template === undefined) throw new Error('The demo needs a task fixture');
+
+        const engineApi = demoEngine({
+            seed: {
+                ...seed,
+                tasks: [
+                    { task: { ...template, progress: null, state: 'active', stateReason: 'Currently executing.' } },
+                    {
+                        task: {
+                            ...template,
+                            id: 'login-wait',
+                            name: 'Ověřit přihlášení',
+                            progress: null,
+                            state: 'awaiting-user',
+                            stateReason: 'Waiting for a website login the owner adds in the Wallet.',
+                        },
+                    },
+                ],
+            },
+        });
+        renderWithProviders({ path: '/', engineApi, locale: 'cs' });
+
+        expect(await screen.findByText('Úkol právě běží.')).toBeDefined();
+        expect(await screen.findByText('Čeká na přihlášení k webu v Peněžence.')).toBeDefined();
+        expect(screen.getByRole('heading', { level: 1 }).textContent).not.toContain('Owner');
+        expect(screen.queryByText('Currently executing.')).toBeNull();
+    });
+
     it('greets the owner, leads with Ask Chatter, ends with recent activity and meets axe', async () => {
         const engine = createHomeEngine();
         const { container } = renderWithProviders({ path: '/', engineApi: engine.client });

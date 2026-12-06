@@ -42,6 +42,7 @@ import { chatQueryOptions } from '../chat/chat-queries';
 import { EntityChip } from '../entities/entity-chip';
 import { Crumb, Page } from '../shell/page';
 import { splitTaskName } from './task-name';
+import { taskConditionCopy, taskCopy, taskDisplayName } from './task-copy';
 import { TaskRelations } from './task-relations';
 import { occurrenceReasonLabel, occurrenceStateLabel, occurrenceTone, TaskStateBadge, taskTone } from './task-state';
 import { useTask, useTaskOccurrences } from './tasks-queries';
@@ -98,7 +99,7 @@ function TaskNotFound() {
 }
 
 function TaskDetail({ task }: { readonly task: ReadTaskDetail }) {
-    const { readable, stamp } = splitTaskName(task.name);
+    const { readable, stamp } = splitTaskName(taskDisplayName(task));
     return (
         <Page
             title={readable}
@@ -246,6 +247,8 @@ function TaskWhy({ task }: { readonly task: ReadTaskDetail }) {
     const summary = task.progress?.summary ?? null;
     if (task.stateReason === null && task.next === null && summary === null) return null;
     const tone = taskTone(task.state);
+    const reason = task.stateReason === null ? null : taskCopy(task.stateReason);
+    const next = task.next === null ? null : taskCopy(task.next);
     return (
         <div
             className={cx(
@@ -254,9 +257,9 @@ function TaskWhy({ task }: { readonly task: ReadTaskDetail }) {
             )}
         >
             {/* Explanations come from the engine and its agents: text only. */}
-            {task.stateReason === null ? null : <p className="break-words">{task.stateReason}</p>}
+            {reason === null ? null : <p className="break-words">{reason}</p>}
             {summary === null ? null : <p className="break-words text-text-muted">{summary}</p>}
-            {task.next === null ? null : <p className="break-words text-text-muted">{task.next}</p>}
+            {next === null || next === reason ? null : <p className="break-words text-text-muted">{next}</p>}
         </div>
     );
 }
@@ -276,7 +279,7 @@ function Conditions({ task }: { readonly task: ReadTaskDetail }) {
                             <span className="sr-only">
                                 {condition.met ? m.task_condition_met() : m.task_condition_open()}{' '}
                             </span>
-                            {condition.text}
+                            {taskConditionCopy(condition)}
                         </span>
                     </li>
                 ))}
@@ -339,7 +342,7 @@ function historyColumns(runsVisible: boolean): DataTableColumnDef<ReadTaskOccurr
                 const summary = row.original.summary;
                 // Agent and engine words: text only.
                 return summary === null ? null : (
-                    <span className="line-clamp-2 break-words text-text-muted">{summary}</span>
+                    <span className="line-clamp-2 break-words text-text-muted">{taskCopy(summary)}</span>
                 );
             },
         }),

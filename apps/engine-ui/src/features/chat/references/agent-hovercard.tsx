@@ -4,6 +4,8 @@ import type { HovercardOptions } from '@ptbk/ui';
 import { AtSign } from 'lucide-react';
 
 import { m } from '../../../paraglide/messages';
+import { chatSystemCopy } from '../chat-system-copy';
+import { chatTaskCopy } from '../../tasks/task-copy';
 import { agentHovercard } from '../../entities/entity-chip';
 import type { AgentCardHere } from '../../entities/entity-cards';
 import { formatClock, useElapsedMs } from './elapsed';
@@ -21,7 +23,11 @@ export function StepLine({ step }: { readonly step: Step }) {
             </span>
         );
     }
-    return <span className="line-clamp-2 block text-xs text-text-muted italic">{step.text}</span>;
+    return (
+        <span className="line-clamp-2 block text-xs text-text-muted italic">
+            {step.kind === 'note' ? chatSystemCopy(step.text) : step.text}
+        </span>
+    );
 }
 
 function WorkingNow({ working }: { readonly working: ReadChatWorking }) {
@@ -45,7 +51,7 @@ function OnTask({ task }: { readonly task: ReadChatTask }) {
                 <TaskChip name={task.name} interactive={false} />
             </span>
             {task.detail === null ? null : (
-                <span className="line-clamp-2 block text-xs text-text-muted">{task.detail}</span>
+                <span className="line-clamp-2 block text-xs text-text-muted">{chatTaskCopy(task.detail)}</span>
             )}
         </span>
     );

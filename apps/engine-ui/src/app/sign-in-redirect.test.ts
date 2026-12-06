@@ -1,6 +1,8 @@
 import { SIGN_IN_PATH } from '@ptbk/engine-api';
 import { describe, expect, it, vi } from 'vitest';
 
+import { setLocale } from '../paraglide/runtime';
+import { installLocaleStorage } from './locale-storage';
 import { createSignInRedirect, signInUrl } from './sign-in-redirect';
 
 const origin = 'https://engine.example';
@@ -16,6 +18,18 @@ describe('signInUrl', () => {
     it('falls back to / when the current path is engine-owned', () => {
         expect(new URL(signInUrl(at('/auth/sign-in')), origin).searchParams.get('next')).toBe('/');
     });
+
+    it('passes the current Czech UI language without putting it into the return path', async () => {
+        installLocaleStorage(undefined);
+        await setLocale('cs', { reload: false });
+        try {
+            const url = new URL(signInUrl(at('/wallet')), origin);
+            expect(url.searchParams.get('lang')).toBe('cs');
+            expect(url.searchParams.get('next')).toBe('/wallet');
+        } finally {
+            await setLocale('en', { reload: false });
+        }
+    });
 });
 
 describe('createSignInRedirect', () => {
@@ -26,6 +40,6 @@ describe('createSignInRedirect', () => {
         redirect();
         redirect();
 
-        expect(location.assign).toHaveBeenCalledExactlyOnceWith(`${SIGN_IN_PATH}?next=%2Fagents`);
+        expect(location.assign).toHaveBeenCalledExactlyOnceWith(`${SIGN_IN_PATH}?next=%2Fagents&lang=en`);
     });
 });

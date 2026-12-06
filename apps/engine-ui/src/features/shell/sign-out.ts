@@ -1,4 +1,5 @@
 import { SIGN_IN_PATH, SIGN_OUT_PATH } from '@ptbk/engine-api';
+import { gatewaySearch } from '../../app/gateway-search';
 
 import type { AppBrowser } from '../../app/browser-context';
 
@@ -17,6 +18,6 @@ export async function signOut(browser: Pick<AppBrowser, 'fetch' | 'location'>): 
     } catch {
         return false;
     }
-    browser.location.assign(SIGN_IN_PATH);
+    browser.location.assign(`${SIGN_IN_PATH}?${gatewaySearch()}`);
     return true;
 }

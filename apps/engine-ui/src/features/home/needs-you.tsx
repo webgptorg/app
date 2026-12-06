@@ -12,6 +12,7 @@ import { ButtonLink } from '../../app/link';
 import type { Attention, FeatureDefinition } from '../../app/registry/feature';
 import { useAllows, useVisibleFeatures } from '../../app/registry/use-visible-features';
 import { m } from '../../paraglide/messages';
+import { taskCopy, taskDisplayName } from '../tasks/task-copy';
 import { AgentAvatar } from '../agents/agent-avatar';
 import { chatEntriesQueryOptions } from '../chat/chat-queries';
 import { tintStyle } from '../chat/references/agent-color';
@@ -123,7 +124,7 @@ function TaskItem({ task }: { readonly task: ReadTask }) {
         <NeedsYouItem
             tintClassName={STATUS_TINT_CLASSES.warning}
             leading={<MessageCircleQuestion aria-hidden />}
-            title={<EntityChip kind="task" id={task.id} name={task.name} />}
+            title={<EntityChip kind="task" id={task.id} name={taskDisplayName(task)} />}
             action={
                 <ButtonLink to="/tasks/$taskId" params={{ taskId: task.id }} size="sm">
                     {m.home_open()}
@@ -132,7 +133,7 @@ function TaskItem({ task }: { readonly task: ReadTask }) {
         >
             {task.stateReason === null ? null : (
                 <span className="line-clamp-2 text-sm text-text-muted [overflow-wrap:anywhere]">
-                    {task.stateReason}
+                    {taskCopy(task.stateReason)}
                 </span>
             )}
         </NeedsYouItem>

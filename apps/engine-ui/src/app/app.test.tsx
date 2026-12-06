@@ -43,7 +43,7 @@ describe('engine-ui app', () => {
         expect(await screen.findByRole('heading', { level: 1, name: 'You’re signed out' })).toBeDefined();
         await user.click(screen.getByRole('button', { name: 'Sign in again' }));
         expect(location.assign).toHaveBeenLastCalledWith(
-            `${SIGN_IN_PATH}?next=%2Fagents%2Fseed-agent-000001%3Ftab%3Dchat`,
+            `${SIGN_IN_PATH}?next=%2Fagents%2Fseed-agent-000001%3Ftab%3Dchat&lang=en`,
         );
     });
 
@@ -91,7 +91,7 @@ describe('engine-ui app', () => {
         await user.click(screen.getByRole('button', { name: 'Continue with passkey' }));
         const dialog = await screen.findByRole('dialog', { name: 'Confirm it is you' });
         await user.click(within(dialog).getByRole('button', { name: 'Continue with passkey' }));
-        expect(location.assign).toHaveBeenCalledWith(`${STEP_UP_PATH}?returnTo=%2Fagents%3Fsort%3Dname`);
+        expect(location.assign).toHaveBeenCalledWith(`${STEP_UP_PATH}?returnTo=%2Fagents%3Fsort%3Dname&lang=en`);
     });
 
     it('renders the not-found state with a way back Home', async () => {

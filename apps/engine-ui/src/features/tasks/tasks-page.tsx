@@ -30,6 +30,7 @@ import { EntityChip } from '../entities/entity-chip';
 import { AGENT_LOOK_PARAMS } from '../home/agent-look-params';
 import { Page } from '../shell/page';
 import { splitTaskName } from './task-name';
+import { taskCopy, taskDisplayName } from './task-copy';
 import {
     TASK_SECTIONS,
     TASK_STATUS_GROUP_IDS,
@@ -90,7 +91,8 @@ const helper = createDataTableColumnHelper<ReadTask>();
 
 /** The name as a person reads it, the engine's instance stamp quiet beside it, and why it waits when it does. */
 function TaskTitle({ task }: { readonly task: ReadTask }) {
-    const { readable, stamp } = splitTaskName(task.name);
+    const name = taskDisplayName(task);
+    const { readable, stamp } = splitTaskName(name);
     const supporting = isSupportingWork(task);
     const why = task.state === 'blocked' || task.state === 'awaiting-user' ? task.stateReason : null;
     return (
@@ -100,7 +102,7 @@ function TaskTitle({ task }: { readonly task: ReadTask }) {
                 <Link
                     to="/tasks/$taskId"
                     params={{ taskId: task.id }}
-                    title={task.name}
+                    title={name}
                     className={cx(
                         'min-w-0 truncate font-medium hover:underline',
                         supporting ? 'text-text-muted' : 'text-text',
@@ -119,7 +121,9 @@ function TaskTitle({ task }: { readonly task: ReadTask }) {
                 {task.kind === 'engine' ? <Badge>{m.task_kind_engine()}</Badge> : null}
                 {task.kind !== 'engine' && task.purpose === 'system' ? <Badge>{m.task_purpose_system()}</Badge> : null}
             </span>
-            {why === null ? null : <span className="line-clamp-1 text-xs break-words text-text-muted">{why}</span>}
+            {why === null ? null : (
+                <span className="line-clamp-1 text-xs break-words text-text-muted">{taskCopy(why)}</span>
+            )}
         </span>
     );
 }
@@ -208,7 +212,7 @@ function TaskInventory({
                 columns={columns()}
                 data={tasks}
                 getRowId={(task) => task.id}
-                getRowLabel={(task) => splitTaskName(task.name).readable}
+                getRowLabel={(task) => splitTaskName(taskDisplayName(task)).readable}
                 loading={list.isPending}
                 fetching={list.isFetching && !list.isPending && !list.isFetchingNextPage}
                 {...(list.isError
