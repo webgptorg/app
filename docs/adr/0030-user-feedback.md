@@ -1,6 +1,6 @@
 # 0030. Feedback with screenshots: our own reporter, sent from the person's browser to support
 
-- **Status:** Proposed
+- **Status:** Accepted (Seb, 2026-12-06: "finish the ucho in a way that doesn't diminish our zero-trust security, for both dashboard and engine")
 - **Date:** 2026-12-02
 - **Deciders:** Seb (asked for reporting that is "very secure, non-hijackable, while we can look at screenshots and work with them well")
 - **Builds on:** [ADR 0003](0003-ui-as-signed-bundle.md), [ADR 0015](0015-ui-architecture-and-design-system.md), AGENTS.md rules 1 to 4, [spec, Security hardening](../spec/zero-trust-spec.md)
