@@ -2000,6 +2000,8 @@
   "wallet_add_login": "Add login",
   "wallet_add_keywords": "password login account",
   "wallet_logins_title": "Saved logins",
+  "wallet_search_logins": "Search saved logins",
+  "wallet_search_no_results": "No saved logins match your search.",
   "wallet_requests_title": "Agents are waiting",
   "wallet_empty_title": "No saved logins yet",
   "wallet_empty_body": "When an agent needs to sign in somewhere, it asks here. You can also add a login yourself.",

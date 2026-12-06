@@ -5,6 +5,7 @@ import {
     ConfirmDialog,
     EmptyState,
     ErrorState,
+    Input,
     RelativeTime,
     Section,
     Skeleton,
@@ -12,9 +13,9 @@ import {
     StatusPill,
 } from '@ptbk/ui';
 import type { MenuEntry, StatusTone } from '@ptbk/ui';
-import { getRouteApi } from '@tanstack/react-router';
-import { Ban, Eye, Globe, KeyRound, Plus, Upload } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { getRouteApi, useLocation } from '@tanstack/react-router';
+import { Ban, Eye, Globe, KeyRound, Plus, Search, Upload } from 'lucide-react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 
 import { cx } from '../../app/cx';
 import { ManualSignInButton } from '../browser/manual-sign-in-button';
@@ -33,6 +34,7 @@ import { useAgentLookByName } from './use-agent-look-by-name';
 import { WalletTrust } from './wallet-trust';
 import { siteName } from './wallet-origin';
 import { useWallet } from './wallet-queries';
+import { matchesWalletRecord, walletRecordAnchor } from './wallet-record-search';
 import { walletVerificationCopy } from './wallet-verification-copy';
 
 const route = getRouteApi('/wallet');
@@ -100,7 +102,11 @@ function LoginRow({
             : [m.wallet_fields({ labels: record.fields.map(({ label }) => label).join(', ') })]),
     ].join(' · ');
     return (
-        <li id={'wallet-' + record.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3">
+        <li
+            id={walletRecordAnchor(record.id)}
+            tabIndex={-1}
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3 focus:outline-2 focus:-outline-offset-2 focus:outline-focus"
+        >
             <span
                 aria-hidden
                 className="flex size-8 shrink-0 items-center justify-center rounded-control bg-hover text-text-muted"
@@ -340,6 +346,7 @@ type Pending =
 export function WalletPage() {
     const search = route.useSearch();
     const navigate = route.useNavigate();
+    const hash = useLocation({ select: (location) => location.hash });
     const { can } = usePermissions();
     const canManage = can('wallet.manage');
     const wallet = useWallet();
@@ -356,6 +363,16 @@ export function WalletPage() {
     const resumedSave = useResumedStepUp(SAVE_LOGIN_ACTION, parseResumedSave);
     const [resumeDone, setResumeDone] = useState(false);
     const records = wallet.data?.records ?? NO_RECORDS;
+    const [loginFilter, setLoginFilter] = useState('');
+    const focusedRecord = hash === '' ? undefined : records.find(({ id }) => walletRecordAnchor(id) === hash)?.id;
+    // A pick from the palette can arrive while a different filter is open on this very page.
+    const filter = focusedRecord === undefined ? loginFilter : '';
+    const visibleRecords =
+        filter.trim() === '' ? records : records.filter((record) => matchesWalletRecord(filter, record));
+    useEffect(() => {
+        // The row may render after the router has already tried to scroll to the fragment.
+        if (focusedRecord !== undefined) document.getElementById(walletRecordAnchor(focusedRecord))?.focus();
+    }, [focusedRecord]);
     const resumedTarget: LoginDialogTarget | null =
         resumedSave === undefined || resumeDone || !canManage || !ready
             ? null
@@ -440,10 +457,10 @@ export function WalletPage() {
                     {ready ? (
                         <Section
                             title={m.wallet_logins_title()}
-                            {...(wallet.data.records.length === 0 ? {} : { count: wallet.data.records.length })}
+                            {...(records.length === 0 ? {} : { count: visibleRecords.length })}
                             divided={wallet.data.pending.length > 0}
                         >
-                            {wallet.data.records.length === 0 ? (
+                            {records.length === 0 ? (
                                 <EmptyState
                                     variant="inline"
                                     icon={<KeyRound />}
@@ -451,21 +468,51 @@ export function WalletPage() {
                                     description={m.wallet_empty_body()}
                                 />
                             ) : (
-                                <ul className="-mt-1 flex flex-col divide-y divide-hairline">
-                                    {wallet.data.records.map((record) => (
-                                        <LoginRow
-                                            key={record.id}
-                                            record={record}
-                                            canManage={canManage}
-                                            onUpdate={() => {
-                                                setPending({ kind: 'login', target: { record } });
-                                            }}
-                                            onRemove={() => {
-                                                setPending({ kind: 'remove', record });
+                                <>
+                                    <div className="relative w-full sm:max-w-sm">
+                                        <Search
+                                            aria-hidden
+                                            className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-text-muted"
+                                        />
+                                        <Input
+                                            type="search"
+                                            aria-label={m.wallet_search_logins()}
+                                            placeholder={m.wallet_search_logins()}
+                                            value={filter}
+                                            autoComplete="off"
+                                            autoCapitalize="none"
+                                            spellCheck={false}
+                                            className="w-full ps-9"
+                                            onChange={(event) => {
+                                                setLoginFilter(event.currentTarget.value);
+                                                if (focusedRecord !== undefined) {
+                                                    void navigate({ hash: '', replace: true, resetScroll: false });
+                                                }
                                             }}
                                         />
-                                    ))}
-                                </ul>
+                                    </div>
+                                    {visibleRecords.length === 0 ? (
+                                        <p role="status" className="text-sm text-text-muted">
+                                            {m.wallet_search_no_results()}
+                                        </p>
+                                    ) : (
+                                        <ul className="-mt-1 flex flex-col divide-y divide-hairline">
+                                            {visibleRecords.map((record) => (
+                                                <LoginRow
+                                                    key={record.id}
+                                                    record={record}
+                                                    canManage={canManage}
+                                                    onUpdate={() => {
+                                                        setPending({ kind: 'login', target: { record } });
+                                                    }}
+                                                    onRemove={() => {
+                                                        setPending({ kind: 'remove', record });
+                                                    }}
+                                                />
+                                            ))}
+                                        </ul>
+                                    )}
+                                </>
                             )}
                         </Section>
                     ) : null}

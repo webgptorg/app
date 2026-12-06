@@ -2061,6 +2061,8 @@
   "wallet_add_login": "Přidat přihlášení",
   "wallet_add_keywords": "heslo přihlášení účet",
   "wallet_logins_title": "Uložená přihlášení",
+  "wallet_search_logins": "Hledat uložená přihlášení",
+  "wallet_search_no_results": "Žádné uložené přihlášení neodpovídá hledání.",
   "wallet_requests_title": "Agenti čekají",
   "wallet_empty_title": "Zatím žádná uložená přihlášení",
   "wallet_empty_body": "Když se agent potřebuje někam přihlásit, požádá tady. Přihlášení můžete přidat i sami.",
