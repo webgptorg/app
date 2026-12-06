@@ -2456,6 +2456,8 @@
   "onboarding_summary_project": "Project",
   "onboarding_summary_folder": "Folder",
   "onboarding_summary_no_tools": "None",
+  "onboarding_summary_skipped_tools": "Skipped AI tools",
+  "onboarding_skip_tool": "Skip {tool}",
   "onboarding_finish_title": "Finish setup",
   "onboarding_finish_question": "Retry finishing the project setup?",
   "onboarding_choose_tools": "Choose AI tools",

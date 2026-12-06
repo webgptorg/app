@@ -44,8 +44,9 @@ describe('engine copy in Czech', () => {
                 { label: 'Project', text: 'Tea in April' },
                 { label: 'Folder', text: 'project-tea' },
                 { label: 'AI tools', text: 'Local models, Claude Code' },
+                { label: 'Skipped AI tools', text: 'OpenAI Codex' },
             ],
-            alternatives: [{ id: 'api-key', label: 'Use an API key instead', description: null, href: null }],
+            alternatives: [{ id: 'skip-harness', label: 'Skip OpenAI Codex', description: null, href: null }],
         });
         expect(onboardingPromptCopy(prompt)).toMatchObject({
             id: prompt.id,
@@ -56,8 +57,9 @@ describe('engine copy in Czech', () => {
                 { label: 'Projekt', text: 'Tea in April' },
                 { label: 'Složka', text: 'project-tea' },
                 { label: 'AI nástroje', text: 'Lokální modely, Claude Code' },
+                { label: 'Přeskočené AI nástroje', text: 'OpenAI Codex' },
             ],
-            alternatives: [{ id: 'api-key', label: 'Místo toho použít API klíč' }],
+            alternatives: [{ id: 'skip-harness', label: 'Přeskočit OpenAI Codex' }],
         });
         expect(prompt.title).toBe('Create and start');
     });

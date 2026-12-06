@@ -2523,6 +2523,8 @@
   "onboarding_summary_project": "Projekt",
   "onboarding_summary_folder": "Složka",
   "onboarding_summary_no_tools": "Žádné",
+  "onboarding_summary_skipped_tools": "Přeskočené AI nástroje",
+  "onboarding_skip_tool": "Přeskočit {tool}",
   "onboarding_finish_title": "Dokončit nastavení",
   "onboarding_finish_question": "Chcete zkusit dokončit nastavení projektu znovu?",
   "onboarding_choose_tools": "Vybrat AI nástroje",
