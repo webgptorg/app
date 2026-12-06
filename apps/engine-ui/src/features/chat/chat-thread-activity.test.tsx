@@ -78,13 +78,19 @@ describe('agent steps', { timeout: TIMEOUT_MS }, () => {
         );
         const app = await renderThread(engine);
         const card = await within(history()).findByRole('region', { name: 'Working' });
-        expect(within(card).getByText('Glob')).toBeDefined();
-        expect(within(card).getByText(HOSTILE, { exact: false })).toBeDefined();
+        expect(within(card).getByText('Reading a file')).toBeDefined();
+        expect(within(card).queryByText('Read')).toBeNull();
+        expect(within(card).queryByText(HOSTILE, { exact: false })).toBeNull();
         expect(within(card).getByText('0:00')).toBeDefined();
-        expect(within(card).getAllByText('Done')).toHaveLength(2);
         expect(within(card).getByText('In progress')).toBeDefined();
         expect(within(card).queryAllByRole('link')).toHaveLength(0);
-        expect(within(card).queryAllByRole('button')).toHaveLength(0);
+        const previous = within(card).getByRole('button', { name: 'Previous steps (2)' });
+        expect(previous.getAttribute('aria-expanded')).toBe('false');
+        await app.user.click(previous);
+        expect(previous.getAttribute('aria-expanded')).toBe('true');
+        const earlier = within(card).getByRole('list', { name: 'Steps' });
+        expect(within(earlier).getByText('Searching the project')).toBeDefined();
+        expect(within(earlier).getAllByText('Done')).toHaveLength(2);
         expectInert(card);
         app.ticker.advance(12_000);
         expect(within(card).getByText('0:12')).toBeDefined();
@@ -97,8 +103,34 @@ describe('agent steps', { timeout: TIMEOUT_MS }, () => {
         expect(within(history()).getByText('Here is the copy.')).toBeDefined();
         await app.user.click(toggle);
         expect(toggle.getAttribute('aria-expanded')).toBe('true');
-        expect(within(history()).getByRole('list', { name: 'Steps' })).toBeDefined();
+        const saved = within(history()).getByRole('list', { name: 'Steps' });
+        expect(within(saved).getByText('Reading a file')).toBeDefined();
+        expect(within(saved).queryByText(HOSTILE, { exact: false })).toBeNull();
         await expectNoAxeViolations(history());
+    });
+
+    it('uses the UI locale and never prints an unclassified MCP call or its argument', async () => {
+        const engine = engineWith(
+            {},
+            {
+                working: [
+                    {
+                        author: ADA,
+                        startedAt: NOW,
+                        steps: [
+                            { kind: 'tool', tool: 'mcp__ptbk__create_task', text: HOSTILE },
+                            { kind: 'tool', tool: 'mcp__custom__lookup', text: HOSTILE },
+                        ],
+                    },
+                ],
+            },
+        );
+        const { user } = renderWithProviders({ path: `/chats/${CHAT_ID}`, engineApi: engine.client, locale: 'cs' });
+        expect(await screen.findByText('Pracuje na dalším kroku')).toBeDefined();
+        await user.click(screen.getByRole('button', { name: 'Předchozí kroky (1)' }));
+        expect(within(screen.getByRole('list', { name: 'Kroky' })).getByText('Zakládá úkol')).toBeDefined();
+        expect(screen.queryByText(/mcp__/)).toBeNull();
+        expect(screen.queryByText(HOSTILE, { exact: false })).toBeNull();
     });
 
     it('keeps the steps of a turn that ended without a reply open, marked unfinished', async () => {
@@ -122,7 +154,8 @@ describe('agent steps', { timeout: TIMEOUT_MS }, () => {
         await renderThread(engine);
         const toggle = await within(history()).findByRole('button', { name: 'Stopped without a reply · 2 steps' });
         expect(toggle.getAttribute('aria-expanded')).toBe('true');
-        expect(within(history()).getByText('Bash')).toBeDefined();
+        expect(within(history()).getByText('Running a command')).toBeDefined();
+        expect(within(history()).queryByText('Bash')).toBeNull();
     });
 
     it('reads the steps an older engine flattened into text', async () => {

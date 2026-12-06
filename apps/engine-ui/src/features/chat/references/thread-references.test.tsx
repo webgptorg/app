@@ -95,7 +95,8 @@ describe('references in a thread', { timeout: TIMEOUT_MS }, () => {
         expect(within(card).getByText('Status')).toBeDefined();
         expect(within(card).getByText('Working')).toBeDefined();
         expect(within(card).getByText(/^Working · 1:00$/)).toBeDefined();
-        expect(within(card).getByText('Read')).toBeDefined();
+        expect(within(card).getByText('Reading a file')).toBeDefined();
+        expect(within(card).queryByText('docs/launch.md', { exact: false })).toBeNull();
         expect(within(card).getByRole('link', { name: 'Open agent' }).getAttribute('href')).toBe(
             `/agents/${CHAT_AGENT_ID}`,
         );
