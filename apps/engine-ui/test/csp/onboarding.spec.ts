@@ -42,7 +42,7 @@ test.describe('setup in the browser on a paired engine under the engine CSP', ()
         await expect(page.getByRole('heading', { level: 1, name: 'Review' })).toBeVisible();
         await expect(page.getByRole('definition').first()).toHaveText(HOSTILE_SETUP_TEXT);
         await expect(page.locator('main img, main script')).toHaveCount(0);
-        await page.getByRole('button', { name: 'Create and start project' }).click();
+        await page.getByRole('button', { name: 'Create and start', exact: true }).click();
         await expect(page.getByText('ptbk onboarding')).toBeVisible();
 
         expect(bodies).toEqual([

@@ -118,7 +118,7 @@ describe('an engine that is only being set up', { timeout: TIMEOUT_MS }, () => {
         });
         const { user } = renderWithProviders({ engineApi: engine.client, locale: 'cs' });
         expect(await screen.findByRole('heading', { level: 1, name: 'O vašem projektu' })).toBeDefined();
-        expect(screen.getByText('Nastavení projektu')).toBeDefined();
+        expect(screen.getByRole('button', { name: /Nastavení projektu/ })).toBeDefined();
         const description = screen.getByRole('textbox', { name: 'S čím vám má Promptbook pomoct?' });
         expect(description.getAttribute('placeholder')).toBe(
             'Třeba „Chci každý týden projít nové poptávky a připravit návrhy odpovědí.“',
