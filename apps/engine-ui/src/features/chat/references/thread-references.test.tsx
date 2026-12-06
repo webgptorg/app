@@ -76,7 +76,7 @@ function replyChip(history: HTMLElement, name: string) {
             (_content, element) =>
                 element?.tagName === 'P' &&
                 element.closest('div.gap-3') !== null &&
-                element.textContent?.startsWith('Completed ') === true,
+                element.textContent.startsWith('Completed '),
         );
         return within(reply).getByRole('link', { name });
     });
