@@ -245,7 +245,10 @@ const LOUD: ReadonlySet<StatusTone> = new Set(['live', 'warning', 'danger']);
 /** The engine's own words on why the task stands where it does, what it is doing and what comes next. */
 function TaskWhy({ task }: { readonly task: ReadTaskDetail }) {
     const summary = task.progress?.summary ?? null;
-    if (task.stateReason === null && task.next === null && summary === null) return null;
+    const canReadWallet = useAllows({ capability: KNOWN_CAPABILITIES.wallet, permission: 'wallet.read' });
+    const canReadChats = useAllows({ permission: 'chats.read' });
+    const wait = task.state === 'awaiting-user' ? task.waitingFor : undefined;
+    if (task.stateReason === null && task.next === null && summary === null && wait === undefined) return null;
     const tone = taskTone(task.state);
     const reason = task.stateReason === null ? null : taskCopy(task.stateReason);
     const next = task.next === null ? null : taskCopy(task.next);
@@ -260,6 +263,22 @@ function TaskWhy({ task }: { readonly task: ReadTaskDetail }) {
             {reason === null ? null : <p className="break-words">{reason}</p>}
             {summary === null ? null : <p className="break-words text-text-muted">{summary}</p>}
             {next === null || next === reason ? null : <p className="break-words text-text-muted">{next}</p>}
+            {wait?.kind === 'wallet' && canReadWallet ? (
+                <ButtonLink to="/wallet" search={{ request: wait.requestId }} size="sm" className="mt-1 self-start">
+                    {m.home_open_wallet_request()}
+                </ButtonLink>
+            ) : null}
+            {wait?.kind === 'chat-question' && canReadChats ? (
+                <ButtonLink
+                    to="/chats/$chatId"
+                    params={{ chatId: wait.chatId }}
+                    search={{ message: wait.messageId }}
+                    size="sm"
+                    className="mt-1 self-start"
+                >
+                    {m.home_reply()}
+                </ButtonLink>
+            ) : null}
         </div>
     );
 }

@@ -80,6 +80,7 @@ describe('engine copy in Czech', () => {
             'Owner',
         );
         expect(memberDisplayName({ role: 'owner', displayName: 'Owner' })).toBe('Vlastník');
+        expect(memberDisplayName({ role: 'member', displayName: 'Owner' })).toBe('Owner');
         expect(memberDisplayName({ role: 'member', displayName: 'Alice Owner' })).toBe('Alice Owner');
         expect(chatChoiceCopy('Retry the task', ['Retry the task', 'Acknowledge the failure'])).toBe('Zopakovat úkol');
         expect(chatChoiceCopy('Retry the task', ['Retry the task', 'Something else'])).toBe('Retry the task');

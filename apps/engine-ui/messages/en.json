@@ -2106,6 +2106,8 @@
   "home_needs_you_empty": "Nothing waits on you.",
   "home_asks_you_after_name": "asks you",
   "home_reply": "Reply",
+  "home_waiting_tasks": "Waiting tasks",
+  "home_open_wallet_request": "Open Wallet request",
   "home_open": "Open",
   "home_review": "Review",
   "home_working_now": "Working now",

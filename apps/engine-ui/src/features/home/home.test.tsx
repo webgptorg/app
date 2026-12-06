@@ -1,4 +1,4 @@
-import { createProblem, PERMISSIONS, SemVer } from '@ptbk/engine-api';
+import { ChatId, createProblem, PERMISSIONS, SemVer } from '@ptbk/engine-api';
 import type { ActivityItem, ActivityPageRead, EngineApiClient, EngineApiResponse, Permission } from '@ptbk/engine-api';
 import { createDemoSeed, createInMemoryEngineApiClient } from '@ptbk/engine-api/in-memory';
 import type { InMemoryEngineApiOptions } from '@ptbk/engine-api/in-memory';
@@ -64,7 +64,7 @@ function demoEngine(options: InMemoryEngineApiOptions = {}): EngineApiClient {
     });
 }
 
-// A section's name is its title, then its count when it has one ("Needs you 5").
+// The region is named by the title. Its heading also displays the count.
 const needsYou = () => screen.findByRole('region', { name: /^Needs you( \d+)?$/ });
 const workingNow = () => screen.findByRole('region', { name: /^Working now( \d+)?$/ });
 /** A line whose agent name is a link of its own: matched by its whole text. */
@@ -240,7 +240,7 @@ describe('home', { timeout: TIMEOUT_MS }, () => {
         expect(reader.spies.chats).not.toHaveBeenCalled();
     });
 
-    it('quotes an agent’s question with Reply, and puts every count that waits on the member on one line each', async () => {
+    it('quotes an agent’s question and opens each concrete Wallet request', async () => {
         renderWithProviders({ path: '/', engineApi: demoEngine() });
         const region = await needsYou();
         expect(await within(region).findByText(sentence('Iris asks you'))).toBeDefined();
@@ -249,15 +249,14 @@ describe('home', { timeout: TIMEOUT_MS }, () => {
         expect(
             await within(region).findByText('Should the weekly report include the three open support cases?'),
         ).toBeDefined();
-        expect(within(region).getByRole('link', { name: 'Reply' }).getAttribute('href')).toBe(
-            '/chats/chat-iris-question',
+        expect(within(region).getByRole('link', { name: 'Reply' }).getAttribute('href')).toMatch(
+            /^\/chats\/chat-iris-question\?message=./,
         );
-        const login = await within(region).findByText('2 login requests waiting');
         expect(
-            within(login.closest('li') ?? region)
-                .getByRole('link', { name: 'Review' })
-                .getAttribute('href'),
-        ).toBe('/wallet');
+            within(region)
+                .getAllByRole('link', { name: 'Open Wallet request' })
+                .map((link) => link.getAttribute('href')),
+        ).toEqual(['/wallet?request=walletreq-linear', '/wallet?request=walletreq-github']);
         const waiting = await within(region).findByText('Petr Svoboda is waiting for access');
         const item = waiting.closest('li') ?? region;
         expect(within(item).getByText('petr@example.com')).toBeDefined();
@@ -270,6 +269,151 @@ describe('home', { timeout: TIMEOUT_MS }, () => {
                 .getByRole('link', { name: 'Review' })
                 .getAttribute('href'),
         ).toBe('/runs?status=failed');
+    });
+
+    it('lists one action per Wallet ID with linked tasks, retaining independent questions and task waits', async () => {
+        const seed = createDemoSeed(TEST_NOW);
+        const template = seed.tasks?.[0]?.task;
+        const login = seed.wallet?.pending?.[0];
+        if (template === undefined || login === undefined) throw new Error('Missing demo fixture');
+        const waits = [
+            { taskId: 'task-post', name: 'Verify the post' },
+            { taskId: 'task-stats', name: 'Download statistics' },
+        ];
+        const waitingTasks = waits.map(({ taskId, name }) => ({
+            task: {
+                ...template,
+                id: taskId,
+                name,
+                state: 'awaiting-user' as const,
+                waitingFor: { kind: 'wallet' as const, requestId: login.id },
+            },
+        }));
+        const engineApi = demoEngine({
+            seed: {
+                ...seed,
+                runs: [],
+                accessRequests: [],
+                tasks: [
+                    ...waitingTasks,
+                    {
+                        task: {
+                            ...template,
+                            id: 'task-independent',
+                            name: 'Independent decision',
+                            state: 'awaiting-user',
+                        },
+                    },
+                    {
+                        task: {
+                            ...template,
+                            id: 'task-later',
+                            name: 'Automatic follow-up',
+                            state: 'waiting-dependency',
+                        },
+                    },
+                    {
+                        task: {
+                            ...template,
+                            id: 'task-seen',
+                            name: 'Acknowledge this wait',
+                            state: 'awaiting-user',
+                            waitingFor: { kind: 'wallet', requestId: 'walletreq-seen' },
+                        },
+                    },
+                ],
+                wallet: {
+                    ...seed.wallet,
+                    pending: [
+                        { ...login, linkedTasks: waits },
+                        { ...login, id: 'walletreq-other', account: 'different-account', tasks: [] },
+                        { ...login, id: 'walletreq-seen', seenAt: TEST_NOW.toISOString() },
+                    ],
+                },
+            },
+        });
+        const { user, router } = renderWithProviders({ path: '/', engineApi });
+        const region = await needsYou();
+        const walletLinks = await within(region).findAllByRole('link', { name: 'Open Wallet request' });
+        expect(walletLinks.map((link) => link.getAttribute('href'))).toEqual([
+            `/wallet?request=${login.id}`,
+            '/wallet?request=walletreq-other',
+        ]);
+        const walletRow = walletLinks[0]?.closest('li');
+        if (walletRow === undefined || walletRow === null) throw new Error('Missing Wallet card');
+        expect(within(walletRow).getByRole('link', { name: 'Verify the post' }).getAttribute('href')).toBe(
+            '/tasks/task-post',
+        );
+        expect(within(walletRow).getByRole('link', { name: 'Download statistics' })).toBeDefined();
+        expect(within(region).getByRole('link', { name: 'Open' }).getAttribute('href')).toBe('/tasks/task-independent');
+        expect(within(region).getByRole('link', { name: 'Reply' })).toBeDefined();
+        expect(within(region).queryByText('Automatic follow-up')).toBeNull();
+        expect(within(region).queryByText('Acknowledge this wait')).toBeNull();
+        await user.click(walletLinks[1] as HTMLElement);
+        await waitFor(() => {
+            expect(router.state.location.search).toMatchObject({ request: 'walletreq-other' });
+            expect(document.activeElement?.id).toBe('wallet-walletreq-other');
+        });
+    });
+
+    it('attaches a task to its exact question without folding another question from the same chat into it', async () => {
+        const seed = createDemoSeed(TEST_NOW);
+        const template = seed.tasks?.[0]?.task;
+        const chatId = ChatId.parse('chat-iris-question');
+        const result = await demoEngine().chats.get(chatId, new AbortController().signal);
+        const chat = seed.chats?.find(({ id }) => id === chatId);
+        const question = result.kind === 'ok' ? result.data.questions[0] : undefined;
+        if (template === undefined || chat === undefined || question === undefined)
+            throw new Error('Missing demo fixture');
+        const engineApi = demoEngine({
+            seed: {
+                ...seed,
+                accessRequests: [],
+                runs: [],
+                wallet: { ...seed.wallet, pending: [] },
+                chats:
+                    seed.chats?.map((entry) =>
+                        entry.id === chatId
+                            ? {
+                                  ...chat,
+                                  entries: [
+                                      ...chat.entries,
+                                      {
+                                          type: 'message',
+                                          author: { kind: 'agent', key: 'agent-max' },
+                                          content: '+@User Should I archive the old report?',
+                                      },
+                                  ],
+                              }
+                            : entry,
+                    ) ?? [],
+                tasks: [
+                    {
+                        task: {
+                            ...template,
+                            id: 'task-question',
+                            name: 'Write the current report',
+                            state: 'awaiting-user',
+                            waitingFor: {
+                                kind: 'chat-question',
+                                chatId,
+                                questionId: question.id,
+                                messageId: question.messageId,
+                            },
+                        },
+                    },
+                ],
+            },
+        });
+        renderWithProviders({ path: '/', engineApi });
+        const region = await needsYou();
+        const related = (await within(region).findByRole('link', { name: 'Write the current report' })).closest('li');
+        if (related === null) throw new Error('Missing related question');
+        expect(within(related).getByRole('link', { name: 'Reply' }).getAttribute('href')).toBe(
+            `/chats/${chatId}?message=${encodeURIComponent(question.messageId)}`,
+        );
+        expect(within(region).getAllByRole('link', { name: 'Reply' })).toHaveLength(2);
+        expect(within(region).queryByRole('link', { name: 'Open' })).toBeNull();
     });
 
     it('opens the approval with its code input from a waiting person’s Approve', async () => {

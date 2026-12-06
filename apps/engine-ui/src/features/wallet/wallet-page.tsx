@@ -15,7 +15,7 @@ import {
 import type { MenuEntry, StatusTone } from '@ptbk/ui';
 import { getRouteApi, useLocation } from '@tanstack/react-router';
 import { Ban, Eye, Globe, KeyRound, Plus, Search, Upload } from 'lucide-react';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 
 import { cx } from '../../app/cx';
 import { ManualSignInButton } from '../browser/manual-sign-in-button';
@@ -25,6 +25,7 @@ import { OriginalDiagnostic } from '../../app/original-diagnostic';
 import { AgentAvatar } from '../agents/agent-avatar';
 import { usePermissions } from '../session/use-permissions';
 import { Page } from '../shell/page';
+import { WaitingTaskLinks } from '../tasks/waiting-task-links';
 import type { LoginDialogTarget } from './login-dialog';
 import { useResumedStepUp } from '../step-up/step-up';
 import { SAVE_LOGIN_ACTION, useWalletMutations } from './use-wallet-mutations';
@@ -35,6 +36,7 @@ import { WalletTrust } from './wallet-trust';
 import { siteName } from './wallet-origin';
 import { useWallet } from './wallet-queries';
 import { matchesWalletRecord, walletRecordAnchor } from './wallet-record-search';
+import { walletRequestHeadline } from './wallet-request-copy';
 import { walletVerificationCopy } from './wallet-verification-copy';
 
 const route = getRouteApi('/wallet');
@@ -168,25 +170,6 @@ function LoginRow({
     );
 }
 
-/** "Sales Follow-up needs a login for app.hubspot.com", in the words of the request's problem. */
-function requestHeadline(request: ReadWalletRequest): string {
-    const agent = request.agents[0] ?? m.wallet_request_system_agent();
-    const site = siteName(request.origin);
-    switch (request.problem) {
-        case 'rejected':
-            return m.wallet_request_rejected({ agent, site });
-        case 'field':
-            return m.wallet_request_field({ agent, site });
-        case 'code':
-            return m.wallet_request_code({ agent, site });
-        case 'locked':
-            return m.wallet_request_locked({ agent, site });
-        case 'missing':
-        case 'unknown':
-            return m.wallet_request_missing({ agent, site });
-    }
-}
-
 /** Only these can be answered here; a one-time code and an unlock happen on the server. */
 function answerable(request: ReadWalletRequest): boolean {
     return request.problem === 'missing' || request.problem === 'rejected' || request.problem === 'field';
@@ -206,6 +189,7 @@ function RequestItem({
     record,
     canManage,
     ready,
+    targeted,
     mutations,
     onAnswer,
 }: {
@@ -213,6 +197,7 @@ function RequestItem({
     readonly record: ReadWalletRecord | undefined;
     readonly canManage: boolean;
     readonly ready: boolean;
+    readonly targeted: boolean;
     readonly mutations: WalletMutations;
     readonly onAnswer: () => void;
 }) {
@@ -220,6 +205,11 @@ function RequestItem({
     const canAnswer = canManage && ready && answerable(request);
     const seen = request.seenAt !== null;
     const agent = request.agents[0] ?? m.wallet_request_system_agent();
+    const row = useRef<HTMLLIElement>(null);
+    useEffect(() => {
+        if (!targeted) return;
+        row.current?.focus();
+    }, [targeted]);
     const items: MenuEntry[] = [
         ...(seen
             ? []
@@ -251,9 +241,12 @@ function RequestItem({
     return (
         <li
             id={'wallet-' + request.id}
+            ref={row}
+            tabIndex={targeted ? -1 : undefined}
             className={cx(
                 'soft-surface flex flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3',
                 STATUS_TINT_CLASSES[seen ? 'neutral' : 'warning'],
+                targeted && 'outline outline-focus',
             )}
         >
             <span className="mt-0.5 flex shrink-0">
@@ -262,14 +255,18 @@ function RequestItem({
             <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     {/* Agent, task and site names come from the engine: text nodes only. */}
-                    <span className="text-sm font-medium [overflow-wrap:anywhere]">{requestHeadline(request)}</span>
+                    <span className="text-sm font-medium [overflow-wrap:anywhere]">
+                        {walletRequestHeadline(request)}
+                    </span>
                     {seen ? (
                         <StatusPill tone="neutral" variant="quiet">
                             {m.wallet_request_seen()}
                         </StatusPill>
                     ) : null}
                 </span>
-                {request.tasks.length === 0 ? null : (
+                {request.linkedTasks?.length ? (
+                    <WaitingTaskLinks tasks={request.linkedTasks} />
+                ) : request.tasks.length === 0 ? null : (
                     <span className="text-sm [overflow-wrap:anywhere] text-text-muted">
                         {m.wallet_request_for({ tasks: request.tasks.join(', ') })}
                     </span>
@@ -441,6 +438,7 @@ export function WalletPage() {
                                             record={record}
                                             canManage={canManage}
                                             ready={ready}
+                                            targeted={search.request === request.id}
                                             mutations={mutations}
                                             onAnswer={() => {
                                                 setPending({
