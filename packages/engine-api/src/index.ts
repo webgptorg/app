@@ -13,6 +13,7 @@ export * from './agents';
 export * from './events';
 export * from './folders';
 export * from './chats';
+export * from './reply-tool-action';
 export * from './members';
 export * from './api-tokens';
 export * from './settings';
