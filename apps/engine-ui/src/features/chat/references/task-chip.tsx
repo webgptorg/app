@@ -1,4 +1,5 @@
 import { EntityChip, STATUS_TINT_CLASSES } from '@ptbk/ui';
+import { Link } from '@tanstack/react-router';
 import { ListTodo } from 'lucide-react';
 
 import { CHAT_TASK_STATUS_TONES, chatTaskTone } from './task-status';
@@ -14,12 +15,13 @@ export interface TaskChipProps {
 }
 
 /**
- * A task by name: a task glyph on a neutral surface tinted by its state, so it never reads as an agent. In a thread
- * it opens the task's hovercard on hover, focus or click. The name is a text node only.
+ * A task by name, tinted by its live state. The thread's resolved ID opens the task, with the live hovercard on
+ * hover or focus.
  */
 export function TaskChip({ name, interactive = true, className }: TaskChipProps) {
     const references = useThreadReferences();
     const task = references?.tasks.get(name);
+    const taskId = task?.taskId ?? null;
     const tone = CHAT_TASK_STATUS_TONES[task === undefined ? 'quiet' : chatTaskTone(task.state)];
     return (
         <EntityChip
@@ -27,12 +29,12 @@ export function TaskChip({ name, interactive = true, className }: TaskChipProps)
             label={name}
             leading={<ListTodo />}
             tintClassName={STATUS_TINT_CLASSES[tone]}
-            interactive={task !== undefined && interactive}
-            hovercard={
-                task === undefined || references === null
-                    ? undefined
-                    : { label: name, content: <TaskHovercard task={task} canOpen={references.canOpenTasks} /> }
-            }
+            {...(interactive && references?.canOpenTasks === true && task !== undefined && taskId !== null
+                ? {
+                      render: (props) => <Link {...props} to="/tasks/$taskId" params={{ taskId }} />,
+                      hovercard: { label: name, content: <TaskHovercard task={task} taskId={taskId} /> },
+                  }
+                : { interactive: false })}
             className={className}
         />
     );

@@ -81,7 +81,7 @@ export function ChatPanel({ chat, canWrite, fill = false, targetMessageId }: Cha
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     // Persists across sends; ThreadPage keys this panel by thread, so it never follows the member elsewhere.
     const [addressee, setAddressee] = useState<ComposerAgent | null>(null);
-    // Addressing an agent from a chip or a hovercard leads straight on to writing to it.
+    // Addressing an agent in the composer or from a hovercard leads straight on to writing to it.
     useEffect(() => {
         if (addressee !== null) textareaRef.current?.focus();
     }, [addressee]);
