@@ -2169,6 +2169,8 @@
   "home_needs_you_empty": "Nic na Vás nečeká.",
   "home_asks_you_after_name": "se ptá",
   "home_reply": "Odpovědět",
+  "home_waiting_tasks": "Čekající úkoly",
+  "home_open_wallet_request": "Otevřít žádost v Peněžence",
   "home_open": "Otevřít",
   "home_review": "Zkontrolovat",
   "home_working_now": "Právě běží",

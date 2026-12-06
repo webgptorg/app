@@ -159,6 +159,7 @@ bun run plan --check  # validates statuses and dependencies (part of bun run che
 | [U-28](tasks/U-28-phone-use.md)                          | Phone use: dashboard and engine UI at 360–414 px                                             | U    | M5        |
 | [U-30](tasks/U-30-notifications-page.md)                 | Dashboard: a notifications page and a settings panel                                         | U    | M5        |
 | [U-31](tasks/U-31-czech-localization.md)                 | Czech localization of engine-supplied web copy                                               | U    | M5        |
+| [U-32](tasks/U-32-wallet-attention-context.md)           | One Home action per Wallet request or chat question                                          | U    | M5        |
 
 ## Parallel waves
 

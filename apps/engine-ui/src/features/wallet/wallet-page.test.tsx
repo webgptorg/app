@@ -327,7 +327,11 @@ describe('Wallet', { timeout: TIMEOUT_MS }, () => {
 
     it('asks for attention on the home page while a request is unseen', async () => {
         renderWithProviders({ path: '/', engineApi: walletEngine().client });
-        expect(await screen.findByText('1 login request waiting')).toBeDefined();
+        const home = await screen.findByRole('region', { name: 'Needs you' });
+        expect(await within(home).findByText('Ada needs a login for linear.app')).toBeDefined();
+        expect(within(home).getByRole('link', { name: 'Open Wallet request' }).getAttribute('href')).toMatch(
+            /^\/wallet\?request=./,
+        );
     });
 
     it('asks for a passkey to save, and reopens the form without the password on return', async () => {

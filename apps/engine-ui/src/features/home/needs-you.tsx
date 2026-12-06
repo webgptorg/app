@@ -1,8 +1,8 @@
-import { AgentId } from '@ptbk/engine-api';
-import type { AccessRequest, ReadChat, ReadTask } from '@ptbk/engine-api';
+import { AgentId, KNOWN_CAPABILITIES } from '@ptbk/engine-api';
+import type { AccessRequest, ReadChat, ReadTask, ReadWalletRequest } from '@ptbk/engine-api';
 import { EmptyState, Section, Skeleton, STATUS_TINT_CLASSES } from '@ptbk/ui';
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { CircleAlert, CircleCheck, MessageCircleQuestion, UserRoundPlus } from 'lucide-react';
+import { CircleAlert, CircleCheck, KeyRound, MessageCircleQuestion, UserRoundPlus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
@@ -21,6 +21,9 @@ import { useOpenHelpRequests } from '../browser/browser-queries';
 import { HelpRequestsSlot } from '../browser/browser-slots';
 import { AgentLink, ENTITY_REQUIREMENTS, EntityChip } from '../entities/entity-chip';
 import { useWaitingAccessRequests } from '../members/members-feature';
+import { WaitingTaskLinks } from '../tasks/waiting-task-links';
+import { useWallet } from '../wallet/wallet-queries';
+import { walletRequestHeadline } from '../wallet/wallet-request-copy';
 import { questionQuote } from './question-text';
 import { useAgentLook } from './use-agent-look';
 import { useHomeTasks } from './use-home-tasks';
@@ -72,15 +75,21 @@ function QuestionQuote({ chat, messageId }: { readonly chat: ReadChat; readonly 
     return <q className="line-clamp-2 text-sm text-text-muted [overflow-wrap:anywhere]">{quote}</q>;
 }
 
-function QuestionItem({ chat }: { readonly chat: ReadChat }) {
-    const question = chat.questions[0];
+function QuestionItem({
+    chat,
+    question,
+    tasks,
+}: {
+    readonly chat: ReadChat;
+    readonly question: ReadChat['questions'][number];
+    readonly tasks: readonly ReadTask[];
+}) {
     const author = chat.members.find(
-        (member) => member.kind === question?.author.kind && member.key === question.author.key,
+        (member) => member.kind === question.author.kind && member.key === question.author.key,
     );
-    const name = author?.name ?? question?.author.key ?? '';
-    const look = useAgentLook(question?.author.key ?? '');
+    const name = author?.name ?? question.author.key;
+    const look = useAgentLook(question.author.key);
     const canOpenAgents = useAllows(ENTITY_REQUIREMENTS.agent);
-    if (question === undefined) return null;
     return (
         <NeedsYouItem
             tint={look.color}
@@ -109,31 +118,78 @@ function QuestionItem({ chat }: { readonly chat: ReadChat }) {
                 </>
             }
             action={
-                <ButtonLink to="/chats/$chatId" params={{ chatId: chat.id }} size="sm">
+                <ButtonLink
+                    to="/chats/$chatId"
+                    params={{ chatId: chat.id }}
+                    search={{ message: question.messageId }}
+                    size="sm"
+                >
                     {m.home_reply()}
                 </ButtonLink>
             }
         >
             <QuestionQuote chat={chat} messageId={question.messageId} />
+            <WaitingTaskLinks tasks={tasks.map((task) => ({ taskId: task.id, name: taskDisplayName(task) }))} />
         </NeedsYouItem>
     );
 }
 
 function TaskItem({ task }: { readonly task: ReadTask }) {
+    const wait = task.waitingFor;
     return (
         <NeedsYouItem
             tintClassName={STATUS_TINT_CLASSES.warning}
             leading={<MessageCircleQuestion aria-hidden />}
             title={<EntityChip kind="task" id={task.id} name={taskDisplayName(task)} />}
             action={
-                <ButtonLink to="/tasks/$taskId" params={{ taskId: task.id }} size="sm">
-                    {m.home_open()}
-                </ButtonLink>
+                wait?.kind === 'chat-question' ? (
+                    <ButtonLink
+                        to="/chats/$chatId"
+                        params={{ chatId: wait.chatId }}
+                        search={{ message: wait.messageId }}
+                        size="sm"
+                    >
+                        {m.home_reply()}
+                    </ButtonLink>
+                ) : (
+                    <ButtonLink to="/tasks/$taskId" params={{ taskId: task.id }} size="sm">
+                        {m.home_open()}
+                    </ButtonLink>
+                )
             }
         >
             {task.stateReason === null ? null : (
                 <span className="line-clamp-2 text-sm text-text-muted [overflow-wrap:anywhere]">
                     {taskCopy(task.stateReason)}
+                </span>
+            )}
+        </NeedsYouItem>
+    );
+}
+
+/** Protected inputs stay in the Wallet. Home shows the reason for the visit and one link to the current step. */
+function WalletItem({ request }: { readonly request: ReadWalletRequest }) {
+    return (
+        <NeedsYouItem
+            tintClassName={STATUS_TINT_CLASSES.warning}
+            leading={<KeyRound aria-hidden />}
+            title={walletRequestHeadline(request)}
+            action={
+                <ButtonLink to="/wallet" search={{ request: request.id }} size="sm">
+                    {m.home_open_wallet_request()}
+                </ButtonLink>
+            }
+        >
+            {request.account === null ? null : (
+                <span className="text-xs break-words text-text-muted">
+                    {m.wallet_request_account({ account: request.account })}
+                </span>
+            )}
+            {request.linkedTasks?.length ? (
+                <WaitingTaskLinks tasks={request.linkedTasks} />
+            ) : request.tasks.length === 0 ? null : (
+                <span className="text-sm break-words text-text-muted">
+                    {m.wallet_request_for({ tasks: request.tasks.join(', ') })}
                 </span>
             )}
         </NeedsYouItem>
@@ -211,21 +267,48 @@ function useAttentionItems() {
 }
 
 /**
- * What waits on the member, loudest first: agents' questions, tasks waiting on them, agents stuck in the browser,
- * people asking to join, then everything a feature counts. Each item sits on a soft surface with one action. When
- * nothing waits, the section is one quiet line.
+ * One row per actionable Wallet request, chat question or standalone task wait. Tasks with a known owner are
+ * context for that owner, never a second request. Other features retain their own actions and counts.
  */
 export function NeedsYou({ chats }: { readonly chats: readonly ReadChat[] | undefined }) {
     const { tasks } = useHomeTasks('awaiting-user');
     const waitingTasks = tasks ?? [];
-    const asking = (chats ?? []).filter((chat) => chat.questions.length > 0);
+    const canReadChats = useAllows(ENTITY_REQUIREMENTS.chat);
+    const walletVisible = useAllows({ capability: KNOWN_CAPABILITIES.wallet, permission: 'wallet.read' });
+    const wallet = useWallet(walletVisible);
+    const walletRequests = walletVisible ? (wallet.data?.pending ?? []).filter(({ seenAt }) => seenAt === null) : [];
+    const asking = (chats ?? []).flatMap((chat) =>
+        chat.questions.filter((question) => !question.seen).map((question) => ({ chat, question })),
+    );
+    const homeChatIds = new Set((chats ?? []).map(({ id }) => id));
+    const chatFallbacks = new Set<string>();
+    const standalone = waitingTasks.filter((task) => {
+        const wait = task.waitingFor;
+        if (wait === undefined) return true;
+        if (wait.kind === 'wallet' || !canReadChats || homeChatIds.has(wait.chatId)) return false;
+        // A linked question in a chat outside Home's first page stays reachable once, through its exact link.
+        if (chatFallbacks.has(wait.questionId)) return false;
+        chatFallbacks.add(wait.questionId);
+        return true;
+    });
     const requests = useWaitingAccessRequests();
     const waitingPeople = requests ?? [];
     const help = useOpenHelpRequests();
     const { probes, items, pending } = useAttentionItems();
     const loading =
-        chats === undefined || tasks === undefined || requests === undefined || help === undefined || pending;
-    const count = asking.length + waitingTasks.length + (help?.length ?? 0) + waitingPeople.length + items.length;
+        chats === undefined ||
+        tasks === undefined ||
+        requests === undefined ||
+        help === undefined ||
+        pending ||
+        (walletVisible && wallet.isPending);
+    const count =
+        walletRequests.length +
+        asking.length +
+        standalone.length +
+        (help?.length ?? 0) +
+        waitingPeople.length +
+        items.length;
     const empty = count === 0;
     // Drawn once every source has answered: items arriving one by one grew the section, and moved all of Home below it,
     // once per source.
@@ -243,10 +326,23 @@ export function NeedsYou({ chats }: { readonly chats: readonly ReadChat[] | unde
                 />
             ) : (
                 <ul className="flex flex-col gap-2">
-                    {asking.map((chat) => (
-                        <QuestionItem key={chat.id} chat={chat} />
+                    {walletRequests.map((request) => (
+                        <WalletItem key={request.id} request={request} />
                     ))}
-                    {waitingTasks.map((task) => (
+                    {asking.map(({ chat, question }) => (
+                        <QuestionItem
+                            key={question.id}
+                            chat={chat}
+                            question={question}
+                            tasks={waitingTasks.filter(
+                                ({ waitingFor }) =>
+                                    waitingFor?.kind === 'chat-question' &&
+                                    waitingFor.chatId === chat.id &&
+                                    waitingFor.questionId === question.id,
+                            )}
+                        />
+                    ))}
+                    {standalone.map((task) => (
                         <TaskItem key={task.id} task={task} />
                     ))}
                     <HelpRequestsSlot requests={help} />
