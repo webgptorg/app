@@ -50,9 +50,10 @@ describe('engine copy in Czech', () => {
         });
         expect(onboardingPromptCopy(prompt)).toMatchObject({
             id: prompt.id,
-            title: 'Vytvořit a spustit',
-            confirmLabel: 'Vytvořit a spustit',
-            question: 'Chcete vytvořit projekt „Tea in April“ ve složce „project-tea“ a spustit ho?',
+            title: 'Zkontrolujte nastavení projektu',
+            confirmLabel: 'Vytvořit a spustit projekt',
+            question: 'Promptbook vytvoří projekt, uloží do něj vaše podklady a zadá Expertovi první úkol.',
+            hideDecline: true,
             details: [
                 { label: 'Projekt', text: 'Tea in April' },
                 { label: 'Složka', text: 'project-tea' },
@@ -61,6 +62,16 @@ describe('engine copy in Czech', () => {
             ],
             alternatives: [{ id: 'skip-harness', label: 'Přeskočit OpenAI Codex' }],
         });
+        const current = {
+            ...prompt,
+            title: 'Review your project setup',
+            question:
+                'Promptbook will create your project, save what you shared, and give the Expert agent its first task.',
+            confirmLabel: 'Create and start project',
+            declineLabel: 'Edit folder',
+        };
+        expect(onboardingPromptCopy(current)).toEqual(onboardingPromptCopy(prompt));
+        expect(onboardingPromptCopy({ ...current, canGoBack: false })).not.toHaveProperty('hideDecline');
         expect(prompt.title).toBe('Create and start');
     });
 

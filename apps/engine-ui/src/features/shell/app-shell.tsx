@@ -51,7 +51,7 @@ function SetupShell() {
                 <BrandLockup className="hidden sm:flex" />
                 <BrandMark className="sm:hidden" />
                 <div className="min-w-0 sm:w-60">
-                    <ShellEngineSwitcher compact={false} />
+                    <ShellEngineSwitcher compact={false} setupOnly />
                 </div>
                 <div className="ms-auto flex items-center gap-1">
                     <ShellLanguageSwitch />

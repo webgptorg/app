@@ -4,7 +4,6 @@ import type {
     OnboardingAnswer,
     OnboardingDetail,
     OnboardingPrompt,
-    ReadOnboardingPrompt,
     UnsupportedOnboardingPrompt,
 } from '@ptbk/engine-api';
 import { Banner, Button, buttonClassName, CopyButton, ExternalLink, Input, Spinner, Textarea } from '@ptbk/ui';
@@ -20,7 +19,8 @@ import { engineInfoQueryOptions } from '../engine/engine-queries';
 import { m } from '../../paraglide/messages';
 import { getLocale } from '../../paraglide/runtime';
 import { OriginalDiagnostic } from '../../app/original-diagnostic';
-import { onboardingCopy, onboardingPromptCopy } from './onboarding-copy';
+import { onboardingCopy } from './onboarding-copy';
+import type { OnboardingPromptView } from './onboarding-copy';
 import { OneTimeValue } from '../wallet/one-time-value';
 import { OnboardingUpload } from './onboarding-upload';
 import type { UploadedFile } from './onboarding-upload';
@@ -48,8 +48,7 @@ type PromptFormProps<Prompt> = PromptActions & { readonly prompt: Prompt };
  * One prompt as the engine sent it. Its texts are the engine's and render as plain text. Only the kind and its fields
  * decide what renders, never the step's title or position, so the engine may ask its steps in any order.
  */
-export function PromptForm({ prompt: enginePrompt, ...actions }: PromptFormProps<ReadOnboardingPrompt>) {
-    const prompt = onboardingPromptCopy(enginePrompt);
+export function PromptForm({ prompt, ...actions }: PromptFormProps<OnboardingPromptView>) {
     switch (prompt.kind) {
         case 'text':
             return <TextPrompt prompt={prompt} {...actions} />;
@@ -62,16 +61,18 @@ export function PromptForm({ prompt: enginePrompt, ...actions }: PromptFormProps
                     {...actions}
                     answers={
                         <>
-                            <Button
-                                size="lg"
-                                variant="secondary"
-                                disabled={actions.busy}
-                                onClick={() => {
-                                    actions.onAnswer({ kind: 'confirm', confirmed: false });
-                                }}
-                            >
-                                {prompt.declineLabel}
-                            </Button>
+                            {prompt.hideDecline ? null : (
+                                <Button
+                                    size="lg"
+                                    variant="secondary"
+                                    disabled={actions.busy}
+                                    onClick={() => {
+                                        actions.onAnswer({ kind: 'confirm', confirmed: false });
+                                    }}
+                                >
+                                    {prompt.declineLabel}
+                                </Button>
+                            )}
                             <Button
                                 size="lg"
                                 variant="primary"

@@ -41,14 +41,17 @@ describe('onboarding', { timeout: TIMEOUT_MS }, () => {
         await waitFor(() => {
             expect(router.state.location.pathname).toBe('/onboarding');
         });
-        expect(await screen.findByRole('heading', { level: 1, name: 'Your project' })).toBeDefined();
+        expect(await screen.findByRole('heading', { level: 1, name: 'About your project' })).toBeDefined();
         expect(timeline().getAllByRole('listitem')).toHaveLength(6);
-        expect(spoken(timeline().getByRole('listitem', { current: 'step' }))).toBe('Your project');
-        expect(screen.getByText(/Tell me a little about your project/)).toBeDefined();
+        expect(spoken(timeline().getByRole('listitem', { current: 'step' }))).toBe('About your project');
+        expect(screen.getByText(/A few words are enough/)).toBeDefined();
         expect(robotPose()).toBe('thinking');
         await expectNoAxeViolations(container);
 
-        await user.type(screen.getByRole('textbox', { name: 'What are you working on?' }), 'Books for my bakery');
+        await user.type(
+            screen.getByRole('textbox', { name: 'What would you like Promptbook to help you with?' }),
+            'Books for my bakery',
+        );
         await user.click(continueButton());
         expect(await screen.findByRole('heading', { level: 1, name: 'AI tools' })).toBeDefined();
         // The member's own answer took the form away; focus lands on the next step rather than on the page.
@@ -81,18 +84,22 @@ describe('onboarding', { timeout: TIMEOUT_MS }, () => {
         await user.click(continueButton());
         expect(await screen.findByRole('heading', { level: 1, name: 'Project folder' })).toBeDefined();
         await user.click(continueButton());
-        expect(await screen.findByRole('heading', { level: 1, name: 'Create and start' })).toBeDefined();
+        expect(await screen.findByRole('heading', { level: 1, name: 'Review your project setup' })).toBeDefined();
         // Each step this visit saw keeps the title it was last asked under; the engine's count stays the engine's.
         expect(timeline().getAllByRole('listitem').map(spoken)).toEqual([
-            'Your project(done)',
+            'About your project(done)',
             'AI tools(done)',
             'Sign in to Claude Code(done)',
             'Project name(done)',
             'Project folder(done)',
-            'Create and start',
+            'Review your project setup',
         ]);
         expect(screen.getAllByRole('term').map((term) => term.textContent)).toContain('Folder');
-        await user.click(screen.getByRole('button', { name: 'Create and start' }));
+        expect(screen.queryByRole('button', { name: 'Edit folder' })).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Back' }));
+        expect(await screen.findByRole('heading', { level: 1, name: 'Project folder' })).toBeDefined();
+        await user.click(continueButton());
+        await user.click(await screen.findByRole('button', { name: 'Create and start project' }));
         const work = await screen.findByRole('list', { name: 'What the project is doing' });
         expect(within(work).getByText(/^Create /)).toBeDefined();
         engine.advance(CREATE_MS);
@@ -128,12 +135,11 @@ describe('onboarding', { timeout: TIMEOUT_MS }, () => {
 
     it('goes back with the draft kept', async () => {
         const { user } = renderWithProviders({ path: '/onboarding', engineApi: pendingEngine().client });
-        await user.type(await screen.findByRole('textbox', { name: 'What are you working on?' }), 'My agenda');
+        const name = 'What would you like Promptbook to help you with?';
+        await user.type(await screen.findByRole('textbox', { name }), 'My agenda');
         await user.click(continueButton());
         await user.click(await screen.findByRole('button', { name: 'Back' }));
-        expect(
-            (await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'What are you working on?' })).value,
-        ).toBe('My agenda');
+        expect((await screen.findByRole<HTMLTextAreaElement>('textbox', { name })).value).toBe('My agenda');
         expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
     });
 
