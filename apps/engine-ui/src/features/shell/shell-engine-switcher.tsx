@@ -18,7 +18,13 @@ import { dashboardLinks } from './dashboard-links';
  * hands over to the dashboard for the full list. It is also the shell's one trust mark: "Verify this engine" opens
  * the trust panel, with the fingerprint code to compare against the dashboard's.
  */
-export function ShellEngineSwitcher({ compact }: { readonly compact: boolean }) {
+export function ShellEngineSwitcher({
+    compact,
+    setupOnly = false,
+}: {
+    readonly compact: boolean;
+    readonly setupOnly?: boolean;
+}) {
     const { data: engine } = useSuspenseQuery(engineInfoQueryOptions(useEngineApi()));
     const navigate = useNavigate();
     const mayVerify = useVisibleFeatures().some((feature) => feature.id === securityFeature.id);
@@ -40,9 +46,13 @@ export function ShellEngineSwitcher({ compact }: { readonly compact: boolean }) 
               },
           ]
         : [];
+    const name =
+        setupOnly && (engine.name === 'Pending initialization' || engine.name === 'Project setup')
+            ? m.onboarding_setup_name()
+            : engine.name;
     return (
         <EngineSwitcher
-            current={{ name: engine.name, fingerprint, hostname: engine.hostname }}
+            current={{ name, fingerprint, hostname: engine.hostname }}
             engines={[]}
             allEnginesHref={links.allEngines}
             addEngineHref={links.addEngine}

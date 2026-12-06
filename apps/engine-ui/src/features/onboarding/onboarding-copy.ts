@@ -6,10 +6,6 @@ import { m } from '../../paraglide/messages';
 import { getLocale } from '../../paraglide/runtime';
 
 const exact = new Map<string, () => string>([
-    ['Project brief', m.onboarding_brief_title],
-    ['Your project', m.onboarding_brief_title],
-    ['What are you working on?', m.onboarding_brief_question],
-    ['You can attach files. A blank brief creates a skeleton with a readiness review.', m.onboarding_brief_hint],
     ['Harnesses', m.ai_tools_title],
     ['AI tools', m.ai_tools_title],
     ['Which harnesses should run this project?', m.onboarding_tools_question],
@@ -21,12 +17,6 @@ const exact = new Map<string, () => string>([
     ['What should this project be called?', m.onboarding_name_question],
     ['Project folder', m.onboarding_project_folder],
     ['Choose a new folder name in your Promptbook projects home.', m.onboarding_folder_question],
-    ['Create and start', m.onboarding_create_title],
-    ['Review folder', m.onboarding_review_folder],
-    [
-        'The engine will save the brief and attachments in the project and create the first task for Expert.',
-        m.onboarding_create_hint,
-    ],
     ['Project', m.onboarding_summary_project],
     ['Folder', m.onboarding_summary_folder],
     ['Skipped AI tools', m.onboarding_summary_skipped_tools],
@@ -83,7 +73,7 @@ const patterns: readonly PatternCopy[] = [
     [/^Skip (.+)$/u, ([, tool = '']) => m.onboarding_skip_tool({ tool })],
     [/^(.+) API key$/u, ([, provider = '']) => m.onboarding_login_api_label({ provider })],
     [
-        /^(\d+) attachments are saved\. New uploads are added after them\.$/u,
+        /^(\d+) (?:attachments are saved\. New uploads are added after them|files are attached\. New ones are added to them)\.$/u,
         ([, count = '']) => m.onboarding_saved_attachments({ count }),
     ],
     [
@@ -126,21 +116,51 @@ function detailCopy(detail: OnboardingDetail): OnboardingDetail {
     return { label: onboardingCopy(detail.label), text };
 }
 
+const introTitles = new Set(['About your project', 'Project brief', 'Your project']);
+const introQuestions = new Set(['What would you like Promptbook to help you with?', 'What are you working on?']);
+const introHints = new Set([
+    'You can continue without a description or files. Promptbook will set up a starter project.',
+    'You can attach files. A blank brief creates a skeleton with a readiness review.',
+    'Describe it in your own words and attach notes or documents. A blank brief starts with a readiness review.',
+]);
+
+export type OnboardingPromptView = ReadOnboardingPrompt & {
+    readonly projectIntro?: true;
+    readonly hideDecline?: true;
+};
+
+/** Match the known Promptbook confirmation in older and newer engines. Other confirmations keep both answers. */
+function isProjectReview(prompt: Extract<ReadOnboardingPrompt, { kind: 'confirm' }>): boolean {
+    const project = prompt.details.find(({ label }) => label === 'Project');
+    const folder = prompt.details.find(({ label }) => label === 'Folder');
+    if (project === undefined || folder === undefined) return false;
+    return (
+        (prompt.title === 'Create and start' &&
+            prompt.confirmLabel === 'Create and start' &&
+            (prompt.declineLabel === 'Review folder' || prompt.declineLabel === 'Change the folder') &&
+            prompt.question === `Create ${project.text} in ${folder.text} and start its agenda?`) ||
+        (prompt.title === 'Review your project setup' &&
+            prompt.confirmLabel === 'Create and start project' &&
+            prompt.declineLabel === 'Edit folder' &&
+            prompt.question ===
+                'Promptbook will create your project, save what you shared, and give the Expert agent its first task.')
+    );
+}
+
 /** Project and folder names, answer values and action IDs are content, not translatable UI labels. */
-export function onboardingPromptCopy(prompt: ReadOnboardingPrompt): ReadOnboardingPrompt {
-    if (getLocale() !== 'cs' || prompt.kind === 'unsupported') return prompt;
-    const project = prompt.details.find(({ label }) => label === 'Project')?.text;
-    const folder = prompt.details.find(({ label }) => label === 'Folder')?.text;
-    const question =
-        prompt.kind === 'confirm' &&
-        prompt.title === 'Create and start' &&
-        project !== undefined &&
-        folder !== undefined
-            ? m.onboarding_create_question({ project, folder })
-            : onboardingCopy(prompt.question);
+export function onboardingPromptCopy(prompt: ReadOnboardingPrompt): OnboardingPromptView {
+    if (prompt.kind === 'unsupported') return prompt;
+    const isIntro =
+        prompt.kind === 'text' &&
+        prompt.multiline &&
+        !prompt.required &&
+        introTitles.has(prompt.title) &&
+        introQuestions.has(prompt.question);
+    const isReview = prompt.kind === 'confirm' && isProjectReview(prompt);
+    if (getLocale() !== 'cs' && !isIntro && !isReview) return prompt;
     const copy = {
         title: onboardingCopy(prompt.title),
-        question,
+        question: onboardingCopy(prompt.question),
         hint: nullableCopy(prompt.hint),
         details: prompt.details.map(detailCopy),
         alternatives: prompt.alternatives.map((alternative) => ({
@@ -165,6 +185,19 @@ export function onboardingPromptCopy(prompt: ReadOnboardingPrompt): ReadOnboardi
                 ),
             };
         case 'confirm':
+            if (isReview) {
+                return {
+                    ...prompt,
+                    ...copy,
+                    title: m.onboarding_review_title(),
+                    question: m.onboarding_review_body(),
+                    hint: null,
+                    confirmLabel: m.onboarding_create_start(),
+                    declineLabel: m.onboarding_review_folder(),
+                    // On this Promptbook step both actions return to its folder. Keep Back as the only way back.
+                    ...(prompt.canGoBack ? { hideDecline: true as const } : {}),
+                };
+            }
             return {
                 ...prompt,
                 ...copy,
@@ -173,7 +206,21 @@ export function onboardingPromptCopy(prompt: ReadOnboardingPrompt): ReadOnboardi
             };
         case 'secret':
             return { ...prompt, ...copy, label: onboardingCopy(prompt.label) };
-        case 'text':
+        case 'text': {
+            if (!isIntro) return { ...prompt, ...copy };
+            const emptyHint = prompt.attachments
+                ? m.onboarding_project_intro_hint()
+                : m.onboarding_project_intro_no_files_hint();
+            return {
+                ...prompt,
+                ...copy,
+                title: m.onboarding_project_intro_title(),
+                question: m.onboarding_project_intro_question(),
+                placeholder: m.onboarding_project_intro_example(),
+                hint: prompt.hint === null || introHints.has(prompt.hint) ? emptyHint : copy.hint,
+                projectIntro: true,
+            };
+        }
         case 'upload':
         case 'harness-login':
             return { ...prompt, ...copy };

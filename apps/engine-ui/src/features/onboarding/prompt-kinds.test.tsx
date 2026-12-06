@@ -576,7 +576,7 @@ describe('onboarding input kinds after pairing', { timeout: TIMEOUT_MS }, () => 
             ),
         ]);
         renderWithProviders({ path: '/onboarding', engineApi: client });
-        expect(await screen.findByText(/Your answers are saved/)).toBeDefined();
+        expect(await screen.findByText(/Completed steps are saved/)).toBeDefined();
         expect(screen.queryByRole('button', { name: 'Skip for now' })).toBeNull();
     });
 
