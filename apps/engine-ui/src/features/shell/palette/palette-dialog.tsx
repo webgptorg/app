@@ -36,8 +36,13 @@ const AGENT_RESULTS = 8;
 interface PaletteItem extends CommandPaletteItem {
     readonly select: () => void;
     readonly preload?: (() => void) | undefined;
-    /** How the item is kept among the recent picks; search results (runs, secrets) are not. */
+    /** How the item is kept among the recent picks; feature search results are not. */
     readonly recent?: RecentPick;
+}
+
+interface ProvidedSearch {
+    readonly query: string;
+    readonly search: PaletteSearch;
 }
 
 function iconOf(Icon: NavIcon | undefined) {
@@ -52,7 +57,7 @@ export interface PaletteDialogProps {
 
 /**
  * The command palette's content, loaded on first open: the sidebar's places, agents from the engine, what features
- * find themselves (runs by ID, secrets by name), every registered command and the shell's own (theme, language,
+ * find themselves (runs, saved Wallet logins), every registered command and the shell's own (theme, language,
  * sidebar, sign-out), all filtered by what the member may use. Opened empty, it leads with the member's recent picks.
  */
 export function PaletteDialog({ open, onClose, sidebar }: PaletteDialogProps) {
@@ -65,13 +70,13 @@ export function PaletteDialog({ open, onClose, sidebar }: PaletteDialogProps) {
     const { storage } = useBrowser();
     const { memberId } = useCurrentMember();
     const [recent, setRecent] = useState(() => readRecentPicks(storage, memberId));
-    const [provided, setProvided] = useState<ReadonlyMap<string, PaletteSearch>>(new Map());
-    const [onResults] = useState(() => (id: string, search: PaletteSearch) => {
+    const [provided, setProvided] = useState<ReadonlyMap<string, ProvidedSearch>>(new Map());
+    const [onResults] = useState(() => (id: string, query: string, search: PaletteSearch) => {
         setProvided((previous) => {
             const before = previous.get(id);
-            return before !== undefined && signature(before) === signature(search)
+            return before?.query === query && signature(before.search) === signature(search)
                 ? previous
-                : new Map(previous).set(id, search);
+                : new Map(previous).set(id, { query, search });
         });
     });
     const searches = features.flatMap((feature) =>
@@ -79,7 +84,13 @@ export function PaletteDialog({ open, onClose, sidebar }: PaletteDialogProps) {
     );
     const close = () => {
         setQuery('');
+        setProvided(new Map());
         onClose();
+    };
+    // A probe reports after render. Do not let Enter pick a result for the previous input in the meantime.
+    const currentResults = (id: string): PaletteSearch | undefined => {
+        const entry = provided.get(id);
+        return entry?.query === query ? entry.search : undefined;
     };
 
     const go = (to: RoutePath, search?: Readonly<Record<string, string>>) => () => {
@@ -107,7 +118,7 @@ export function PaletteDialog({ open, onClose, sidebar }: PaletteDialogProps) {
     const featureResults = searches.map((search) => ({
         id: `search:${search.id}`,
         label: search.label(),
-        items: (provided.get(search.id)?.results ?? []).map((result): PaletteItem => ({
+        items: (currentResults(search.id)?.results ?? []).map((result): PaletteItem => ({
             id: `search:${search.id}:${result.id}`,
             label: result.label,
             detail: result.detail,
@@ -160,7 +171,7 @@ export function PaletteDialog({ open, onClose, sidebar }: PaletteDialogProps) {
                 onActiveChange={(item) => {
                     item.preload?.();
                 }}
-                loading={agents.loading || searches.some((search) => provided.get(search.id)?.loading === true)}
+                loading={agents.loading || searches.some((search) => currentResults(search.id)?.loading === true)}
                 emptyText={m.palette_empty()}
                 resultsText={(count) => m.palette_results({ count })}
                 keyHints={[
@@ -186,12 +197,12 @@ function SearchProbe({
 }: {
     readonly search: PaletteSearchEntry;
     readonly query: string;
-    readonly onResults: (id: string, results: PaletteSearch) => void;
+    readonly onResults: (id: string, query: string, results: PaletteSearch) => void;
 }) {
     const results = search.useResults(query);
     useEffect(() => {
-        onResults(search.id, results);
-    }, [search.id, results, onResults]);
+        onResults(search.id, query, results);
+    }, [search.id, query, results, onResults]);
     return null;
 }
 

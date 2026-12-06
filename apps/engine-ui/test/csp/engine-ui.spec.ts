@@ -698,6 +698,30 @@ test.describe('the built bundle under the engine CSP', () => {
         expectCleanPage(report);
     });
 
+    test('Wallet search jumps to a saved login even with a filter already applied', async ({ page, visit }) => {
+        const report = await visit('/wallet');
+        const logins = page.getByRole('region', { name: 'Saved logins' });
+        const row = logins.getByRole('listitem').filter({ hasText: 'github.com' });
+        const input = logins.getByRole('searchbox', { name: 'Search saved logins' });
+        await input.fill('not-in-the-wallet');
+        await expect(logins.getByText('No saved logins match your search.')).toBeVisible();
+        await expect(page.getByText('Ada needs a login for linear.app')).toBeVisible();
+
+        await page.keyboard.press('Control+k');
+        await page.getByRole('combobox', { name: 'Search agents, runs, pages and commands' }).fill('ada@example.com');
+        await page
+            .getByRole('group', { name: 'Wallet' })
+            .getByRole('option', { name: /github\.com/ })
+            .click();
+        await expect(row).toBeFocused();
+        await expect(input).toHaveValue('');
+
+        await input.fill('not-in-the-wallet');
+        await expect(row).toHaveCount(0);
+        await expect(page).toHaveURL(/\/wallet$/);
+        expectCleanPage(report);
+    });
+
     test('the Wallet login form loads under the CSP, reveals only inside it and keeps the password out', async ({
         page,
         visit,
