@@ -1,12 +1,9 @@
-import { AgentId } from '@ptbk/engine-api';
 import { Button, useHovercardHide } from '@ptbk/ui';
-import type { HovercardOptions } from '@ptbk/ui';
 import { AtSign } from 'lucide-react';
 
 import { m } from '../../../paraglide/messages';
 import { chatSystemCopy } from '../chat-system-copy';
 import { chatTaskCopy } from '../../tasks/task-copy';
-import { agentHovercard } from '../../entities/entity-chip';
 import type { AgentCardHere } from '../../entities/entity-cards';
 import { formatClock, useElapsedMs } from './elapsed';
 import { TaskChip } from './task-chip';
@@ -103,19 +100,4 @@ export function threadAgentHere(
             ),
         secondary: onMention === undefined ? undefined : <MentionButton onMention={onMention} />,
     };
-}
-
-/**
- * The agent's card, the same one every agent reference in the app opens, with what it does in this thread now and
- * Mention. `null` for a participant key that is not an agent ID, which has no card to show. Its name and steps are
- * agent data and render as text only.
- */
-export function threadAgentHovercard(
-    agent: ReferenceAgent,
-    references: ThreadReferences,
-    onMention?: () => void,
-): HovercardOptions | null {
-    const agentId = AgentId.safeParse(agent.key).data;
-    if (agentId === undefined) return null;
-    return agentHovercard(agentId, agent.name, threadAgentHere(agent, references, onMention));
 }

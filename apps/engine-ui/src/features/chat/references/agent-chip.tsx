@@ -1,6 +1,9 @@
+import { AgentId } from '@ptbk/engine-api';
 import { EntityChip } from '@ptbk/ui';
+import { Link } from '@tanstack/react-router';
 
-import { threadAgentHovercard } from './agent-hovercard';
+import { agentHovercard } from '../../entities/entity-chip';
+import { threadAgentHere } from './agent-hovercard';
 import { useReferenceAgent, useThreadReferences } from './thread-references';
 
 export interface AgentChipProps {
@@ -16,9 +19,8 @@ export interface AgentChipProps {
 }
 
 /**
- * `@Name` in the agent's colour. In a thread, hovering or focusing it opens the agent's card, the same one as
- * everywhere, with what the agent does here; clicking it addresses the agent in the composer. The name is a text node,
- * never markup or a link.
+ * `@Name` in the agent's colour, linked to the agent. Its hovercard still shows what the agent does in this thread
+ * and offers Mention as a separate action.
  */
 export function AgentChip({ agentKey, name, label: written, interactive = true, className }: AgentChipProps) {
     const references = useThreadReferences();
@@ -30,23 +32,19 @@ export function AgentChip({ agentKey, name, label: written, interactive = true, 
             : () => {
                   onMention(agent);
               };
-    const hovercard =
-        references === null || !references.canOpenAgents ? null : threadAgentHovercard(agent, references, mention);
+    const agentId = AgentId.safeParse(agent.key).data;
     return (
         <EntityChip
             wrap
             tone="agent"
             label={written ?? `@${agent.name}`}
             tint={agent.color}
-            interactive={interactive && (hovercard !== null || mention !== undefined)}
-            hovercard={hovercard ?? undefined}
-            onClick={(event, card) => {
-                if (mention === undefined) card.show(event.currentTarget);
-                else {
-                    card.hide();
-                    mention();
-                }
-            }}
+            {...(interactive && references?.canOpenAgents === true && agentId !== undefined
+                ? {
+                      render: (props) => <Link {...props} to="/agents/$agentId" params={{ agentId }} />,
+                      hovercard: agentHovercard(agentId, agent.name, threadAgentHere(agent, references, mention)),
+                  }
+                : { interactive: false })}
             className={className}
         />
     );
