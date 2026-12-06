@@ -1,6 +1,7 @@
 /**
  * Where "Report a problem" hands a report over: the dashboard this engine is linked to, only over https, and only for
  * an engine that tells its ID (API 1.1), which the dashboard needs to name the project. Otherwise there is no entry.
+ * The desktop app answers its own local shell (`https://projects.localhost/`), which has no `/feedback` to receive one.
  */
 export function reportTarget(
     engine:
@@ -8,7 +9,15 @@ export function reportTarget(
         | undefined,
 ): ReportTarget | null {
     if (engine?.dashboardUrl == null || engine.engineId === null) return null;
-    if (!URL.canParse(engine.dashboardUrl) || new URL(engine.dashboardUrl).protocol !== 'https:') return null;
+    if (!URL.canParse(engine.dashboardUrl)) return null;
+    const dashboard = new URL(engine.dashboardUrl);
+    if (
+        dashboard.protocol !== 'https:' ||
+        dashboard.hostname === 'localhost' ||
+        dashboard.hostname.endsWith('.localhost')
+    ) {
+        return null;
+    }
     return { dashboardUrl: engine.dashboardUrl, engineId: engine.engineId, hostname: engine.hostname };
 }
 

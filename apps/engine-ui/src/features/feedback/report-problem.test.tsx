@@ -36,6 +36,12 @@ describe('reportTarget', () => {
         expect(reportTarget({ dashboardUrl: 'not a url', engineId: ENGINE_ID, hostname })).toBeNull();
     });
 
+    it("has no entry in the desktop app, whose local shell can't receive a report", () => {
+        const hostname = 'lab.ptbk.io';
+        expect(reportTarget({ dashboardUrl: 'https://projects.localhost/', engineId: ENGINE_ID, hostname })).toBeNull();
+        expect(reportTarget({ dashboardUrl: 'https://localhost:8444', engineId: ENGINE_ID, hostname })).toBeNull();
+    });
+
     it("names the page by the engine's https address and path only", () => {
         expect(reportedPage('lab.ptbk.io', { origin: 'https://lab.ptbk.io', pathname: '/agents/ada' })).toBe(
             'https://lab.ptbk.io/agents/ada',
