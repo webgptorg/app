@@ -16,26 +16,26 @@ export function dayPart(hour: number): DayPart {
     return 'evening';
 }
 
-export function greeting(name: string, part: DayPart): string {
+export function greeting(name: string | null, part: DayPart): string {
     switch (part) {
         case 'morning':
-            return m.home_greeting_morning({ name });
+            return name === null ? m.home_greeting_morning_plain() : m.home_greeting_morning({ name });
         case 'afternoon':
-            return m.home_greeting_afternoon({ name });
+            return name === null ? m.home_greeting_afternoon_plain() : m.home_greeting_afternoon({ name });
         case 'evening':
-            return m.home_greeting_evening({ name });
+            return name === null ? m.home_greeting_evening_plain() : m.home_greeting_evening({ name });
     }
 }
 
 /** The home's one heading, greeting the member by name, and a quiet "New agent" for those who may create one. */
 export function HomeHeader({ now }: { readonly now: Date }) {
-    const { displayName } = useCurrentMember();
+    const { displayName, isDefaultName } = useCurrentMember();
     const canCreate = useAllows(AGENT_WIZARD_REQUIREMENT);
     useDocumentTitle(m.nav_home());
     return (
         <header className="flex flex-wrap items-center justify-between gap-3">
             <h1 id="page-title" className="text-2xl font-semibold tracking-display break-words md:text-3xl">
-                {greeting(displayName, dayPart(now.getHours()))}
+                {greeting(isDefaultName ? null : displayName, dayPart(now.getHours()))}
             </h1>
             {canCreate ? (
                 <ButtonLink to="/agents/new" variant="ghost" size="sm">

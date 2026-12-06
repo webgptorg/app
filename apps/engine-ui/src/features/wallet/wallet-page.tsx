@@ -19,6 +19,8 @@ import { lazy, Suspense, useState } from 'react';
 import { cx } from '../../app/cx';
 import { useSignInItems } from '../browser/use-sign-in-item';
 import { m } from '../../paraglide/messages';
+import { getLocale } from '../../paraglide/runtime';
+import { OriginalDiagnostic } from '../../app/original-diagnostic';
 import { AgentAvatar } from '../agents/agent-avatar';
 import { usePermissions } from '../session/use-permissions';
 import { Page } from '../shell/page';
@@ -31,6 +33,7 @@ import { useAgentLookByName } from './use-agent-look-by-name';
 import { WalletTrust } from './wallet-trust';
 import { siteName } from './wallet-origin';
 import { useWallet } from './wallet-queries';
+import { walletVerificationCopy } from './wallet-verification-copy';
 
 const route = getRouteApi('/wallet');
 
@@ -67,6 +70,12 @@ function notReadyLine(wallet: ReadWalletOverview): string {
         case 'unknown':
             return m.wallet_state_not_set_up();
     }
+}
+
+function VerificationReason({ reason }: { readonly reason: string }) {
+    const copy = walletVerificationCopy(reason);
+    if (getLocale() === 'cs' && copy === reason) return <OriginalDiagnostic text={reason} />;
+    return <span className="text-xs text-text-muted">{copy}</span>;
 }
 
 function LoginRow({
@@ -114,7 +123,7 @@ function LoginRow({
                     <span className="text-xs [overflow-wrap:anywhere] text-text-muted">{details}</span>
                 )}
                 {record.verification !== null && record.verification.state !== 'verified' ? (
-                    <span className="text-xs text-text-muted">{record.verification.reason}</span>
+                    <VerificationReason reason={record.verification.reason} />
                 ) : null}
             </div>
             {/* On phones the time wraps under the name, aligned with it, instead of squeezing the row. */}

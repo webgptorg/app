@@ -395,7 +395,18 @@ function stepUpProblem({ status, code }, phase) {
     return 'error';
 }
 
+function useProjectLanguage() {
+    try {
+        // The authenticated UI stores this preference on the same project origin.
+        const locale = globalThis.localStorage.getItem('ptbk.locale');
+        if (locale === 'cs' || locale === 'en') document.documentElement.lang = locale;
+    } catch {
+        // Blocked storage leaves the server's Accept-Language choice intact.
+    }
+}
+
 function start() {
+    useProjectLanguage();
     drawFingerprints();
     const webauthn = globalThis.SimpleWebAuthnBrowser;
     const page = document.body.dataset.page;

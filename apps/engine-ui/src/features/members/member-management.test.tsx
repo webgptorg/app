@@ -218,6 +218,6 @@ describe('invites', { timeout: TIMEOUT_MS }, () => {
     it('reads in Czech', async () => {
         renderWithProviders({ path: '/members', engineApi: teamEngine({ invites: true }).client, locale: 'cs' });
         expect(await screen.findByText('Pozvánka: Pozorovatel')).toBeDefined();
-        expect(screen.getByRole('link', { name: /^Pozvat v dashboardu/ })).toBeDefined();
+        expect(screen.getByRole('link', { name: /^Pozvat z přehledu projektů/ })).toBeDefined();
     });
 });

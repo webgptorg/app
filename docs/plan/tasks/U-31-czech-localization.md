@@ -2,7 +2,7 @@
 
 - **Lane:** U · **Module:** `apps/engine-ui`, `apps/dashboard`, `packages/gateway-pages` · **Milestone:** M5
 - **Depends on:** U-02, U-20, D-09
-- **Status:** in progress (fix/u-31-czech-localization)
+- **Status:** done (#439)
 
 ## Scope
 

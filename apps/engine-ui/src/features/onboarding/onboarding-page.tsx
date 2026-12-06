@@ -10,6 +10,7 @@ import { cx } from '../../app/cx';
 import { useEngineApi } from '../../app/engine-api-context';
 import { ButtonLink } from '../../app/link';
 import { m } from '../../paraglide/messages';
+import { onboardingCopy } from './onboarding-copy';
 import { useDocumentTitle } from '../shell/document-title';
 import { OnboardingActivityList } from './onboarding-activity';
 import { onboardingKeys, onboardingQueryOptions } from './onboarding-queries';
@@ -54,7 +55,8 @@ function isProblem(error: unknown, code: string): boolean {
 function useStepTitles(state: ReadOnboardingState | undefined): ReadonlyMap<number, string> {
     const [titles, setTitles] = useState<ReadonlyMap<number, string>>(new Map());
     const step = state?.progress?.step;
-    const title = state?.prompt?.title;
+    const title =
+        state?.prompt === null || state?.prompt === undefined ? undefined : onboardingCopy(state.prompt.title);
     if (step !== undefined && title !== undefined && titles.get(step) !== title) {
         setTitles(new Map(titles).set(step, title));
     }
@@ -286,7 +288,7 @@ function OnboardingBody({
             <div className="flex flex-col gap-6">
                 {/* Prompt titles are the engine's words: a text node. */}
                 <h1 ref={heading} id="page-title" tabIndex={-1} className={cx(HEADING, '[overflow-wrap:anywhere]')}>
-                    {prompt === null ? m.onboarding_title() : prompt.title}
+                    {prompt === null ? m.onboarding_title() : onboardingCopy(prompt.title)}
                 </h1>
                 {prompt !== null ? (
                     <PromptForm

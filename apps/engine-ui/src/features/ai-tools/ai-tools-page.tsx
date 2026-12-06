@@ -19,8 +19,10 @@ import { useEffect, useState } from 'react';
 import { unwrap } from '../../app/api-errors';
 import { useEngineApi } from '../../app/engine-api-context';
 import { useStepUpAwareMutation } from '../../app/mutations';
+import { OriginalDiagnostic } from '../../app/original-diagnostic';
 import { useAllows } from '../../app/registry/use-visible-features';
 import { m } from '../../paraglide/messages';
+import { getLocale } from '../../paraglide/runtime';
 import { MetaDot } from '../security/security-parts';
 import { Crumb, Page } from '../shell/page';
 import { AiToolSignInDialog } from './ai-tool-sign-in-dialog';
@@ -40,6 +42,32 @@ function preferredMethod(tool: ReadAiTool): AiToolAuthMethod | null {
     const current = tool.auth?.method;
     if (current !== undefined && current !== 'unknown' && offered.includes(current)) return current;
     return offered[0] ?? null;
+}
+
+// These repeat the structured problem label and add no diagnostic information.
+const GENERIC_PROBLEMS = new Set([
+    'This tool is not installed on the engine host.',
+    'This project is signed out.',
+    'The provider check failed.',
+]);
+
+function ToolProblem({
+    problem,
+    danger,
+}: {
+    readonly problem: NonNullable<ReadAiTool['problem']>;
+    readonly danger: boolean;
+}) {
+    const english = getLocale() === 'en';
+    return (
+        <div className="text-sm [overflow-wrap:anywhere]">
+            <p>
+                <span className={danger ? 'text-danger' : undefined}>{problemLabel(problem.code)}</span>
+                {english ? <span className="text-text-muted"> {problem.message}</span> : null}
+            </p>
+            {english || GENERIC_PROBLEMS.has(problem.message) ? null : <OriginalDiagnostic text={problem.message} />}
+        </div>
+    );
 }
 
 function ToolRow({
@@ -119,12 +147,7 @@ function ToolRow({
                         ) : null}
                     </span>
                     {tool.problem === null ? null : (
-                        <p className="text-sm [overflow-wrap:anywhere]">
-                            <span className={tool.status === 'needs-sign-in' ? 'text-danger' : undefined}>
-                                {problemLabel(tool.problem.code)}
-                            </span>{' '}
-                            <span className="text-text-muted">{tool.problem.message}</span>
-                        </p>
+                        <ToolProblem problem={tool.problem} danger={tool.status === 'needs-sign-in'} />
                     )}
                 </div>
             </div>

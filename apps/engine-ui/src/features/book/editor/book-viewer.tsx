@@ -8,6 +8,7 @@ import { useEffect, useRef } from 'react';
 import { bookLanguage } from '../language/book-language';
 import { lineChanges } from '../line-diff';
 import { mountInShadow } from './shadow-mount';
+import { editorPhrases } from './editor-phrases';
 
 export interface BookViewerProps {
     readonly source: string;
@@ -37,6 +38,7 @@ export function BookViewer({ source, compareWith, label }: BookViewerProps) {
             state: EditorState.create({
                 doc: compareWith === undefined ? source : withFinalNewline(source),
                 extensions: [
+                    editorPhrases(),
                     lineNumbers(),
                     highlightSpecialChars(),
                     syntaxHighlighting(classHighlighter),
