@@ -396,13 +396,9 @@ function stepUpProblem({ status, code }, phase) {
 }
 
 function useProjectLanguage() {
-    try {
-        // The authenticated UI stores this preference on the same project origin.
-        const locale = globalThis.localStorage.getItem('ptbk.locale');
-        if (locale === 'cs' || locale === 'en') document.documentElement.lang = locale;
-    } catch {
-        // Blocked storage leaves the server's Accept-Language choice intact.
-    }
+    // The app may pass its language. This parameter affects only which existing copy is visible.
+    const locale = new URLSearchParams(location.search).get('lang');
+    if (locale === 'cs' || locale === 'en') document.documentElement.lang = locale;
 }
 
 function start() {

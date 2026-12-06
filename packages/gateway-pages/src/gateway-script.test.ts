@@ -990,16 +990,13 @@ describe('join page', () => {
 });
 
 describe('any page', () => {
-    it('uses the project UI language on the same origin when it was explicitly chosen', async () => {
-        try {
-            await open('sign-in.html', '/auth/sign-in', { owner: 'none', lang: 'en' }, () => {
-                localStorage.setItem('ptbk.locale', 'cs');
-            });
-            await expectState('no-owner');
-            expect(document.documentElement.lang).toBe('cs');
-        } finally {
-            localStorage.removeItem('ptbk.locale');
-        }
+    it('uses a supported language passed by the UI and otherwise keeps the server language', async () => {
+        await open('sign-in.html', '/auth/sign-in?lang=cs', { owner: 'none', lang: 'en' });
+        await expectState('no-owner');
+        expect(document.documentElement.lang).toBe('cs');
+        await open('sign-in.html', '/auth/sign-in?lang=unknown', { owner: 'none', lang: 'en' });
+        await expectState('no-owner');
+        expect(document.documentElement.lang).toBe('en');
     });
 
     it('does nothing for an unknown page or action', async () => {
