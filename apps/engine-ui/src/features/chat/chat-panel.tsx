@@ -65,10 +65,12 @@ export function ChatPanel({ chat, canWrite, fill = false, targetMessageId }: Cha
     );
     const isQuestionTarget = chat.questions.some((question) => question.messageId === targetMessageId);
     const targetLoaded = views.some((view) => view.kind === 'message' && view.id === targetMessageId);
-    const { fetchNextPage, hasNextPage, isFetching, isError } = history;
+    const { fetchNextPage, isFetching, isError } = history;
+    const nextCursor = history.data?.pages.at(-1)?.nextCursor;
     useEffect(() => {
-        if (isQuestionTarget && !targetLoaded && hasNextPage && !isFetching && !isError) void fetchNextPage();
-    }, [isQuestionTarget, targetLoaded, hasNextPage, isFetching, isError, fetchNextPage]);
+        // A fast response can be batched with the fetch's start. Follow the cursor even if fetching never changed on screen.
+        if (isQuestionTarget && !targetLoaded && nextCursor != null && !isFetching && !isError) void fetchNextPage();
+    }, [isQuestionTarget, targetLoaded, nextCursor, isFetching, isError, fetchNextPage]);
     const { can } = usePermissions();
     const projectAgents = useQuery({
         ...agentListQueryOptions(engineApi, { sort: 'name', limit: MENTIONABLE_AGENTS }),
