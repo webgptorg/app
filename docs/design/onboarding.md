@@ -192,6 +192,8 @@ The fingerprint and engine ID let a careful owner check, before creating the pas
 
 After setup the gateway signs the owner in on the engine origin. An engine advertising `onboarding@1` supplies the current prompt and state: brief and optional `files@1` attachments, available harnesses and their native sign-in, preparation, proposed project name/folder and final confirmation. The UI renders these prompts rather than inventing a provider list or requiring a provider API key. Native subscription sign-in and its terminal fallback stay available where supported. Every answer carries the current `promptId`; stale answers are refused.
 
+On sign-in and API-key prompts, actions the engine offers without a link sit next to the main action. If the engine offers “Skip this tool”, it skips only the current tool and keeps setup open.
+
 While preparation runs, the service remains available and the UI shows the actual working state. Continue later saves accepted answers/files, including across a service restart. A pending engine cannot start ordinary agent work. Final confirmation publishes one project under the shared projects home and preserves its engine identity, pairing, passkeys, uploads and verified harness settings. Only then does the normal product UI open; it requires the approved signed bundle. An absent bundle is an actionable readiness problem, never permission to bypass signature checks.
 
 After completion, optional actions include adding another device, inviting a member where supported, and choosing an update policy. Existing engines without a pending initialization keep their normal first-run controls.
