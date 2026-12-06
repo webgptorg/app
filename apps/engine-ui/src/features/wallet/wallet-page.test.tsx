@@ -66,6 +66,25 @@ describe('Wallet', { timeout: TIMEOUT_MS }, () => {
         expect(screen.getByText('How passwords stay safe').closest('details')?.open).toBe(false);
     });
 
+    it('filters only saved logins by website and account, and clears back to the full list', async () => {
+        const reader = PERMISSIONS.filter((permission) => permission !== 'wallet.manage');
+        const { user, router } = renderWithProviders({ path: '/wallet', engineApi: walletEngine(reader).client });
+        const logins = await screen.findByRole('region', { name: 'Saved logins' });
+        const input = within(logins).getByRole('searchbox', { name: 'Search saved logins' });
+        await user.type(input, '  GITHUB ADA@example.com  ');
+        expect(within(logins).getByText('github.com')).toBeDefined();
+
+        await user.clear(input);
+        await user.type(input, 'Recovery phone');
+        expect(within(logins).getByText('No saved logins match your search.')).toBeDefined();
+        expect(within(logins).queryByText('github.com')).toBeNull();
+        expect(screen.getByRole('region', { name: 'Agents are waiting' })).toBeDefined();
+        expect(router.state.location.href).toBe('/wallet');
+
+        await user.clear(input);
+        expect(within(logins).getByText('github.com')).toBeDefined();
+    });
+
     it('answers a request with a masked password the owner may reveal, which never comes back', async () => {
         const engine = walletEngine();
         const { user } = renderWithProviders({ path: '/wallet', engineApi: engine.client });
