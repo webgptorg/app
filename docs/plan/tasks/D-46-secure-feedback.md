@@ -7,7 +7,7 @@
 
 ## Goal
 
-People report a problem with a screenshot they have seen and redacted, from the dashboard and (U-31) from a project, and Contember's support works on it in clientcare as today. Nobody can make a report leave without the person's click, and our servers never see one.
+People report a problem with a screenshot they have seen and redacted, from the dashboard and (U-33) from a project, and Contember's support works on it in clientcare as today. Nobody can make a report leave without the person's click, and our servers never see one.
 
 ## Context
 
@@ -30,7 +30,7 @@ Draft PR #301 put the third-party ucho widget into the dashboard. It needs CSP r
 
 ## Out of scope
 
-- "Report a problem" in engine-ui (U-31).
+- "Report a problem" in engine-ui (U-33).
 - An owner setting to turn reporting off for a project (needs an engine-api setting; follow-up in ADR 0030).
 - Any server-side storage or proxy of reports.
 

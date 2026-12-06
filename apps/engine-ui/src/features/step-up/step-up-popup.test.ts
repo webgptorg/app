@@ -24,6 +24,7 @@ describe('step-up popup', () => {
             mode: 'popup',
             nonce: 'nonce-0123456789abcdef',
             returnTo: '/wallet?dialog=new',
+            lang: 'en',
         });
     });
 

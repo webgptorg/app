@@ -159,7 +159,9 @@ bun run plan --check  # validates statuses and dependencies (part of bun run che
 | [U-28](tasks/U-28-phone-use.md)                          | Phone use: dashboard and engine UI at 360–414 px                                             | U    | M5        |
 | [U-30](tasks/U-30-notifications-page.md)                 | Dashboard: a notifications page and a settings panel                                         | U    | M5        |
 | [D-46](tasks/D-46-secure-feedback.md)                    | Secure feedback with screenshots: our own reporter and the dashboard side                    | D    | M5        |
-| [U-31](tasks/U-31-report-a-problem.md)                   | Engine UI: "Report a problem" through the dashboard                                          | U    | M5        |
+| [U-31](tasks/U-31-czech-localization.md)                 | Czech localization of engine-supplied web copy                                               | U    | M5        |
+| [U-32](tasks/U-32-wallet-attention-context.md)           | One Home action per Wallet request or chat question                                          | U    | M5        |
+| [U-33](tasks/U-33-report-a-problem.md)                   | Engine UI: "Report a problem" through the dashboard                                          | U    | M5        |
 
 ## Parallel waves
 

@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { ListTodo } from 'lucide-react';
 
 import { m } from '../../../paraglide/messages';
+import { chatTaskCopy } from '../../tasks/task-copy';
 import { AgentChip } from './agent-chip';
 import { formatClock, useElapsedMs } from './elapsed';
 import { CHAT_TASK_STATUS_TONES, chatTaskStateLabel, chatTaskTone } from './task-status';
@@ -41,7 +42,7 @@ export function TaskHovercard({ task, canOpen }: { readonly task: ReadChatTask; 
             icon={<ListTodo />}
             status={{ tone, label: chatTaskStateLabel(task.state) }}
             title={task.name}
-            description={task.detail ?? undefined}
+            description={task.detail === null ? undefined : chatTaskCopy(task.detail)}
             facts={facts}
             tintClassName={STATUS_TINT_CLASSES[tone]}
             action={

@@ -98,7 +98,9 @@ export function UserMenu({
                     {compact ? null : (
                         <span className="flex min-w-0 flex-col">
                             <span className="truncate text-sm font-medium">{member.displayName}</span>
-                            <span className="truncate text-xs text-text-muted">{roleLabel(member.roleLabel)}</span>
+                            {member.isDefaultName && member.displayName === roleLabel(member.roleLabel) ? null : (
+                                <span className="truncate text-xs text-text-muted">{roleLabel(member.roleLabel)}</span>
+                            )}
                         </span>
                     )}
                 </button>

@@ -47,14 +47,16 @@ test.describe('the built bundle under the engine CSP', () => {
         await routeFakeEngineApi(page, { onboarding: 'pending' });
         const report = await visit('/');
 
-        await expect(page.getByRole('heading', { level: 1, name: 'Your project' })).toBeVisible();
+        await expect(page.getByRole('heading', { level: 1, name: 'About your project' })).toBeVisible();
         await expect(
             page
                 .getByRole('list', { name: 'Setup steps' })
                 .getByRole('listitem')
                 .and(page.locator('[aria-current="step"]')),
-        ).toContainText('Your project');
-        await page.getByRole('textbox', { name: 'What are you working on?' }).fill('<img src=x onerror=alert(1)>');
+        ).toContainText('About your project');
+        await page
+            .getByRole('textbox', { name: 'What would you like Promptbook to help you with?' })
+            .fill('<img src=x onerror=alert(1)>');
         await page.getByRole('button', { name: 'Continue' }).click();
         await page.getByRole('button', { name: 'Continue' }).click();
         // The fake engine installs Codex for 2 s of real time first, and the page polls every 2 s while it works.
@@ -695,6 +697,30 @@ test.describe('the built bundle under the engine CSP', () => {
         await expect(page.getByRole('button', { name: 'Outcome: Denied', exact: true })).toBeVisible();
         await expect(page.getByRole('button', { name: /^Date: / })).toBeVisible();
         await expect(page.getByRole('table')).toBeVisible();
+        expectCleanPage(report);
+    });
+
+    test('Wallet search jumps to a saved login even with a filter already applied', async ({ page, visit }) => {
+        const report = await visit('/wallet');
+        const logins = page.getByRole('region', { name: 'Saved logins' });
+        const row = logins.getByRole('listitem').filter({ hasText: 'github.com' });
+        const input = logins.getByRole('searchbox', { name: 'Search saved logins' });
+        await input.fill('not-in-the-wallet');
+        await expect(logins.getByText('No saved logins match your search.')).toBeVisible();
+        await expect(page.getByText('Ada needs a login for linear.app')).toBeVisible();
+
+        await page.keyboard.press('Control+k');
+        await page.getByRole('combobox', { name: 'Search agents, runs, pages and commands' }).fill('ada@example.com');
+        await page
+            .getByRole('group', { name: 'Wallet' })
+            .getByRole('option', { name: /github\.com/ })
+            .click();
+        await expect(row).toBeFocused();
+        await expect(input).toHaveValue('');
+
+        await input.fill('not-in-the-wallet');
+        await expect(row).toHaveCount(0);
+        await expect(page).toHaveURL(/\/wallet$/);
         expectCleanPage(report);
     });
 

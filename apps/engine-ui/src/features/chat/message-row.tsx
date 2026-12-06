@@ -5,6 +5,7 @@ import type { ReactNode, Ref } from 'react';
 
 import { cx } from '../../app/cx';
 import { m } from '../../paraglide/messages';
+import { chatChoiceCopy } from './chat-system-copy';
 import { AgentCreator } from '../agents/agent-creator';
 import { AgentLink } from '../entities/entity-chip';
 import type { MessageState, MessageView, StepsView, ThreadView } from './message-views';
@@ -94,7 +95,7 @@ function Choices({
                         onAnswer(view.id, choice);
                     }}
                 >
-                    {choice}
+                    {chatChoiceCopy(choice, view.choices)}
                 </Button>
             ))}
         </div>

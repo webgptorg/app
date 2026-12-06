@@ -11,11 +11,13 @@ import {
     useToast,
 } from '@ptbk/ui';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { useLocation, useNavigate } from '@tanstack/react-router';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { z } from 'zod';
 
 import { m } from '../../../paraglide/messages';
 import { apiRoutes, type LinkCodeView, type SessionView } from '../../../shared/api/routes';
+import { engineLabelSchema, type EngineLabel } from '../../../shared/engine-label';
 import type { InstallPathLabelKey } from '../../../shared/install-paths';
 import { useApiClient } from '../../api/api-client-context';
 import { billingQuery, dataOrThrow, problemCode } from '../../api/queries';
@@ -30,7 +32,7 @@ import { troubleshootingLink } from './engine-guide';
 import { LINK_POLL_MS, LinkProgress, useObservedLink } from './link-progress';
 import type { ObservedLink } from './link-progress';
 import { linkCodeQuery, linkEligibilityQuery, LinkTeamContext, useLinkTeam } from './link-queries';
-import { canKeepOwnerSetupSecret, drawOwnerSetup, keepOwnerSetupSecret } from './owner-handoff';
+import { canKeepOwnerSetupSecret, drawOwnerSetup, keepOwnerSetupSecret, type OwnerSetupStorage } from './owner-handoff';
 import { LinkSteps } from './link-steps';
 import { InstallationCopyBlock } from './installation-copy-block';
 import { installationTabs } from './installation-options';
@@ -348,12 +350,14 @@ function currentStep(planStep: boolean, link: ObservedLink | undefined): LinkSte
     }
 }
 
-function LinkFlow(props: { readonly search: NewEngineSearch }) {
+function LinkFlow(props: { readonly search: NewEngineSearch; readonly projectName: EngineLabel | undefined }) {
     const api = useApiClient();
     const session = useSession();
     const navigate = useNavigate();
     const toast = useToast();
     const browser = useBrowser();
+    const { checkout, team } = props.search;
+    const { projectName } = props;
     // Only to say "trial" or "subscription" in the thanks after Checkout.
     const billing = useQuery({ ...billingQuery(api), enabled: props.search.checkout === 'success' });
     const [issued, setIssued] = useState<LinkCodeView | null>(null);
@@ -365,11 +369,13 @@ function LinkFlow(props: { readonly search: NewEngineSearch }) {
             const handoff = canKeepOwnerSetupSecret(tab) ? await drawOwnerSetup() : null;
             const body = handoff === null ? undefined : { ownerSetupCommitment: handoff.commitment };
             const view =
-                props.search.team === undefined
-                    ? dataOrThrow(await api.call(apiRoutes.createLinkCode, { body }))
-                    : dataOrThrow(
-                          await api.call(apiRoutes.createTeamLinkCode, { params: { teamId: props.search.team }, body }),
-                      );
+                team === undefined
+                    ? dataOrThrow(
+                          await api.call(apiRoutes.createLinkCode, {
+                              body: projectName === undefined ? body : { ...body, projectName },
+                          }),
+                      )
+                    : dataOrThrow(await api.call(apiRoutes.createTeamLinkCode, { params: { teamId: team }, body }));
             if (handoff !== null && tab !== undefined) {
                 keepOwnerSetupSecret(tab, view.linkCodeId, handoff.secret, issued?.linkCodeId ?? props.search.link);
             }
@@ -386,6 +392,7 @@ function LinkFlow(props: { readonly search: NewEngineSearch }) {
             setIssued(view);
             // Thanked once, here; the URL drops `checkout`, so a reload or a bookmark does not thank again.
             if (props.search.checkout === 'success') {
+                clearCheckoutTarget(browser.sessionStorage);
                 toast.show({
                     tone: 'success',
                     title:
@@ -399,8 +406,16 @@ function LinkFlow(props: { readonly search: NewEngineSearch }) {
                 to: '/engines/new',
                 search: {
                     link: view.linkCodeId,
-                    ...(props.search.team === undefined ? {} : { team: props.search.team }),
+                    ...(team === undefined ? {} : { team }),
                 },
+                ...(projectName === undefined
+                    ? {}
+                    : {
+                          state: (previous) => ({
+                              ...previous,
+                              namedProject: { orgId: session.activeOrg.id, name: projectName },
+                          }),
+                      }),
                 replace: true,
             });
         },
@@ -431,6 +446,12 @@ function LinkFlow(props: { readonly search: NewEngineSearch }) {
     const observedLink = useObservedLink(linkCodeId);
     const state = eligibility.data?.eligibility;
     const planStep = linkCodeId === undefined && state === 'not-entitled';
+    const showCheckout = planStep && checkout !== 'success' && canChoosePlan(session);
+    useEffect(() => {
+        if (showCheckout) {
+            keepCheckoutTarget(browser.sessionStorage, { orgId: session.activeOrg.id, team, projectName });
+        }
+    }, [browser.sessionStorage, session.activeOrg.id, team, projectName, showCheckout]);
     // Once shown, the plan step stays in the steps for this visit, done.
     const [planShown, setPlanShown] = useState(backFromCheckout);
     if (planStep && !planShown) {
@@ -496,28 +517,62 @@ function LinkFlow(props: { readonly search: NewEngineSearch }) {
     );
 }
 
-const PENDING_TEAM_KEY = 'ptbk.link.team';
+const CHECKOUT_TARGET_KEY = 'ptbk.link.checkout-target';
+const LEGACY_CHECKOUT_TEAM_KEY = 'ptbk.link.team';
+const checkoutTargetSchema = z.strictObject({
+    orgId: z.string(),
+    team: z.string().regex(LINK_CODE_ID).optional(),
+    projectName: engineLabelSchema.optional(),
+});
+const namedProjectSchema = z.strictObject({ orgId: z.string(), name: engineLabelSchema });
 
-/**
- * The team this link is for. Checkout's return URL knows no team, so the team rides through it in this tab's session
- * storage: a team ID only, which grants nothing. Without storage, the engine gets a team of its own.
- */
-function linkSearch(search: NewEngineSearch): NewEngineSearch {
+/** Checkout's return URL carries no project metadata. Keep it in this tab, scoped to the organization. */
+function keepCheckoutTarget(storage: OwnerSetupStorage | undefined, target: z.infer<typeof checkoutTargetSchema>) {
     try {
-        if (search.team !== undefined) {
-            window.sessionStorage.setItem(PENDING_TEAM_KEY, search.team);
-            return search;
-        }
-        const team = search.checkout === undefined ? null : window.sessionStorage.getItem(PENDING_TEAM_KEY);
-        return team !== null && LINK_CODE_ID.test(team) ? { ...search, team } : search;
+        storage?.setItem(CHECKOUT_TARGET_KEY, JSON.stringify(target));
     } catch {
-        return search;
+        // The link flow remains available without tab storage.
+    }
+}
+
+function checkoutTarget(
+    storage: OwnerSetupStorage | undefined,
+    orgId: string,
+): Partial<z.infer<typeof checkoutTargetSchema>> {
+    try {
+        const stored = storage?.getItem(CHECKOUT_TARGET_KEY) ?? null;
+        if (stored === null) {
+            // A Checkout started before the update can still return to its existing team.
+            const team = storage?.getItem(LEGACY_CHECKOUT_TEAM_KEY) ?? '';
+            return LINK_CODE_ID.test(team) ? { team } : {};
+        }
+        const parsed = checkoutTargetSchema.safeParse(JSON.parse(stored)).data;
+        return parsed?.orgId === orgId ? parsed : {};
+    } catch {
+        return {};
+    }
+}
+
+function clearCheckoutTarget(storage: OwnerSetupStorage | undefined) {
+    try {
+        storage?.removeItem(CHECKOUT_TARGET_KEY);
+        storage?.removeItem(LEGACY_CHECKOUT_TEAM_KEY);
+    } catch {
+        // Tab storage is optional.
     }
 }
 
 export function NewEnginePage(props: { readonly search: NewEngineSearch }) {
-    const { billingEnabled } = useSession();
-    return <NewEngineContent search={linkSearch(billingEnabled ? props.search : withoutCheckout(props.search))} />;
+    const { activeOrg, billingEnabled } = useSession();
+    const { sessionStorage } = useBrowser();
+    const draft = useLocation({ select: ({ state }) => ('namedProject' in state ? state.namedProject : undefined) });
+    const name = namedProjectSchema.safeParse(draft).data;
+    const search = billingEnabled ? props.search : withoutCheckout(props.search);
+    const stored = search.checkout === undefined ? {} : checkoutTarget(sessionStorage, activeOrg.id);
+    const team = search.team ?? stored.team;
+    const projectName =
+        team === undefined ? (name?.orgId === activeOrg.id ? name.name : stored.projectName) : undefined;
+    return <NewEngineContent search={team === undefined ? search : { ...search, team }} draftName={projectName} />;
 }
 
 /** With billing off nothing returns from Checkout, so a `checkout` in the address thanks nobody and waits for nothing. */
@@ -525,14 +580,17 @@ function withoutCheckout({ link, team }: NewEngineSearch): NewEngineSearch {
     return { ...(link === undefined ? {} : { link }), ...(team === undefined ? {} : { team }) };
 }
 
-function NewEngineContent(props: { readonly search: NewEngineSearch }) {
+function NewEngineContent(props: { readonly search: NewEngineSearch; readonly draftName: EngineLabel | undefined }) {
     const api = useApiClient();
     const session = useSession();
-    const { team } = props.search;
+    const { team, link } = props.search;
     // A team admin links into their own team only (ADR 0026); the team view says whether they may.
     const teamView = useQuery({ ...teamQuery(api, team ?? ''), enabled: team !== undefined });
     const canLinkOrg = session.activeOrg.permissions.includes(LINK_PERMISSION);
     const canLink = canLinkOrg || teamView.data?.team.permissions.includes(TEAM_LINK_PERMISSION) === true;
+    // LinkProgress owns polling. The heading reads the same cache without starting a second request.
+    const status = useQuery({ ...linkCodeQuery(api, link ?? '', team), enabled: false });
+    const projectName = status.data?.projectName ?? props.draftName;
     if (!canLinkOrg && team !== undefined && teamView.isPending) {
         return (
             <div>
@@ -544,6 +602,7 @@ function NewEngineContent(props: { readonly search: NewEngineSearch }) {
     return (
         <Page
             title={m.engines_new_title()}
+            description={projectName === undefined ? null : <bdi className="break-words">{projectName}</bdi>}
             width="narrow"
             breadcrumbs={[
                 <Crumb key="engines" to="/engines">
@@ -569,7 +628,7 @@ function NewEngineContent(props: { readonly search: NewEngineSearch }) {
             ) : null}
             {canLink ? (
                 <LinkTeamContext value={team}>
-                    <LinkFlow search={props.search} />
+                    <LinkFlow search={props.search} projectName={projectName} />
                 </LinkTeamContext>
             ) : (
                 <Banner tone="info">{m.engines_new_not_allowed()}</Banner>
