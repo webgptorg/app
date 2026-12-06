@@ -217,6 +217,10 @@ Where billing is on (production), the Stripe webhook endpoint is `https://<dashb
 
 The compatibility date stays within what the workerd bundled with `@cloudflare/vitest-pool-workers` supports, so the Workers tests run the same date as production.
 
+## Feedback
+
+When the build sets `VITE_UCHO_PROJECT` to a clientcare (ucho) project ID, public and baked in at build time, the user menu has "Send feedback": a message and, where the browser has `getDisplayMedia`, a screenshot of this tab that the person can black out or highlight before sending. `/feedback#r=…` receives a report a project's UI hands over (U-33): the route strips the fragment before rendering, keeps the report in memory (and in this tab's `sessionStorage` across sign-in only), and the page shows it for review with its source. Send POSTs ucho's `FeedbackPayload` from the browser to `https://clientcare.contember.com/ucho/project/<id>/task`, the only origin besides our own in `connect-src`; the Worker never sees a report. A report holds the message, the optional screenshot, the page's origin and path, device basics and the sender (email, user ID, org ID) from the session; never a console line, query or referrer. The staging build sets Promptbook's project (`7f0d7f3c-2127-4b53-836e-0f7dcd43af1a`); `test:csp` builds with it too. Design and threat analysis: [ADR 0030](../../docs/adr/0030-user-feedback.md).
+
 ## Migrations
 
 The schema is TypeScript in `src/adapters/db/schema.ts`. After changing it, run `bun run db:generate --name <what>` and commit the SQL and `migrations/meta/`. Nobody runs `drizzle-kit push` or `migrate`, and nobody writes schema SQL by hand; a data backfill is its own reviewed migration from `drizzle-kit generate --custom`. Migrations are applied with `wrangler d1 migrations apply DB` (`--local` here; staging and production through I-03).
