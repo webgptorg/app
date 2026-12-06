@@ -125,6 +125,11 @@ function Frame({
         event.preventDefault();
         onSubmit?.();
     };
+    // Keep an engine-offered way past a credential prompt next to its main action, even if the form is incomplete.
+    // Sign-in links still belong with the alternative methods because they leave this tab.
+    const inline = (alternative: OnboardingAlternative) =>
+        (prompt.kind === 'harness-login' || prompt.kind === 'secret') && alternative.href === null;
+    const inlineActions = prompt.alternatives.filter(inline);
     const forward =
         answers ??
         (submit === undefined ? null : (
@@ -148,7 +153,7 @@ function Frame({
                     <PromptDiagnostic text={prompt.error} fallback={m.onboarding_answer_refused()} />
                 </Banner>
             )}
-            {forward === null && !prompt.canGoBack ? null : (
+            {forward === null && inlineActions.length === 0 && !prompt.canGoBack ? null : (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     {prompt.canGoBack ? (
                         <Button size="lg" variant="ghost" disabled={busy} onClick={onBack} className="-ms-3 gap-2">
@@ -156,12 +161,28 @@ function Frame({
                             {m.onboarding_back()}
                         </Button>
                     ) : null}
-                    {forward === null ? null : (
-                        <div className="ms-auto flex flex-wrap justify-end gap-2">{forward}</div>
+                    {forward === null && inlineActions.length === 0 ? null : (
+                        <div className="ms-auto flex flex-wrap items-start justify-end gap-2">
+                            {inlineActions.map((alternative) => (
+                                <div key={alternative.id} className="flex flex-col items-start gap-1">
+                                    <AlternativeButton
+                                        alternative={alternative}
+                                        size="lg"
+                                        busy={busy}
+                                        onAlternative={onAlternative}
+                                    />
+                                </div>
+                            ))}
+                            {forward}
+                        </div>
                     )}
                 </div>
             )}
-            <Alternatives alternatives={prompt.alternatives} busy={busy} onAlternative={onAlternative} />
+            <Alternatives
+                alternatives={prompt.alternatives.filter((alternative) => !inline(alternative))}
+                busy={busy}
+                onAlternative={onAlternative}
+            />
         </form>
     );
 }
@@ -226,15 +247,12 @@ function Alternatives({
                 {alternatives.map((alternative) => (
                     <li key={alternative.id} className="flex flex-col items-start gap-1">
                         {alternative.href === null ? (
-                            <Button
+                            <AlternativeButton
+                                alternative={alternative}
                                 size="sm"
-                                disabled={busy}
-                                onClick={() => {
-                                    onAlternative(alternative.id);
-                                }}
-                            >
-                                {alternative.label}
-                            </Button>
+                                busy={busy}
+                                onAlternative={onAlternative}
+                            />
                         ) : (
                             // The reader admits only a path on the engine's own origin here.
                             <a
@@ -248,7 +266,7 @@ function Alternatives({
                                 <span className="sr-only">{` ${m.onboarding_alternative_new_tab_sr()}`}</span>
                             </a>
                         )}
-                        {alternative.description === null ? null : (
+                        {alternative.href === null || alternative.description === null ? null : (
                             <p className="text-xs [overflow-wrap:anywhere] text-text-muted">
                                 {alternative.description}
                             </p>
@@ -260,6 +278,40 @@ function Alternatives({
                 ))}
             </ul>
         </div>
+    );
+}
+
+function AlternativeButton({
+    alternative,
+    size,
+    busy,
+    onAlternative,
+}: {
+    readonly alternative: OnboardingAlternative;
+    readonly size: 'sm' | 'lg';
+    readonly busy: boolean;
+    readonly onAlternative: (alternativeId: string) => void;
+}) {
+    const descriptionId = useId();
+    return (
+        <>
+            <Button
+                type="button"
+                size={size}
+                disabled={busy}
+                aria-describedby={alternative.description === null ? undefined : descriptionId}
+                onClick={() => {
+                    onAlternative(alternative.id);
+                }}
+            >
+                {alternative.label}
+            </Button>
+            {alternative.description === null ? null : (
+                <p id={descriptionId} className="text-xs [overflow-wrap:anywhere] text-text-muted">
+                    {alternative.description}
+                </p>
+            )}
+        </>
     );
 }
 

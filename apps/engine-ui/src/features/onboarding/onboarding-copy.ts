@@ -29,6 +29,7 @@ const exact = new Map<string, () => string>([
     ],
     ['Project', m.onboarding_summary_project],
     ['Folder', m.onboarding_summary_folder],
+    ['Skipped AI tools', m.onboarding_summary_skipped_tools],
     ['Wallet', m.wallet_title],
     ['Finish setup', m.onboarding_finish_title],
     ['Retry finishing the project setup?', m.onboarding_finish_question],
@@ -79,6 +80,7 @@ const exact = new Map<string, () => string>([
 const patterns: readonly PatternCopy[] = [
     [/^(.+) sign-in$/u, ([, harness = '']) => m.onboarding_login_title({ harness })],
     [/^Sign in to (.+)$/u, ([, harness = '']) => m.onboarding_login_title({ harness })],
+    [/^Skip (.+)$/u, ([, tool = '']) => m.onboarding_skip_tool({ tool })],
     [/^(.+) API key$/u, ([, provider = '']) => m.onboarding_login_api_label({ provider })],
     [
         /^(\d+) attachments are saved\. New uploads are added after them\.$/u,

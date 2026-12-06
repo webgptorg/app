@@ -486,6 +486,39 @@ describe('onboarding input kinds after pairing', { timeout: TIMEOUT_MS }, () => 
         expect(bodies).toEqual([{ promptId: 'l1', action: 'alternative', alternativeId: 'api-key' }]);
     });
 
+    it('can skip just the current tool with an empty key field and keep going with setup', async () => {
+        const { client, bodies } = scripted([
+            pending(
+                {
+                    ...secretPrompt('qwen-key'),
+                    error: 'The provider could not verify the key.',
+                    alternatives: [{ id: 'skip-harness', label: 'Skip Qwen Code', description: null, href: null }],
+                },
+                { canDefer: false },
+            ),
+            pending(
+                {
+                    ...base,
+                    id: 'review-tools',
+                    kind: 'confirm',
+                    title: 'Review your project',
+                    question: 'Continue with Codex?',
+                    confirmLabel: 'Continue',
+                    declineLabel: 'Back to name',
+                },
+                { canDefer: false },
+            ),
+        ]);
+        const { user } = renderWithProviders({ path: '/onboarding', engineApi: client });
+        const skip = await screen.findByRole('button', { name: 'Skip Qwen Code' });
+        expect(skip.closest('ul')).toBeNull();
+        await user.click(skip);
+
+        expect(await screen.findByRole('heading', { name: 'Review your project' })).toBeDefined();
+        expect(screen.getByText('Continue with Codex?')).toBeDefined();
+        expect(bodies).toEqual([{ promptId: 'qwen-key', action: 'alternative', alternativeId: 'skip-harness' }]);
+    });
+
     it('lists the engine’s work while it sets up, and keeps a failure in view above the next prompt', async () => {
         const activity: OnboardingActivity[] = [
             { id: 'a1', label: 'Install OpenAI Codex', status: 'done', detail: null },
