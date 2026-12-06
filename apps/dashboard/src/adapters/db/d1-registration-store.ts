@@ -73,6 +73,10 @@ function redeemable(codeHash: string, orgId: OrgId, now: number) {
     );
 }
 
+function linkProjectName(value: string | null) {
+    return value === null ? {} : { projectName: engineLabelSchema.parse(value) };
+}
+
 /** The row the first statement of a redemption batch has just written; the second only runs on top of it. */
 function redeemedBy(codeHash: string, engineId: EngineId, now: number) {
     return and(eq(linkCodes.codeHash, codeHash), eq(linkCodes.usedAt, now), eq(linkCodes.engineId, engineId));
@@ -102,8 +106,8 @@ export function createD1LinkCodeStore(db: Database): LinkCodeStore {
             // One transaction decides which quota refused the code and writes only when both have room.
             const statements = [
                 sql`SELECT 1 WHERE ${active} >= ${LINK_CODE_LIMITS.active}`,
-                sql`INSERT INTO ${linkCodes} (id, code_hash, org_id, created_by_user_id, created_at, expires_at, owner_setup_commitment)
-                    SELECT ${record.id}, ${record.codeHash}, ${orgId}, ${record.createdByUserId}, ${createdAt}, ${record.expiresAt}, ${record.ownerSetupCommitment}
+                sql`INSERT INTO ${linkCodes} (id, code_hash, org_id, created_by_user_id, created_at, expires_at, owner_setup_commitment, project_name)
+                    SELECT ${record.id}, ${record.codeHash}, ${orgId}, ${record.createdByUserId}, ${createdAt}, ${record.expiresAt}, ${record.ownerSetupCommitment}, ${record.projectName ?? null}
                     WHERE ${active} < ${LINK_CODE_LIMITS.active} AND ${recent} < ${LINK_CODE_LIMITS.perHour}`,
             ].map((statement) => {
                 const query = dialect.sqlToQuery(statement);
@@ -116,7 +120,12 @@ export function createD1LinkCodeStore(db: Database): LinkCodeStore {
 
         async listPending(orgId, now) {
             const rows = await db
-                .select({ id: linkCodes.id, createdAt: linkCodes.createdAt, expiresAt: linkCodes.expiresAt })
+                .select({
+                    id: linkCodes.id,
+                    createdAt: linkCodes.createdAt,
+                    expiresAt: linkCodes.expiresAt,
+                    projectName: linkCodes.projectName,
+                })
                 .from(linkCodes)
                 .where(
                     and(
@@ -132,6 +141,7 @@ export function createD1LinkCodeStore(db: Database): LinkCodeStore {
                 id: linkCodeIdSchema.parse(row.id),
                 createdAt: row.createdAt,
                 expiresAt: row.expiresAt,
+                ...linkProjectName(row.projectName),
             }));
         },
 
@@ -162,7 +172,11 @@ export function createD1LinkCodeStore(db: Database): LinkCodeStore {
 
         async findState(orgId, id, now) {
             const row = await db
-                .select({ expiresAt: linkCodes.expiresAt, engineId: linkCodes.engineId })
+                .select({
+                    expiresAt: linkCodes.expiresAt,
+                    engineId: linkCodes.engineId,
+                    projectName: linkCodes.projectName,
+                })
                 .from(linkCodes)
                 .where(and(eq(linkCodes.id, id), eq(linkCodes.orgId, orgId)))
                 .get();
@@ -172,12 +186,19 @@ export function createD1LinkCodeStore(db: Database): LinkCodeStore {
             if (row.engineId !== null) {
                 return { kind: 'linked', engineId: EngineId.parse(row.engineId) };
             }
-            return now < row.expiresAt ? { kind: 'pending', expiresAt: row.expiresAt } : { kind: 'expired' };
+            const name = linkProjectName(row.projectName);
+            return now < row.expiresAt
+                ? { kind: 'pending', expiresAt: row.expiresAt, ...name }
+                : { kind: 'expired', ...name };
         },
 
         async findRedeemable(codeHash, now) {
             const row = await db
-                .select({ orgId: linkCodes.orgId, ownerSetupCommitment: linkCodes.ownerSetupCommitment })
+                .select({
+                    orgId: linkCodes.orgId,
+                    ownerSetupCommitment: linkCodes.ownerSetupCommitment,
+                    projectName: linkCodes.projectName,
+                })
                 .from(linkCodes)
                 .where(and(eq(linkCodes.codeHash, codeHash), isNull(linkCodes.usedAt), gt(linkCodes.expiresAt, now)))
                 .get();
@@ -185,6 +206,7 @@ export function createD1LinkCodeStore(db: Database): LinkCodeStore {
                 ? null
                 : {
                       orgId: orgIdSchema.parse(row.orgId),
+                      ...linkProjectName(row.projectName),
                       ownerSetupCommitment:
                           row.ownerSetupCommitment === null
                               ? null
