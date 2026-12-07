@@ -145,6 +145,7 @@
   "role_viewer": "Pozorovatel",
   "sign_out": "Odhlásit se",
   "report_problem_menu": "Nahlásit problém",
+  "report_problem_launcher": "Zpětná vazba",
   "report_problem_title": "Nahlásit problém",
   "report_problem_description": "Pro podporu Promptbooku ve firmě Contember. Tento projekt sám nic neodesílá: Pokračovat otevře {dashboard} v nové kartě, kde hlášení ještě jednou zkontrolujete a odešlete se svým účtem Promptbooku.",
   "report_problem_continue": "Pokračovat na {dashboard}",

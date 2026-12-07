@@ -93,10 +93,22 @@ describe('Report a problem', () => {
         });
     });
 
+    it('opens from the corner button too, which steps aside while the reporter is open', async () => {
+        const { user } = renderWithProviders({
+            path: '/settings',
+            engineApi: linkedEngine('https://app.ptbk.test'),
+            openTab: vi.fn<(url: string) => void>(),
+        });
+        await user.click(await screen.findByRole('button', { name: 'Feedback' }));
+        expect(await screen.findByRole('dialog', { name: 'Report a problem' })).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Feedback' })).toBeNull();
+    });
+
     it('is not offered without a dashboard to hand over to', async () => {
         const { user } = renderWithProviders({ path: '/settings', engineApi: linkedEngine(null) });
         await user.click(await screen.findByRole('button', { name: /Owner/ }));
         expect(screen.getByRole('menuitem', { name: 'Settings' })).toBeDefined();
         expect(screen.queryByRole('menuitem', { name: 'Report a problem' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Feedback' })).toBeNull();
     });
 });

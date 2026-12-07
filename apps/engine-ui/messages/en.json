@@ -141,6 +141,7 @@
   "role_viewer": "Viewer",
   "sign_out": "Sign out",
   "report_problem_menu": "Report a problem",
+  "report_problem_launcher": "Feedback",
   "report_problem_title": "Report a problem",
   "report_problem_description": "For Promptbook support at Contember. This project sends nothing itself: Continue opens {dashboard} in a new tab, where you check the report again and send it with your Promptbook account.",
   "report_problem_continue": "Continue on {dashboard}",
