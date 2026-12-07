@@ -1,6 +1,6 @@
 # Updates from the browser (`updates@1`)
 
-What an owner sees and does about updates in our UI: which versions the project runs, why a UI release waits, when the next check runs, and "Check now". Updating the engine itself stays on the host: the UI shows the command, never runs it.
+What an owner sees and does about updates in our UI: which versions the project runs, why a UI release waits, when the next check runs, and "Check now" for the app. The engine discovers its own npm release, independently of the signed UI release. Installing the engine stays on the host: the UI shows the command or installer guidance, never executes it.
 
 Contract: [`capabilities/updates.ts`](../../packages/engine-api/src/capabilities/updates.ts) and the `updates@1` fields of `GET /security` in [`security.ts`](../../packages/engine-api/src/security.ts). Additive under engine API 1.15.0. Related: [ui-loader.md](ui-loader.md) (the check itself), [installation.md](installation.md#upgrades) (how the engine is updated).
 
@@ -16,7 +16,7 @@ Everything is in `GET /security` (`security.read`), next to what it already repo
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `engine.version`     | The running engine (unchanged).                                                                                                                                                                                                            |
 | `update.*`           | The engine's own update: `status`, `availableVersion` (the newest published version, when newer), `eligibleAt` and the policy (unchanged).                                                                                                 |
-| `update.checkedAt`   | When the engine last learned which engine version is the newest published one. `null` when it does not look.                                                                                                                               |
+| `update.checkedAt`   | When the engine last confirmed availability. `null` when there is no confirmed result, including after a failed lookup. The UI does not show "Up to date" in that case.                                                                    |
 | `update.command`     | The one shell line that updates the engine the way it was installed, for example `npm install --global ptbk@0.120.0` for the npm package. At most `MAX_UPDATE_COMMAND_LENGTH` (512) characters, no control characters. `null` when unsure. |
 | `ui.version`, …      | The served UI bundle (unchanged).                                                                                                                                                                                                          |
 | `ui.lastUpdateCheck` | The last UI check, scheduled or asked for (unchanged). A release waiting on its delay is `refused` with `delay-not-elapsed` and `eligibleAt`. This is the "pending release": there is no second field for it.                              |
@@ -24,7 +24,7 @@ Everything is in `GET /security` (`security.read`), next to what it already repo
 
 Compute `nextCheckAt` from the timer you actually armed, not from a formula. A `nextCheckAt` in the past then shows that the timer did not fire, which is exactly what went wrong on 2026-11-24. The UI says "Late: it was due …" and offers "Check now".
 
-`update.command` is shown as text to copy. Never put anything in it that the owner should not run, and never a secret.
+`update.command` is shown as text to copy. For a running npm-managed ptbk project, `ptbk update` (or `npx --no-install ptbk update` for a project-local install) requests a one-time update without changing the project's automatic policy. Run it in the project folder on the host. A bundled desktop engine may report the newest version with no host command. Its application installer owns replacement. Never put anything in the command that an owner should not run, and never a secret.
 
 ## Check now
 
@@ -42,6 +42,8 @@ Compute `nextCheckAt` from the timer you actually armed, not from a formula. A `
 ## Event
 
 `updates.changed { uiVersion }` after every UI check, scheduled or asked for, and whenever the served bundle changes. `uiVersion` is the bundle served from now on (`null` while none is). Send it to every member who can open the event stream: the served UI version is no secret to anyone who loads the page, and the check details stay behind `security.read`. A page built as another version offers "Reload to use version …"; it never reloads by itself.
+
+Engine releases can reuse the same event to refresh `/security` when the engine's update status changes. Keep `uiVersion` about the UI, never the npm engine version. The Home offer covers available and queued updates; Settings shows the host action and Security reflects the last confirmed state.
 
 ## Test cases
 

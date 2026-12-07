@@ -139,7 +139,7 @@ function labelText(trigger: HTMLButtonElement): string | undefined {
 /**
  * A select that can show icons, descriptions and a search field, following the WAI-ARIA select-only combobox (and,
  * when searchable, the combobox with a listbox popup). The popup sits in the top layer through the Popover API and is
- * placed through the CSSOM, so the engine's CSP holds; it closes when the page scrolls under it.
+ * placed through the CSSOM, so the engine's CSP holds; it closes when scrolling moves its trigger.
  */
 export function Combobox({
     options,
@@ -209,7 +209,7 @@ export function Combobox({
         popupRef.current?.togglePopover(true);
         setOpen(true);
         // Safari does not focus a clicked button; the trigger holds focus while the list is open.
-        if (!searchable) trigger.focus();
+        if (!searchable) trigger.focus({ preventScroll: true });
     };
 
     const commit = (index: number, returnFocus: boolean): boolean => {
@@ -331,17 +331,22 @@ export function Combobox({
         const popup = popupRef.current;
         const trigger = triggerRef.current;
         if (!open || popup === null || trigger === null) return;
+        let anchor: DOMRect;
         const reposition = () => {
-            setPlacement(place(trigger.getBoundingClientRect(), popup.getBoundingClientRect()));
+            anchor = trigger.getBoundingClientRect();
+            setPlacement(place(anchor, popup.getBoundingClientRect()));
         };
         reposition();
         const search = searchRef.current;
         if (search !== null) {
-            search.focus();
+            search.focus({ preventScroll: true });
             search.setSelectionRange(search.value.length, search.value.length);
         }
         const onScroll = (event: Event) => {
             if (event.target instanceof Node && popup.contains(event.target)) return;
+            const current = trigger.getBoundingClientRect();
+            // A scroll that brought the trigger into view may be delivered after it has already opened the popup.
+            if (current.top === anchor.top && current.left === anchor.left) return;
             close(false);
         };
         const onPointerDown = (event: PointerEvent) => {
