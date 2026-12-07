@@ -446,6 +446,7 @@
   "error_step_up_cancelled": "Not done: this action needs a fresh check with your passkey.",
   "error_title": "Something went wrong",
   "feedback_menu": "Send feedback",
+  "feedback_launcher": "Feedback",
   "feedback_title": "Send feedback",
   "feedback_description": "It goes to Promptbook support at Contember with your email address, so we can reply. Nothing is sent until you press Send.",
   "feedback_send": "Send",

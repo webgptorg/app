@@ -1,4 +1,4 @@
-import { Menu, Monogram, useToast } from '@ptbk/ui';
+import { FeedbackLauncher, Menu, Monogram, useToast } from '@ptbk/ui';
 import type { MenuEntry } from '@ptbk/ui';
 import { LogOut, MessageSquare } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
@@ -78,6 +78,15 @@ export function UserMenu() {
                     </button>
                 )}
             />
+            {feedbackEndpoint === null || feedbackOpen ? null : (
+                <FeedbackLauncher
+                    label={m.feedback_launcher()}
+                    className="max-sm:hidden"
+                    onOpen={() => {
+                        setFeedbackOpen(true);
+                    }}
+                />
+            )}
             {feedbackEndpoint === null || !feedbackOpen ? null : (
                 <Suspense fallback={null}>
                     <DashboardFeedbackDialog

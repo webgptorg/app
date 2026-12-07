@@ -146,6 +146,8 @@ export type { DialogProps, DialogSize } from './components/dialog/dialog';
 export { ConfirmDialog } from './components/confirm-dialog/confirm-dialog';
 export type { ConfirmDialogProps } from './components/confirm-dialog/confirm-dialog';
 export { FeedbackDialog, FeedbackFields, feedbackReport } from './components/feedback/feedback-dialog';
+export { FeedbackLauncher } from './components/feedback/feedback-launcher';
+export type { FeedbackLauncherProps } from './components/feedback/feedback-launcher';
 export type {
     CaptureProblem,
     FeedbackDialogProps,
