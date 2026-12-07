@@ -11,6 +11,8 @@ describe('FeedbackLauncher', () => {
         const button = screen.getByRole('button', { name: 'Feedback' });
         expect(button.className).toContain('fixed');
         expect(button.className).toContain('max-xl:hidden');
+        // On body, so no transformed or blurred ancestor can pin it anywhere but the viewport.
+        expect(button.parentElement).toBe(document.body);
         await userEvent.click(button);
         expect(onOpen).toHaveBeenCalledOnce();
     });
