@@ -11,7 +11,7 @@ import { createMemorySessionStorage } from '../../testing/memory-storage';
 import { renderApp } from '../../testing/render-app';
 import { ok, problem } from '../../testing/scripted-api';
 
-const PROJECT = '7f0d7f3c-2127-4b53-836e-0f7dcd43af1a';
+const PROJECT = 'promptbook';
 const ENDPOINT = `https://clientcare.contember.com/ucho/project/${PROJECT}/task`;
 const REPORT: FeedbackHandoff = {
     v: 1,

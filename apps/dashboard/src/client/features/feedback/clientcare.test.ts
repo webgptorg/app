@@ -4,7 +4,7 @@ import { browserEnvironment, clientcarePayload, sendToClientcare } from './clien
 import type { BrowserEnvironment, FeedbackInput } from './clientcare';
 import { configuredFeedbackEndpoint, feedbackEndpoint } from './feedback-gate';
 
-const PROJECT = '7f0d7f3c-2127-4b53-836e-0f7dcd43af1a';
+const PROJECT = 'promptbook';
 const ENDPOINT = `https://clientcare.contember.com/ucho/project/${PROJECT}/task`;
 const SENDER = { email: 'ada@example.test', userId: 'aaaaaaaaaaaaaaaaaaaaaaaaaa', orgId: 'bbbbbbbbbbbbbbbbbbbbbbbbbb' };
 const ENVIRONMENT: BrowserEnvironment = {
@@ -42,15 +42,19 @@ function input(overrides: Partial<FeedbackInput> = {}): FeedbackInput {
 }
 
 describe('feedbackEndpoint', () => {
-    it('builds the clientcare task URL from a project ID', () => {
+    it('builds the clientcare task URL from a project slug', () => {
         expect(feedbackEndpoint(PROJECT)).toBe(ENDPOINT);
     });
 
-    it('gives no endpoint without a project ID or with a malformed one', () => {
+    it('gives no endpoint without a project slug or with a malformed one', () => {
         expect(feedbackEndpoint(undefined)).toBeNull();
         expect(feedbackEndpoint('')).toBeNull();
-        expect(feedbackEndpoint('promptbook')).toBeNull();
+        expect(feedbackEndpoint('Promptbook')).toBeNull();
         expect(feedbackEndpoint(`${PROJECT}/../../admin`)).toBeNull();
+        expect(feedbackEndpoint('../admin')).toBeNull();
+        expect(feedbackEndpoint(`${PROJECT}?x=1`)).toBeNull();
+        expect(feedbackEndpoint('-promptbook')).toBeNull();
+        expect(feedbackEndpoint('a'.repeat(65))).toBeNull();
     });
 
     it('reads the build variable when asked', () => {
