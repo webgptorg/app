@@ -3,6 +3,7 @@ import { Badge, CodeText, RelativeTime, StatusPill, useLocale } from '@ptbk/ui';
 import type { StatusTone } from '@ptbk/ui';
 
 import { UI_VERSION } from '../../app/ui-version';
+import { Link } from '../../app/link';
 import { m } from '../../paraglide/messages';
 import { usePermissions } from '../session/use-permissions';
 import { Facts } from './facts';
@@ -35,7 +36,7 @@ export function EngineDetails({ overview: { engine, update } }: { readonly overv
                     label: m.security_release_log(),
                     value: <ReleaseLogEntry logIndex={engine.releaseLogIndex} entryUuid={engine.releaseLogEntryUuid} />,
                 },
-                { label: m.security_update_status(), value: updateStatusLabel(update.status) },
+                { label: m.security_update_status(), value: updateStatusLabel(update) },
                 update.availableVersion === null
                     ? null
                     : {
@@ -45,6 +46,12 @@ export function EngineDetails({ overview: { engine, update } }: { readonly overv
                 update.eligibleAt === null
                     ? null
                     : { label: m.security_update_earliest(), value: <DateTime value={update.eligibleAt} /> },
+                update.availableVersion === null || update.status === 'installing'
+                    ? null
+                    : {
+                          label: m.updates_engine_action(),
+                          value: <Link to="/settings">{m.home_update_open()}</Link>,
+                      },
             ]}
         />
     );

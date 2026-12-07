@@ -622,6 +622,30 @@ describe('home', { timeout: TIMEOUT_MS }, () => {
         });
     });
 
+    it('refreshes the engine offer when an update is queued and removes it during installation', async () => {
+        const engine = createHomeEngine();
+        const current = await engine.client.security.get(AbortSignal.timeout(1000));
+        if (current.kind !== 'ok') throw new Error('no security overview');
+        renderWithProviders({ path: '/', engineApi: engine.client });
+        await feed();
+        const update = { ...current.data.update, availableVersion: '9.1.0-10' };
+
+        act(() => {
+            engine.controller.updateSecurity({ update: { ...update, status: 'pending' } });
+            engine.controller.emit({ type: 'updates.changed', uiVersion: current.data.ui.version });
+        });
+        expect(await screen.findByText('Update waiting to install')).toBeDefined();
+        expect(screen.getByText('Version 9.1.0-10 is available.')).toBeDefined();
+
+        act(() => {
+            engine.controller.updateSecurity({ update: { ...update, status: 'installing' } });
+            engine.controller.emit({ type: 'updates.changed', uiVersion: current.data.ui.version });
+        });
+        await waitFor(() => {
+            expect(screen.queryByText('Update waiting to install')).toBeNull();
+        });
+    });
+
     it('takes the banner down once the engine says it installed the update', async () => {
         const engine = createHomeEngine();
         renderWithProviders({ path: '/', engineApi: engine.client });

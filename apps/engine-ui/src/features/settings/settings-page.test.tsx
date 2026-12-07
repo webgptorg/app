@@ -56,7 +56,8 @@ describe('settings: updates', { timeout: TIMEOUT_MS }, () => {
     it('shows the running version and changes the policy', async () => {
         const { user, container } = renderSettings();
         await screen.findByRole('combobox', { name: 'Policy' });
-        expect(within(updatesCard()).getByText('Up to date')).toBeDefined();
+        expect(within(updatesCard()).getByText('Update status not confirmed')).toBeDefined();
+        expect(within(updatesCard()).queryByText('Up to date')).toBeNull();
         await expectNoAxeViolations(container);
 
         await choose(user, 'Policy', 'Pinned to a version');
@@ -268,6 +269,26 @@ describe('settings: app updates (updates@1)', { timeout: TIMEOUT_MS }, () => {
         expect(screen.getByText(/can't update itself from the browser/)).toBeDefined();
         expect(screen.getByText('The project now serves version 1.2.0. Reload this page to use it.')).toBeDefined();
         expect(within(updatesCard()).getByRole('button', { name: 'Reload' })).toBeDefined();
+    });
+
+    it('says the engine is current only after the engine reports a completed check', async () => {
+        const { engine } = renderSettings();
+        const { update } = engine.controller.updateSecurity({});
+        engine.controller.updateSecurity({ update: { ...update, checkedAt: TEST_NOW.toISOString() } });
+        await screen.findByText('Engine version last checked');
+        expect(within(updatesCard()).getByText('Up to date')).toBeDefined();
+        expect(within(updatesCard()).queryByText('Update status not confirmed')).toBeNull();
+    });
+
+    it('shows installer guidance when a newer engine exists but no host command is supported', async () => {
+        const { engine } = renderSettings();
+        const { update } = engine.controller.updateSecurity({});
+        engine.controller.updateSecurity({
+            update: { ...update, status: 'available', availableVersion: '1.1.0-10', command: null },
+        });
+        await screen.findByText(/Updates → Check for updates/);
+        expect(within(updatesCard()).getByText('1.1.0-10')).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Copy update command' })).toBeNull();
     });
 
     it('offers a reload on every page once a check installed another app version', async () => {
