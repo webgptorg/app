@@ -15,7 +15,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:check": "node scripts/check-migrations.ts",
-    "test:csp": "VITE_UCHO_PROJECT=7f0d7f3c-2127-4b53-836e-0f7dcd43af1a bun run build && playwright test"
+    "test:csp": "VITE_UCHO_PROJECT=promptbook bun run build && playwright test"
   },
   "dependencies": {
     "@ptbk/protocol": "workspace:*",

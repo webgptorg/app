@@ -21,11 +21,11 @@ Draft PR #301 put the third-party ucho widget into the dashboard. It needs CSP r
    - the editor: highlight, redact (an opaque box burned into the pixels), undo, clear; what the canvas shows is what is sent;
    - the handoff format engine-ui and the dashboard share: `{ v: 1, message, screenshot?, page, engineId, preparedAt }`, base64url JSON in a URL fragment, a strict schema, ≤ 1 MB, with JPEG quality and size stepped down to fit.
 2. **Dashboard**:
-   - "Send feedback" in the user menu opens the dialog; Send POSTs ucho's `FeedbackPayload` from the browser to `https://clientcare.contember.com/ucho/project/<id>/task`;
+   - "Send feedback" in the user menu opens the dialog; Send POSTs ucho's `FeedbackPayload` from the browser to `https://clientcare.contember.com/ucho/project/<slug>/task`;
    - `/feedback` receives a project's report from the fragment, strips it at once, keeps it in memory (and in `sessionStorage` under a one-time key across sign-in), shows it for review and more redaction, labels its source, and sends it the same way;
    - the sender (email, user ID, org ID) always comes from the session; the console is always `[]`; locations are origin and path only;
    - CSP: `connect-src` gains `https://clientcare.contember.com`, nothing else;
-   - on only when the build sets `VITE_UCHO_PROJECT` (a UUID); the staging build sets it.
+   - on only when the build sets `VITE_UCHO_PROJECT` (the clientcare project's slug); the staging build sets it.
 3. **ADR 0030** with the threat analysis, and the security and spec docs that said nothing ever leaves a project updated for this user-initiated path.
 
 ## Out of scope
