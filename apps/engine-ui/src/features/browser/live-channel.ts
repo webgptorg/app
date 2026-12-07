@@ -1,6 +1,8 @@
 import { ENGINE_API_PREFIX, LIVE_CHANNEL_PATH, LIVE_CHANNEL_SUBPROTOCOL } from '@ptbk/engine-api';
 import type { LiveSessionId } from '@ptbk/engine-api';
 
+import type { AppBrowser } from '../../app/browser-context';
+
 /** What a live session's channel reports: text messages as strings, media as bytes, then one `onClose`. */
 export interface LiveChannelHandlers {
     readonly onOpen: () => void;
@@ -19,6 +21,89 @@ export interface LiveChannelConnection {
  * refused upgrade only closes: the session's own state (`GET /browser-sessions/{id}`) says why.
  */
 export type OpenLiveChannel = (sessionId: LiveSessionId, handlers: LiveChannelHandlers) => LiveChannelConnection;
+
+/** The Electron project origin is virtual: its HTTP adapter cannot upgrade a native browser WebSocket. */
+const DESKTOP_PROJECT_ORIGIN = 'https://desktop.localhost';
+
+export interface DesktopLiveBrowserBridge {
+    readonly open: (sessionId: string, receive: (event: unknown) => void) => LiveChannelConnection;
+}
+
+declare global {
+    interface Window {
+        readonly ptbkDesktopLiveBrowser?: DesktopLiveBrowserBridge;
+    }
+}
+
+export function desktopLiveBrowserBridge(
+    browser: Pick<AppBrowser, 'location' | 'windowScope'>,
+): DesktopLiveBrowserBridge | undefined {
+    if (browser.location.origin !== DESKTOP_PROJECT_ORIGIN) return undefined;
+    const bridge = browser.windowScope?.ptbkDesktopLiveBrowser;
+    return typeof bridge?.open === 'function' ? bridge : undefined;
+}
+
+export function createAppLiveChannels(
+    browser: Pick<AppBrowser, 'location' | 'windowScope' | 'openLiveChannel'>,
+): OpenLiveChannel {
+    const bridge = desktopLiveBrowserBridge(browser);
+    return (
+        browser.openLiveChannel ??
+        (bridge === undefined
+            ? createWebSocketLiveChannels(browser.location.origin)
+            : createDesktopLiveChannels(bridge))
+    );
+}
+
+/** Preserve WebSocket ordering even if the preload reports failure or opens synchronously. */
+export function createDesktopLiveChannels(bridge: DesktopLiveBrowserBridge): OpenLiveChannel {
+    return (sessionId, handlers) => {
+        let state: 'connecting' | 'open' | 'closed' = 'connecting';
+        let channel: LiveChannelConnection | undefined;
+        const close = () => {
+            if (state === 'closed') return;
+            state = 'closed';
+            try {
+                channel?.close();
+            } catch {
+                // The native view can disappear before its IPC acknowledges the detach.
+            }
+            queueMicrotask(handlers.onClose);
+        };
+        const receive = (event: unknown) => {
+            queueMicrotask(() => {
+                if (state === 'closed' || typeof event !== 'object' || event === null || !('type' in event)) return;
+                if (event.type === 'close') {
+                    state = 'closed';
+                    handlers.onClose();
+                } else if (event.type === 'open' && state === 'connecting') {
+                    state = 'open';
+                    handlers.onOpen();
+                } else if (event.type === 'message' && state === 'open' && 'data' in event) {
+                    if (typeof event.data === 'string' || event.data instanceof Uint8Array)
+                        handlers.onMessage(event.data);
+                    else if (event.data instanceof ArrayBuffer) handlers.onMessage(new Uint8Array(event.data));
+                }
+            });
+        };
+        try {
+            channel = bridge.open(sessionId, receive);
+        } catch {
+            close();
+        }
+        return {
+            send: (text) => {
+                if (state !== 'open') return;
+                try {
+                    channel?.send(text);
+                } catch {
+                    close();
+                }
+            },
+            close,
+        };
+    };
+}
 
 export function liveChannelUrl(origin: string, sessionId: LiveSessionId): URL {
     const url = new URL(

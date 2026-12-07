@@ -52,9 +52,10 @@ const acks = (engine: LiveBrowserTestEngine) =>
 describe('a live session over the in-memory engine', () => {
     it('says hello, reports the tab and acknowledges each frame it draws', async () => {
         const { engine, session } = await open('watch');
-        expect(engine.sent[0]).toEqual({ type: 'hello', versions: [1] });
+        expect(engine.sent[0]).toEqual({ type: 'hello', versions: [2, 1] });
         expect(session.getView()).toMatchObject({
             connection: 'open',
+            version: 1,
             mode: 'watching',
             agent: 'working',
             origin: SITE,

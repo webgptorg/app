@@ -1,7 +1,12 @@
 import { LiveSessionId } from '@ptbk/engine-api';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createWebSocketLiveChannels, liveChannelUrl } from './live-channel';
+import {
+    createDesktopLiveChannels,
+    createWebSocketLiveChannels,
+    desktopLiveBrowserBridge,
+    liveChannelUrl,
+} from './live-channel';
 
 const SESSION = LiveSessionId.parse('live-1');
 
@@ -61,5 +66,80 @@ describe('the live channel over a WebSocket', () => {
         expect(socket.close).toHaveBeenCalledWith(1000);
         socket.dispatchEvent(new Event('close'));
         expect(handlers.onClose).toHaveBeenCalledOnce();
+    });
+});
+
+describe('the live channel in the desktop project viewer', () => {
+    it('uses the preload bridge only on the exact desktop project origin', () => {
+        const bridge = { open: vi.fn() };
+        const windowScope = { ptbkDesktopLiveBrowser: bridge } as unknown as Window;
+        const withOrigin = (origin: string) =>
+            desktopLiveBrowserBridge({
+                location: { origin, pathname: `/browser/${SESSION}`, search: '', hash: '', assign: vi.fn() },
+                windowScope,
+            });
+        expect(withOrigin('https://desktop.localhost')).toBe(bridge);
+        expect(withOrigin('http://desktop.localhost')).toBeUndefined();
+        expect(withOrigin('https://desktop.localhost:444')).toBeUndefined();
+        expect(withOrigin('https://desktop.localhost.example')).toBeUndefined();
+    });
+
+    it('relays one open, typed text and frames in order, and one close from the preload', async () => {
+        const transport = { send: vi.fn(), close: vi.fn() };
+        const handlers = { onOpen: vi.fn(), onMessage: vi.fn(), onClose: vi.fn() };
+        let notify: (event: unknown) => void = () => undefined;
+        const open = vi.fn((_id: string, receive: (event: unknown) => void) => {
+            notify = receive;
+            receive({ type: 'message', data: 'before the native socket opened' });
+            receive({ type: 'open' });
+            receive({ type: 'open' });
+            return transport;
+        });
+        const channel = createDesktopLiveChannels({ open })(SESSION, handlers);
+        channel.send('too early');
+        expect(transport.send).not.toHaveBeenCalled();
+        expect(handlers.onOpen).not.toHaveBeenCalled();
+        expect(open).toHaveBeenCalledWith(SESSION, expect.any(Function));
+        await Promise.resolve();
+        expect(handlers.onOpen).toHaveBeenCalledOnce();
+        channel.send('{"type":"view"}');
+        expect(transport.send).toHaveBeenCalledWith('{"type":"view"}');
+
+        notify({ type: 'message', data: 'state' });
+        notify({ type: 'message', data: new Uint8Array([0, 1]) });
+        notify({ type: 'message', data: new Uint8Array([2, 3]).buffer });
+        notify({ type: 'message', data: 42 });
+        notify({ type: 'close' });
+        notify({ type: 'message', data: 'after close' });
+        channel.send('while callback is queued');
+        await Promise.resolve();
+        expect(handlers.onMessage.mock.calls).toEqual([['state'], [new Uint8Array([0, 1])], [new Uint8Array([2, 3])]]);
+        expect(handlers.onClose).toHaveBeenCalledOnce();
+        channel.send('after close');
+        channel.close();
+        expect(transport.send).toHaveBeenCalledTimes(2);
+        expect(transport.close).not.toHaveBeenCalled();
+    });
+
+    it('detaches once and reports a native setup failure like a closed WebSocket', async () => {
+        const detach = vi.fn();
+        const handlers = { onOpen: vi.fn(), onMessage: vi.fn(), onClose: vi.fn() };
+        const ready = createDesktopLiveChannels({ open: () => ({ send: vi.fn(), close: detach }) });
+        const channel = ready(SESSION, handlers);
+        channel.close();
+        channel.close();
+        await Promise.resolve();
+        expect(detach).toHaveBeenCalledOnce();
+        expect(handlers.onClose).toHaveBeenCalledOnce();
+
+        const refused = createDesktopLiveChannels({
+            open: () => {
+                throw new Error('native channel refused');
+            },
+        });
+        refused(SESSION, handlers);
+        expect(handlers.onClose).toHaveBeenCalledOnce();
+        await Promise.resolve();
+        expect(handlers.onClose).toHaveBeenCalledTimes(2);
     });
 });

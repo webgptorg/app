@@ -38,4 +38,5 @@ void bootstrap(container, {
     matchMedia,
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     popups: createWindowStepUpPopups(window),
+    windowScope: window,
 });

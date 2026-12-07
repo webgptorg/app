@@ -8,7 +8,15 @@ import { cx } from '../../app/cx';
 import { m } from '../../paraglide/messages';
 import { blockedLabel, endReasonLabel } from './browser-labels';
 import { createCanvasDrawer } from './canvas-drawer';
-import { createClickCounter, heldButton, liveKey, pressedButton, toTabPoint, wheelDelta } from './live-input';
+import {
+    createClickCounter,
+    fittedTabBox,
+    heldButton,
+    liveKey,
+    pressedButton,
+    toTabPoint,
+    wheelDelta,
+} from './live-input';
 import type { TabViewport } from './live-input';
 import type { LiveSession, LiveView } from './live-session';
 
@@ -70,11 +78,18 @@ function useForwardedInput(
         const element = canvas.current;
         if (!active || element === null) return;
         const viewport = { width, height };
-        const point = (event: { clientX: number; clientY: number }) =>
-            toTabPoint(event.clientX, event.clientY, element.getBoundingClientRect(), viewport);
+        const point = (event: { clientX: number; clientY: number }, clampOutside = false) => {
+            const box = fittedTabBox(element.getBoundingClientRect(), viewport);
+            const inside =
+                event.clientX >= box.left &&
+                event.clientX <= box.left + box.width &&
+                event.clientY >= box.top &&
+                event.clientY <= box.top + box.height;
+            return inside || clampOutside ? toTabPoint(event.clientX, event.clientY, box, viewport) : null;
+        };
         const clicks = createClickCounter(() => performance.now());
         let pressCount = 1;
-        let move: { x: number; y: number; button: ReturnType<typeof heldButton> } | null = null;
+        let move: { x: number; y: number; button: ReturnType<typeof heldButton>; buttons: number } | null = null;
         let frame: number | null = null;
         const flushMove = () => {
             frame = null;
@@ -83,9 +98,13 @@ function useForwardedInput(
         };
         const press = (action: 'down' | 'up') => (event: PointerEvent) => {
             const button = pressedButton(event.button);
-            const at = point(event);
+            const at = point(event, action === 'up');
             if (button === null || at === null) return;
             event.preventDefault();
+            if (frame !== null) {
+                cancelAnimationFrame(frame);
+                flushMove();
+            }
             if (action === 'down') {
                 element.focus();
                 try {
@@ -93,16 +112,19 @@ function useForwardedInput(
                 } catch {
                     // The pointer is no longer active (or the browser has no capture); the press still counts.
                 }
-                pressCount = clicks(event.clientX, event.clientY);
+                pressCount = clicks(event.clientX, event.clientY, button);
             }
-            session.input({ kind: 'pointer', action, button, clicks: pressCount, ...at }, true);
+            session.input(
+                { kind: 'pointer', action, button, buttons: event.buttons & 7, clicks: pressCount, ...at },
+                true,
+            );
         };
         const down = press('down');
         const up = press('up');
         const moved = (event: PointerEvent) => {
-            const at = point(event);
+            const at = point(event, (event.buttons & 7) !== 0);
             if (at === null) return;
-            move = { ...at, button: heldButton(event.buttons) };
+            move = { ...at, button: heldButton(event.buttons), buttons: event.buttons & 7 };
             frame ??= requestAnimationFrame(flushMove);
         };
         const wheel = (event: WheelEvent) => {
@@ -165,10 +187,10 @@ function Overlay({ icon, children }: { readonly icon: ReactNode; readonly childr
     );
 }
 
-/** The tab as a picture scaled to the page, with the state it is in over it when there is no frame to show. */
+/** The controlled surface fills the window. Until the matching resize frame arrives it fits rather than distorts. */
 export function LiveScreen({ session, view, label, hintId, endAction }: LiveScreenProps) {
     const canvas = useRef<HTMLCanvasElement>(null);
-    const viewport = view.viewport ?? DEFAULT_VIEWPORT;
+    const viewport = view.frameViewport ?? view.viewport ?? DEFAULT_VIEWPORT;
     const controlling =
         view.mode === 'controlling' && view.blocked === null && view.connection === 'open' && view.endReason === null;
     useAttachedCanvas(session, canvas);
@@ -197,17 +219,17 @@ export function LiveScreen({ session, view, label, hintId, endAction }: LiveScre
     }
 
     return (
-        <div className="relative overflow-hidden rounded-surface border border-hairline bg-sunken">
+        <div className="relative min-h-0 flex-1 overflow-hidden bg-sunken">
             <canvas
                 ref={canvas}
-                width={viewport.width}
-                height={viewport.height}
+                width={DEFAULT_VIEWPORT.width}
+                height={DEFAULT_VIEWPORT.height}
                 role={controlling ? 'application' : 'img'}
                 aria-label={label}
                 aria-describedby={hintId}
                 tabIndex={controlling ? 0 : -1}
                 className={cx(
-                    'block h-auto w-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
+                    'block size-full object-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
                     controlling && 'cursor-default touch-none',
                     overlay !== null && 'invisible',
                 )}

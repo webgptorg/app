@@ -128,7 +128,9 @@ No `chrome://`, `about:`, `devtools:`, extension, `file:` or `view-source:` page
 
 ### Input is input, not code
 
-The browser sends pointer, wheel and key events in tab coordinates; the engine replays them with the browser's input API (CDP `Input.dispatchMouseEvent`, `Input.dispatchKeyEvent`). No JavaScript, no CDP commands, no navigation to a URL, no clipboard, no file chooser, no downloads from the client. Keys are a closed set of named keys or one printable character, with Shift as the only modifier, so no shortcut can reach the clipboard, print, save, devtools or a new tab. A file chooser or download the page itself opens is cancelled by the engine while a human controls the tab.
+The browser sends pointer, wheel and key events in tab coordinates. The engine replays them with the browser's input API (CDP `Input.dispatchMouseEvent`, `Input.dispatchKeyEvent`). No JavaScript, CDP commands, clipboard, file chooser or downloads from the client. Keys are a closed set of named keys or one printable character, with Shift as the only modifier, so no shortcut can reach the clipboard, print, save, devtools or a new tab. A file chooser or download the page itself opens is cancelled by the engine while a human controls the tab.
+
+A controller on channel version 2 may submit an HTTPS address to an origin its session already allows, including to return to a permitted origin when the current page is hidden. Back, forward and reload are accepted only when the current page and destination are both permitted. This does not allow access to browser-internal or secret pages and cannot extend the engine's allowlist. Reject user information in the submitted URL, never echo it, and never persist or log it. The engine reports only the current origin and whether back or forward is available.
 
 ### Audit
 
@@ -149,17 +151,19 @@ Every open, control change, hand-back, end, attach and refusal goes to the audit
 
 ### Control messages
 
-Text messages are JSON objects with a `type`, at most `MAX_LIVE_CONTROL_MESSAGE_BYTES` (4 KiB). The engine parses what the browser sends strictly (`LiveClientMessage`, `parseLiveClientMessage`): anything unknown, malformed or too large ends the channel with `end { reason: 'protocol-error' }` and close code 1008. The browser reads what the engine sends tolerantly (`readLiveEngineMessage`): unknown types are skipped, unknown fields stripped, unknown enum values read as `unknown`.
+Text messages are JSON objects with a `type`, at most `MAX_LIVE_CONTROL_MESSAGE_BYTES` (4 KiB). The engine parses what the browser sends strictly for the negotiated channel version (`LiveClientMessage`, `parseLiveClientMessage`): anything unknown, malformed or too large ends the channel with `end { reason: 'protocol-error' }` and close code 1008. The browser reads what the engine sends tolerantly (`readLiveEngineMessage`): unknown types are skipped, unknown fields stripped, unknown enum values read as `unknown`. A client that supports version 2 offers `[2, 1]`, and uses the version selected by `hello`.
 
 Browser to engine:
 
-| Message                           | Meaning                                                                                      |
-| --------------------------------- | -------------------------------------------------------------------------------------------- |
-| `hello { versions }`              | First message: every channel version it speaks. Anything else first is a protocol error.     |
-| `view { width, height, visible }` | Its drawing size (frames no larger), and whether its page is visible (hidden pauses frames). |
-| `frame-ack { seq }`               | This frame was drawn; frees one unit of credit. Unknown sequences are ignored.               |
-| `input { event }`                 | A `LiveInputEvent` (below). Only the controller's reaches the tab.                           |
-| `end`                             | End the session, as `POST …/end` does.                                                       |
+| Message                           | Meaning                                                                                                   |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `hello { versions }`              | First message: every channel version it speaks. Anything else first is a protocol error.                  |
+| `view { width, height, visible }` | Its drawing size (frames no larger), and whether its page is visible (hidden pauses frames).              |
+| `frame-ack { seq }`               | This frame was processed (painted or discarded). Frees one unit of credit. Unknown sequences are ignored. |
+| `input { event }`                 | Version 1 only. A `LiveInputEvent` (below). Only the controller's reaches the tab.                        |
+| `input { frame, event }`          | Version 2 only. The sequence of the frame on screen and the input in that frame's coordinates.            |
+| `navigate { action, url? }`       | Version 2 only. `go` requires a URL (max 2,048 characters), `back`, `forward` and `reload` take none.     |
+| `end`                             | End the session, as `POST …/end` does.                                                                    |
 
 Engine to browser:
 
@@ -168,17 +172,21 @@ Engine to browser:
 | `hello { version }`                       | The version it chose, the highest both speak; none shared is a protocol error.                                                          |
 | `state { mode, agent, others, viewport }` | After `hello` and on every change: `watching` or `controlling`, the agent's state, the other participants, the tab's viewport in CSS px |
 | `navigated { origin }`                    | The tab is on this origin and may be shown; frames resume. Origin only, never the URL.                                                  |
+| `navigation { canGoBack, canGoForward }`  | Version 2 only. Which history moves are available to this controller under the current origin policy.                                   |
+| `navigation-refused { reason }`           | Version 2 only. `invalid-address`, `origin-not-allowed` or `unavailable`. The channel stays open.                                       |
 | `blocked { reason, origin }`              | Frames stop, input is dropped: `origin-not-allowed` (with the origin), `browser-page` or `secret-page` (origin withheld).               |
 | `input-refused { reason }`                | `not-controlling`, `blocked` or `outside-viewport`; the channel stays open.                                                             |
 | `end { reason }`                          | The last message, then close 1000 (1008 for `protocol-error`).                                                                          |
 
 `LiveInputEvent`, in tab coordinates (CSS pixels of the viewport `state` reports, 0 to 16,384):
 
-- `{ kind: 'pointer', action: 'move' | 'down' | 'up', x, y, button: 'none' | 'left' | 'middle' | 'right', clicks: 0–3 }`
+- `{ kind: 'pointer', action: 'move' | 'down' | 'up', x, y, button: 'none' | 'left' | 'middle' | 'right', clicks: 0–3 }`. Version 2 optionally takes `buttons` (the DOM bitmask 0–7 for the held buttons).
 - `{ kind: 'wheel', x, y, deltaX, deltaY }`, deltas within ±10,000
 - `{ kind: 'key', action: 'down' | 'up', key, shift }`, `key` one of `LIVE_NAMED_KEYS` (Enter, Tab, Backspace, Delete, Escape, the arrows, Home, End, PageUp, PageDown) or exactly one printable character
 
-More than `MAX_LIVE_INPUT_PER_S` (120) input events in a second ends the channel with `protocol-error`; the browser coalesces pointer moves to one per animation frame.
+In version 2 the controller's visible `view` can also resize the tab, bounded to 3,840 × 2,400 CSS px. Watchers cannot resize it. Before applying input, the engine verifies that the referenced frame was recently acknowledged and represents the current document and viewport. Otherwise it returns `input-refused { reason: 'blocked' }` instead of replaying the input over a different page or layout.
+
+More than `MAX_LIVE_INPUT_PER_S` (120) input events and navigation commands combined in a second ends the channel with `protocol-error`. The browser coalesces pointer moves to one per animation frame.
 
 End reasons (`LIVE_END_REASONS`): `ended`, `expired`, `idle`, `not-attached`, `revoked`, `tab-closed`, `engine-stopped`, `protocol-error`. Ending is idempotent, and the other side always learns why.
 

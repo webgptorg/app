@@ -1,9 +1,16 @@
-import { decodeLiveMedia, LIVE_CHANNEL_VERSIONS, MAX_LIVE_COORDINATE, readLiveEngineMessage } from '@ptbk/engine-api';
+import {
+    decodeLiveMedia,
+    LIVE_CHANNEL_VERSIONS,
+    LIVE_NAVIGATION_CHANNEL_VERSION,
+    MAX_LIVE_COORDINATE,
+    readLiveEngineMessage,
+} from '@ptbk/engine-api';
 import type {
     EngineApiClient,
     LiveClientMessage,
-    LiveInputEvent,
+    LiveInputEventV2,
     LiveMedia,
+    LiveNavigationCommand,
     ReadBrowserSession,
     ReadLiveEngineMessage,
 } from '@ptbk/engine-api';
@@ -14,6 +21,7 @@ import type { TabViewport } from './live-input';
 
 type StateMessage = Extract<ReadLiveEngineMessage, { readonly type: 'state' }>;
 type BlockedMessage = Extract<ReadLiveEngineMessage, { readonly type: 'blocked' }>;
+type NavigationRefusal = Extract<ReadLiveEngineMessage, { readonly type: 'navigation-refused' }>['reason'];
 
 export type LiveConnection = 'connecting' | 'open' | 'reconnecting' | 'closed';
 export type LiveMode = ReadBrowserSession['mode'];
@@ -36,6 +44,12 @@ export interface LiveView {
     readonly agent: LiveAgentState | null;
     readonly others: number;
     readonly viewport: TabViewport | null;
+    /** The CSS dimensions of the frame actually visible, not those of an incoming resize. */
+    readonly frameViewport: TabViewport | null;
+    readonly version: number | null;
+    readonly canGoBack: boolean;
+    readonly canGoForward: boolean;
+    readonly navigationRefused: NavigationRefusal | null;
     /** The origin the engine reports; never a URL. */
     readonly origin: string | null;
     readonly blocked: LiveBlock | null;
@@ -80,7 +94,8 @@ export interface LiveSession {
      * kept: what the member types goes to the channel and nowhere else. `essential` presses and keys outlast moves
      * under the input rate limit.
      */
-    readonly input: (event: LiveInputEvent, essential: boolean) => boolean;
+    readonly input: (event: LiveInputEventV2, essential: boolean) => boolean;
+    readonly navigate: (command: LiveNavigationCommand) => boolean;
     /** The engine answered a control change or a read for this session. */
     readonly update: (session: ReadBrowserSession) => void;
     /** Ends it on the engine (idempotent) and closes the channel. */
@@ -126,6 +141,11 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
         agent: null,
         others: 0,
         viewport: null,
+        frameViewport: null,
+        version: null,
+        canGoBack: false,
+        canGoForward: false,
+        navigationRefused: null,
         origin: opened.origin,
         blocked: null,
         endReason: opened.status === 'open' ? null : (opened.endReason ?? 'unknown'),
@@ -140,7 +160,15 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
     let size: ViewSize = { width: 1, height: 1 };
     let pageVisible = true;
     let drawing = false;
-    let queued: { readonly media: LiveMedia; readonly generation: number } | null = null;
+    let pageGeneration = 0;
+    let shownFrame: number | null = null;
+    interface PendingFrame {
+        readonly media: LiveMedia;
+        readonly generation: number;
+        readonly pageGeneration: number;
+        readonly viewport: TabViewport | null;
+    }
+    let queued: PendingFrame | null = null;
     let disposed = false;
 
     const set = (change: Partial<LiveView>) => {
@@ -168,6 +196,7 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
         const open = connection;
         connection = null;
         queued = null;
+        shownFrame = null;
         open?.close();
     };
 
@@ -185,9 +214,10 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
         });
     };
 
-    const paint = (media: LiveMedia, of: number) => {
+    const paint = (frame: PendingFrame) => {
+        const { media, generation: of, viewport } = frame;
         const target = drawer;
-        if (target === null || view.blocked !== null || !pageVisible) {
+        if (target === null || view.blocked !== null || !pageVisible || frame.pageGeneration !== pageGeneration) {
             ack(media.seq, of);
             return;
         }
@@ -196,31 +226,41 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
             .draw(media)
             .then(
                 () => {
-                    if (of === generation && drawer === target && !view.hasFrame && view.blocked === null) {
-                        set({ hasFrame: true });
+                    ack(media.seq, of);
+                    if (of !== generation || drawer !== target) return;
+                    if (frame.pageGeneration !== pageGeneration || view.blocked !== null) {
+                        target.clear();
+                        return;
+                    }
+                    shownFrame = media.seq;
+                    if (!view.hasFrame || view.frameViewport !== viewport) {
+                        set({ hasFrame: true, frameViewport: viewport });
                     }
                 },
-                () => undefined,
+                () => {
+                    ack(media.seq, of);
+                },
             )
             .finally(() => {
+                if (of !== generation) return;
                 drawing = false;
-                ack(media.seq, of);
                 const next = queued;
                 queued = null;
-                if (next !== null) paint(next.media, next.generation);
+                if (next !== null) paint(next);
             });
     };
 
     const receiveMedia = (bytes: Uint8Array) => {
         const decoded = decodeLiveMedia(bytes);
         if (decoded.kind !== 'ok') return;
+        const frame = { media: decoded.media, generation, pageGeneration, viewport: view.viewport };
         if (drawing) {
             // Only the newest waiting frame is worth drawing; the one it replaces is acknowledged unseen.
             if (queued !== null) ack(queued.media.seq, queued.generation);
-            queued = { media: decoded.media, generation };
+            queued = frame;
             return;
         }
-        paint(decoded.media, generation);
+        paint(frame);
     };
 
     const receive = (data: string | Uint8Array) => {
@@ -232,20 +272,40 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
         if (message === null) return;
         switch (message.type) {
             case 'hello':
+                set({ version: message.version });
+                return;
             case 'input-refused':
                 return;
             case 'state':
                 set({ mode: message.mode, agent: message.agent, others: message.others, viewport: message.viewport });
                 return;
             case 'navigated':
-                set({ origin: message.origin, blocked: null });
+                pageGeneration += 1;
+                shownFrame = null;
+                drawer?.clear();
+                set({
+                    origin: message.origin,
+                    blocked: null,
+                    hasFrame: false,
+                    frameViewport: null,
+                    navigationRefused: null,
+                });
+                return;
+            case 'navigation':
+                set({ canGoBack: message.canGoBack, canGoForward: message.canGoForward });
+                return;
+            case 'navigation-refused':
+                set({ navigationRefused: message.reason });
                 return;
             case 'blocked':
+                pageGeneration += 1;
+                shownFrame = null;
                 drawer?.clear();
                 set({
                     blocked: { reason: message.reason, origin: message.origin },
                     origin: message.origin,
                     hasFrame: false,
+                    frameViewport: null,
                 });
                 return;
             case 'end':
@@ -278,7 +338,8 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
     // The channel says nothing about why it dropped or was refused; the session's own state does.
     const lost = () => {
         if (disposed || view.endReason !== null) return;
-        set({ connection: 'reconnecting', hasFrame: false });
+        shownFrame = null;
+        set({ connection: 'reconnecting', hasFrame: false, frameViewport: null, version: null });
         deps.engineApi.browser.getSession(opened.id, AbortSignal.timeout(API_TIMEOUT_MS)).then(
             (result) => {
                 if (disposed || view.endReason !== null) return;
@@ -333,11 +394,13 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
         getView: () => view,
         attach: (target, initialSize) => {
             drawer = target;
+            shownFrame = null;
             size = initialSize;
             sendView();
             return () => {
                 if (drawer !== target) return;
                 drawer = null;
+                shownFrame = null;
                 sendView();
             };
         },
@@ -354,8 +417,22 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
         },
         input: (event, essential) => {
             if (view.mode !== 'controlling' || view.blocked !== null || view.connection !== 'open') return false;
-            if (view.endReason !== null || !budget(essential)) return false;
-            send({ type: 'input', event });
+            if (view.endReason !== null || view.version === null) return false;
+            if (view.version === LIVE_NAVIGATION_CHANNEL_VERSION) {
+                if (shownFrame === null || !budget(essential)) return false;
+                send({ type: 'input', frame: shownFrame, event });
+            } else {
+                if (!budget(essential)) return false;
+                const legacy = event.kind === 'pointer' ? { ...event, buttons: undefined } : event;
+                send({ type: 'input', event: legacy });
+            }
+            return true;
+        },
+        navigate: (command) => {
+            if (view.version !== LIVE_NAVIGATION_CHANNEL_VERSION || view.mode !== 'controlling') return false;
+            if (view.connection !== 'open' || view.endReason !== null || !budget(true)) return false;
+            if (view.navigationRefused !== null) set({ navigationRefused: null });
+            send(command);
             return true;
         },
         update,
