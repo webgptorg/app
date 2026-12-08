@@ -58,7 +58,7 @@ const ALLOWLIST: Readonly<Record<string, readonly string[]>> = {
     vps_oauth_clients: ['callback', 'client_id'],
     // One-time link codes: the code only as SHA-256, who issued it for which organization, a 30-minute lifetime, the
     // engine that redeemed it and the team that engine joins, and until it is spent the SHA-256 of the pairing tab's
-    // owner setup secret (ADR 0023), never the secret.
+    // owner setup secret (ADR 0023), never the secret. An optional dashboard-supplied project name is metadata.
     link_codes: [
         'code_hash',
         'org_id',
@@ -70,6 +70,7 @@ const ALLOWLIST: Readonly<Record<string, readonly string[]>> = {
         'id',
         'team_id',
         'owner_setup_commitment',
+        'project_name',
         'vps_provider',
         'vps_resource_id',
         'vps_started_at',

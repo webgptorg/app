@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { Timestamp } from '../common';
+import { TaskId, Timestamp } from '../common';
 import { defineRoute } from '../route';
 import { openEnum, toTolerant } from '../tolerant';
 import { KNOWN_CAPABILITIES } from './capability';
@@ -106,6 +106,11 @@ export const WalletRequest = z.strictObject({
     reason: z.string().max(1000),
     /** Names of the tasks waiting for it. */
     tasks: z.array(z.string().min(1).max(256)).max(50),
+    /** Task checkpoints waiting for this exact request, for callers who may read tasks. */
+    linkedTasks: z
+        .array(z.strictObject({ taskId: TaskId, name: z.string().min(1).max(512) }))
+        .max(50)
+        .optional(),
     /** Names of the agents whose work asked, the responsible one first; empty for system work (Fixer is responsible). */
     agents: z.array(z.string().min(1).max(256)).max(50),
     /** How often work asked, deduplicated into this one request. */

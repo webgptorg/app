@@ -171,10 +171,20 @@ function UpdateFacts({ overview: { engine, update } }: { readonly overview: Read
                 <span className="font-mono text-text-muted">{engine.version}</span>
             </PropertyRow>
             <PropertyRow label={m.security_update_status()}>
-                <StatusPill tone={UPDATE_TONE[update.status]} variant="quiet">
-                    {updateStatusLabel(update.status)}
+                <StatusPill
+                    tone={update.status === 'none' && update.checkedAt === null ? 'info' : UPDATE_TONE[update.status]}
+                    variant="quiet"
+                >
+                    {updateStatusLabel(update)}
                 </StatusPill>
             </PropertyRow>
+            {update.checkedAt === null ? null : (
+                <PropertyRow label={m.updates_engine_checked_at()}>
+                    <time dateTime={update.checkedAt} className="text-text-muted tabular-nums">
+                        {locale.formatDateTime(new Date(update.checkedAt))}
+                    </time>
+                </PropertyRow>
+            )}
             {update.availableVersion === null ? null : (
                 <PropertyRow label={m.security_update_version()}>
                     <span className="font-mono text-text-muted">{update.availableVersion}</span>
@@ -188,11 +198,16 @@ function UpdateFacts({ overview: { engine, update } }: { readonly overview: Read
                 </PropertyRow>
             )}
             {/* Shown only with a newer version to install: the command is the engine's, copied and run by hand. */}
-            {update.command === null || update.availableVersion === null ? null : (
+            {update.availableVersion === null || update.status === 'installing' || update.command === null ? null : (
                 <PropertyRow label={m.updates_engine_command()} hint={m.updates_engine_command_hint()}>
                     <CodeText value={update.command} copyable copyLabel={m.updates_copy_command()} />
                 </PropertyRow>
             )}
+            {update.status === 'available' && update.availableVersion !== null && update.command === null ? (
+                <PropertyRow label={m.updates_engine_action()}>
+                    <span className="text-text-muted">{m.updates_engine_installer_hint()}</span>
+                </PropertyRow>
+            ) : null}
         </>
     );
 }

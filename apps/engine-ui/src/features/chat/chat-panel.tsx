@@ -37,6 +37,8 @@ export interface ChatPanelProps {
     readonly canWrite: boolean;
     /** Take the rest of a parent flex column's height instead of a share of the screen. */
     readonly fill?: boolean;
+    /** A link to an outstanding question, potentially in an older page. */
+    readonly targetMessageId?: string | undefined;
 }
 
 /** The agent a new message goes to unless it answers a question: the thread's first agent. */
@@ -49,7 +51,7 @@ function mainAgentName(chat: ReadChat): string | undefined {
  * U-04's test step); it reads and writes only through the engine API client and the query cache. Opening it marks the
  * thread read for this member; a question counts as seen only once it is on screen.
  */
-export function ChatPanel({ chat, canWrite, fill = false }: ChatPanelProps) {
+export function ChatPanel({ chat, canWrite, fill = false, targetMessageId }: ChatPanelProps) {
     const engineApi = useEngineApi();
     const queryClient = useQueryClient();
     const me = useCurrentMember();
@@ -61,6 +63,14 @@ export function ChatPanel({ chat, canWrite, fill = false }: ChatPanelProps) {
         () => threadViews(chat, entries, session.state, { memberId: me.memberId, canSendAgain: canWrite, timeZone }),
         [chat, entries, session.state, me.memberId, canWrite, timeZone],
     );
+    const isQuestionTarget = chat.questions.some((question) => question.messageId === targetMessageId);
+    const targetLoaded = views.some((view) => view.kind === 'message' && view.id === targetMessageId);
+    const { fetchNextPage, isFetching, isError } = history;
+    const nextCursor = history.data?.pages.at(-1)?.nextCursor;
+    useEffect(() => {
+        // A fast response can be batched with the fetch's start. Follow the cursor even if fetching never changed on screen.
+        if (isQuestionTarget && !targetLoaded && nextCursor != null && !isFetching && !isError) void fetchNextPage();
+    }, [isQuestionTarget, targetLoaded, nextCursor, isFetching, isError, fetchNextPage]);
     const { can } = usePermissions();
     const projectAgents = useQuery({
         ...agentListQueryOptions(engineApi, { sort: 'name', limit: MENTIONABLE_AGENTS }),
@@ -71,7 +81,7 @@ export function ChatPanel({ chat, canWrite, fill = false }: ChatPanelProps) {
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     // Persists across sends; ThreadPage keys this panel by thread, so it never follows the member elsewhere.
     const [addressee, setAddressee] = useState<ComposerAgent | null>(null);
-    // Addressing an agent from a chip or a hovercard leads straight on to writing to it.
+    // Addressing an agent in the composer or from a hovercard leads straight on to writing to it.
     useEffect(() => {
         if (addressee !== null) textareaRef.current?.focus();
     }, [addressee]);
@@ -195,6 +205,7 @@ export function ChatPanel({ chat, canWrite, fill = false }: ChatPanelProps) {
                 virtual={chat.messageCount > VIRTUALIZE_ABOVE}
                 hasOlder={history.hasNextPage}
                 loadingOlder={history.isFetchingNextPage}
+                targetMessageId={targetMessageId}
                 onLoadOlder={() => {
                     void history.fetchNextPage();
                 }}

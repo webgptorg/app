@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "2103c25f-62f1-4b8f-ab88-458491b150be",
-  "prevId": "16fc50af-699c-474c-aafd-06c13e7cbcb4",
+  "id": "e2e5c500-c4a0-4fb2-a4ff-a02c01b810ef",
+  "prevId": "76a2d039-111a-444c-b017-44f562a84f99",
   "tables": {
     "access_tickets": {
       "name": "access_tickets",
@@ -838,6 +838,20 @@
           "notNull": true,
           "autoincrement": false
         },
+        "vps_provider": {
+          "name": "vps_provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "vps_resource_id": {
+          "name": "vps_resource_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "id": {
           "name": "id",
           "type": "text",
@@ -901,23 +915,9 @@
           "notNull": false,
           "autoincrement": false
         },
-        "vps_resource_id": {
-          "name": "vps_resource_id",
+        "project_name": {
+          "name": "project_name",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "vps_provider": {
-          "name": "vps_provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "vps_started_at": {
-          "name": "vps_started_at",
-          "type": "integer",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false

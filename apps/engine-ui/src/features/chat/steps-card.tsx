@@ -104,18 +104,19 @@ function stepCountText(count: number, locale: Formatters): string {
 }
 
 /**
- * One agent turn's steps. Live, it ticks through them with an elapsed timer; once a reply ends the turn it folds into
- * "Worked 8 s · 3 steps", which opens again on click; a turn that ended without a reply stays open. Step text is agent
- * output: text nodes only, and nothing in the card is a link or a control except its own toggle.
+ * A turn's current step and elapsed timer, with earlier steps on demand. History folds once the reply ends;
+ * a turn that ended without a reply stays open. Step text is agent output: text nodes only.
  */
 export function StepsCard({ view }: { readonly view: StepsView }) {
     const locale = useLocale();
     const listId = useId();
     const [chosen, setChosen] = useState<boolean | null>(null);
+    const [showPrevious, setShowPrevious] = useState(false);
     const live = view.status === 'live';
-    const open = live || (chosen ?? view.status === 'unfinished');
-    const count = view.steps.length;
-    const stepCount = stepCountText(count, locale);
+    const open = live ? showPrevious : (chosen ?? view.status === 'unfinished');
+    const last = live ? view.steps.at(-1) : undefined;
+    const history = live ? view.steps.slice(0, -1) : view.steps;
+    const stepCount = stepCountText(view.steps.length, locale);
     const elapsed = view.endedAt === null ? 0 : Date.parse(view.endedAt) - Date.parse(view.startedAt);
     // An engine that saves its progress only with the reply gives no real duration; better none than "0 s".
     const summary =
@@ -131,16 +132,39 @@ export function StepsCard({ view }: { readonly view: StepsView }) {
             aria-busy={live || undefined}
             className={cx(
                 'w-full max-w-xl rounded-surface px-3 motion-safe:transition-[background-color,padding] motion-safe:duration-(--motion-enter) motion-safe:ease-enter',
-                open ? 'soft-surface py-2' : 'py-0.5',
+                live || open ? 'soft-surface py-2' : 'py-0.5',
                 live && 'motion-safe:animate-rise-in',
             )}
         >
             {live ? (
-                <div className="flex items-center gap-2 text-sm">
-                    <span aria-hidden="true" className="size-2 rounded-full bg-tint motion-safe:animate-breathe" />
-                    <span className="font-medium">{m.chat_steps_working()}</span>
-                    <Elapsed since={view.startedAt} />
-                </div>
+                <>
+                    <div className="flex items-center gap-2 text-sm">
+                        <span aria-hidden="true" className="size-2 rounded-full bg-tint motion-safe:animate-breathe" />
+                        <span className="font-medium">{m.chat_steps_working()}</span>
+                        <Elapsed since={view.startedAt} />
+                    </div>
+                    {last === undefined ? (
+                        <p className="pt-1.5 text-sm text-text-muted">{m.chat_steps_starting()}</p>
+                    ) : (
+                        <ul className="pt-1.5">
+                            <Step step={last} current />
+                        </ul>
+                    )}
+                    {history.length === 0 ? null : (
+                        <button
+                            type="button"
+                            aria-expanded={open}
+                            aria-controls={listId}
+                            onClick={() => {
+                                setShowPrevious(!open);
+                            }}
+                            className="-mx-1 mt-1 flex items-center gap-1.5 rounded-small px-1 meta hover:text-text"
+                        >
+                            {m.chat_steps_previous({ count: locale.formatNumber(history.length) })}
+                            <FoldChevron open={open} />
+                        </button>
+                    )}
+                </>
             ) : (
                 <button
                     type="button"
@@ -157,18 +181,13 @@ export function StepsCard({ view }: { readonly view: StepsView }) {
                 </button>
             )}
             <Fold id={listId} open={open}>
-                <div className="pt-1.5">
-                    {count === 0 ? (
-                        <p className="py-0.5 text-sm text-text-muted">{live ? m.chat_steps_starting() : null}</p>
-                    ) : (
-                        <ol aria-label={m.chat_steps_label()} className="flex flex-col">
-                            {view.steps.map((step, index) => (
-                                // Steps only grow at the end, so a position is a stable identity: only new ones slide in.
-                                <Step key={index} step={step} current={live && index === count - 1} />
-                            ))}
-                        </ol>
-                    )}
-                </div>
+                {history.length === 0 ? null : (
+                    <ol aria-label={m.chat_steps_label()} className="flex flex-col pt-1.5">
+                        {history.map((step, index) => (
+                            <Step key={index} step={step} current={false} />
+                        ))}
+                    </ol>
+                )}
             </Fold>
         </section>
     );

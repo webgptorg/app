@@ -9,7 +9,8 @@ import { createSecurityEngine, documentText } from '../../testing/security-engin
 import type { SecurityEngine } from '../../testing/security-engine';
 import { renderWithProviders } from '../../testing/render-with-providers';
 import { problemResponse } from '../../testing/test-engine-api';
-import { STEP_UP_INTENT_KEY } from '../step-up/step-up-intent';
+import { saveStepUpIntent, STEP_UP_INTENT_KEY } from '../step-up/step-up-intent';
+import { SAVE_LOGIN_ACTION } from './use-wallet-mutations';
 
 const TIMEOUT_MS = 30_000;
 /** The dialog is a lazy chunk; on a loaded runner it takes longer than the default second. */
@@ -66,6 +67,25 @@ describe('Wallet', { timeout: TIMEOUT_MS }, () => {
         expect(screen.getByText('How passwords stay safe').closest('details')?.open).toBe(false);
     });
 
+    it('filters only saved logins by website and account, and clears back to the full list', async () => {
+        const reader = PERMISSIONS.filter((permission) => permission !== 'wallet.manage');
+        const { user, router } = renderWithProviders({ path: '/wallet', engineApi: walletEngine(reader).client });
+        const logins = await screen.findByRole('region', { name: 'Saved logins' });
+        const input = within(logins).getByRole('searchbox', { name: 'Search saved logins' });
+        await user.type(input, '  GITHUB ADA@example.com  ');
+        expect(within(logins).getByText('github.com')).toBeDefined();
+
+        await user.clear(input);
+        await user.type(input, 'Recovery phone');
+        expect(within(logins).getByText('No saved logins match your search.')).toBeDefined();
+        expect(within(logins).queryByText('github.com')).toBeNull();
+        expect(screen.getByRole('region', { name: 'Agents are waiting' })).toBeDefined();
+        expect(router.state.location.href).toBe('/wallet');
+
+        await user.clear(input);
+        expect(within(logins).getByText('github.com')).toBeDefined();
+    });
+
     it('answers a request with a masked password the owner may reveal, which never comes back', async () => {
         const engine = walletEngine();
         const { user } = renderWithProviders({ path: '/wallet', engineApi: engine.client });
@@ -93,6 +113,116 @@ describe('Wallet', { timeout: TIMEOUT_MS }, () => {
             await within(screen.getByRole('region', { name: 'Saved logins' })).findByText('linear.app'),
         ).toBeDefined();
         expect(documentText()).not.toContain('wallet-canary-password');
+    });
+
+    it('opens the exact rejected login and its linked task, then restores the same form after a passkey', async () => {
+        const engine = walletEngine(undefined, 'required');
+        const request = engine.controller.requestWalletLogin({
+            origin: 'https://github.com',
+            account: 'ada@example.com',
+            problem: 'rejected',
+            fields: [],
+            recordId: 'login-github',
+            reason: 'GitHub rejected the saved login.',
+            tasks: ['Publish the report'],
+            linkedTasks: [{ taskId: 'task-publish', name: 'Publish the report' }],
+            agents: ['Ada'],
+        });
+        const storage = createMemoryStorage();
+        const path = `/wallet?request=${request.id}`;
+        const first = renderWithProviders({
+            path,
+            engineApi: engine.client,
+            storage,
+            popups: createFakePopups({ blocked: true }),
+        });
+        const headline = await screen.findByText('Ada needs help signing in to github.com');
+        const row = headline.closest('li');
+        if (row === null) throw new Error('Missing Wallet request');
+        expect(within(row).getByRole('link', { name: 'Publish the report' }).getAttribute('href')).toBe(
+            '/tasks/task-publish',
+        );
+        await waitFor(() => {
+            expect(document.activeElement).toBe(row);
+        });
+        expect(screen.queryByRole('dialog')).toBeNull();
+
+        await first.user.click(within(row).getByRole('button', { name: 'Update' }));
+        const form = await screen.findByRole('dialog', { name: 'Update login for github.com' }, DIALOG_WAIT);
+        expect(within(form).getByRole('textbox', { name: /^Website/ })).toHaveProperty('readOnly', true);
+        await first.user.type(within(form).getByLabelText(/^Password/), 'update-canary');
+        const name = within(form).getByRole('textbox', { name: /^Name/ });
+        await first.user.clear(name);
+        await first.user.type(name, 'Work account');
+        await first.user.click(within(form).getByRole('button', { name: 'Save login' }));
+        const stepUp = await screen.findByRole('dialog', { name: 'Confirm it is you' });
+        await first.user.click(within(stepUp).getByRole('button', { name: 'Continue with passkey' }));
+        expect(storage.getItem(STEP_UP_INTENT_KEY)).toContain(request.id);
+        expect(storage.getItem(STEP_UP_INTENT_KEY)).not.toContain('update-canary');
+        first.unmount();
+
+        renderWithProviders({ path, engineApi: engine.client, storage });
+        const resumed = await screen.findByRole('dialog', { name: 'Update login for github.com' }, DIALOG_WAIT);
+        expect(within(resumed).getByText('Confirmed. Enter the password again to save.')).toBeDefined();
+        expect(within(resumed).getByRole('textbox', { name: /^Name/ })).toHaveProperty('value', 'Work account');
+        expect(within(resumed).getByLabelText(/^Password/)).toHaveProperty('value', '');
+    });
+
+    it('preserves an untranslated verification diagnostic and lets the user search after opening a saved login link', async () => {
+        const reason = 'Provider needs to confirm the new device.';
+        const { client } = createSecurityEngine({
+            seed: {
+                wallet: {
+                    records: [
+                        {
+                            id: 'login-blank',
+                            label: 'example.test',
+                            origin: 'https://example.test',
+                            username: null,
+                            fields: [],
+                            updatedAt: AT,
+                            lastUse: null,
+                            verification: { state: 'rejected', at: AT, reason },
+                        },
+                    ],
+                },
+            },
+        });
+        const { user, router } = renderWithProviders({
+            path: '/wallet#wallet-login-blank',
+            engineApi: client,
+            locale: 'cs',
+        });
+        const logins = await screen.findByRole('region', { name: /^Uložená přihlášení/ });
+        const row = within(logins).getByRole('listitem');
+        await waitFor(() => {
+            expect(document.activeElement).toBe(row);
+        });
+        const original = within(row).getByText(reason).closest('details');
+        expect(original?.open).toBe(false);
+        await user.click(within(row).getByText('Technické podrobnosti'));
+        expect(original?.open).toBe(true);
+        await user.type(within(logins).getByRole('searchbox'), 'example');
+        await waitFor(() => {
+            expect(router.state.location.hash).toBe('');
+        });
+        expect(within(logins).getByRole('listitem')).toBe(row);
+    });
+
+    it.each([
+        null,
+        { origin: 'https://example.test' },
+        { origin: `https://${'x'.repeat(2048)}`, username: 'ada' },
+        { origin: 'https://example.test', username: 'x'.repeat(321) },
+    ])('ignores a malformed Wallet form left by step-up (%#)', async (data) => {
+        const storage = createMemoryStorage();
+        saveStepUpIntent(storage, { action: SAVE_LOGIN_ACTION, data }, '/wallet', Date.now());
+        const engine = walletEngine();
+        const add = vi.spyOn(engine.client.wallet, 'add');
+        renderWithProviders({ path: '/wallet', engineApi: engine.client, storage });
+        await screen.findByRole('region', { name: 'Saved logins' });
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(add).not.toHaveBeenCalled();
     });
 
     it('keeps one answer on a request and marks it seen or rejects it from its menu', async () => {
@@ -308,7 +438,11 @@ describe('Wallet', { timeout: TIMEOUT_MS }, () => {
 
     it('asks for attention on the home page while a request is unseen', async () => {
         renderWithProviders({ path: '/', engineApi: walletEngine().client });
-        expect(await screen.findByText('1 login request waiting')).toBeDefined();
+        const home = await screen.findByRole('region', { name: 'Needs you' });
+        expect(await within(home).findByText('Ada needs a login for linear.app')).toBeDefined();
+        expect(within(home).getByRole('link', { name: 'Open Wallet request' }).getAttribute('href')).toMatch(
+            /^\/wallet\?request=./,
+        );
     });
 
     it('asks for a passkey to save, and reopens the form without the password on return', async () => {

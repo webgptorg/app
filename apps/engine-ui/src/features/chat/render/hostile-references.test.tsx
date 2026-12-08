@@ -1,11 +1,12 @@
+import { TaskId } from '@ptbk/engine-api';
 import type { ReadAgent, ReadChat } from '@ptbk/engine-api';
-import { fireEvent, screen } from '@testing-library/react';
+import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from '@tanstack/react-router';
+import { screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderUi, TEST_ORIGIN } from '../../../testing/render-ui';
 import { buildThreadReferences, ThreadReferencesProvider } from '../references/thread-references';
-import type { ReferenceAgent } from '../references/thread-references';
 import { Markdown } from './markdown';
 import { PlainText } from './plain-text';
 
@@ -39,7 +40,11 @@ const CHAT: Pick<ReadChat, 'members' | 'tasks' | 'working'> = {
         { kind: 'agent', key: 'agent-long', name: LONG_NAME },
         { kind: 'agent', key: 'agent-rtl', name: RTL_NAME },
     ],
-    tasks: [task('Napsat text na web', { state: 'completed' }), task(HOSTILE_TASK)],
+    tasks: [
+        task('Napsat text na web', { state: 'completed', taskId: TaskId.parse('task-web') }),
+        task(HOSTILE_TASK, { taskId: TaskId.parse('task-hostile') }),
+        task('Unresolved task'),
+    ],
     working: [],
 };
 
@@ -49,15 +54,26 @@ const PROJECT_AGENT = {
     profile: { fullname: '', description: 'Writes copy', avatarUrl: null, color: '#123abc', initialMessage: null },
 } as unknown as ReadAgent;
 
-function inThread(ui: ReactNode, onMention?: (agent: ReferenceAgent) => void) {
+function inThread(
+    ui: ReactNode,
+    {
+        canOpenTasks = true,
+        canOpenAgents = true,
+    }: { readonly canOpenTasks?: boolean; readonly canOpenAgents?: boolean } = {},
+) {
     const value = buildThreadReferences({
         chat: CHAT,
         agents: [PROJECT_AGENT],
-        canOpenTasks: true,
-        canOpenAgents: true,
-        onMention,
+        canOpenTasks,
+        canOpenAgents,
+        onMention: vi.fn(),
     });
-    return renderUi(<ThreadReferencesProvider value={value}>{ui}</ThreadReferencesProvider>).container;
+    const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory() });
+    return renderUi(
+        <RouterContextProvider router={router}>
+            <ThreadReferencesProvider value={value}>{ui}</ThreadReferencesProvider>
+        </RouterContextProvider>,
+    ).container;
 }
 
 /** Nothing loads or runs, and the only inline styles are the tint custom properties a chip sets through the CSSOM. */
@@ -80,22 +96,27 @@ describe('references in agent output', () => {
         const source = '+@Copywriter finished {Napsat text na web}. +@User does it read well? Ask @Nobody.';
         const container = inThread(<Markdown source={source} origin={TEST_ORIGIN} />);
         expectInert(container);
-        expect(screen.getByRole('button', { name: '@Copywriter' })).toBeTruthy();
-        expect(screen.getByRole('button', { name: 'Napsat text na web' })).toBeTruthy();
+        const agent = screen.getByRole('link', { name: '@Copywriter' });
+        expect(agent.getAttribute('href')).toBe('/agents/agent-copy');
+        expect(screen.getByRole('link', { name: 'Napsat text na web' }).getAttribute('href')).toBe('/tasks/task-web');
         expect(screen.getByText('asks you')).toBeTruthy();
         expect(container.textContent).toContain('Ask @Nobody.');
-        expect(screen.getByRole('button', { name: '@Copywriter' }).style.getPropertyValue('--tint')).toBe('#123abc');
+        expect(agent.style.getPropertyValue('--tint')).toBe('#123abc');
     });
 
     it('renders names with markup, huge names and bidi controls as text in a chip', () => {
         const source = `@${HOSTILE_NAME} @${LONG_NAME} @${RTL_NAME} {${HOSTILE_TASK}}`;
         const container = inThread(<PlainText text={source} />);
         expectInert(container);
-        expect(screen.getByRole('button', { name: `@${HOSTILE_NAME}` }).textContent).toBe(`@${HOSTILE_NAME}`);
-        const long = screen.getByRole('button', { name: `@${LONG_NAME}` });
+        const hostileAgent = screen.getByRole('link', { name: `@${HOSTILE_NAME}` });
+        expect(hostileAgent.textContent).toBe(`@${HOSTILE_NAME}`);
+        expect(hostileAgent.getAttribute('href')).toBe('/agents/agent-evil');
+        const long = screen.getByRole('link', { name: `@${LONG_NAME}` });
         expect(long.className).toContain('[overflow-wrap:anywhere]');
-        expect(screen.getByRole('button', { name: `@${RTL_NAME}` }).textContent).toBe(`@${RTL_NAME}`);
-        expect(screen.getByRole('button', { name: HOSTILE_TASK }).textContent).toBe(HOSTILE_TASK);
+        expect(screen.getByRole('link', { name: `@${RTL_NAME}` }).textContent).toBe(`@${RTL_NAME}`);
+        const hostileTask = screen.getByRole('link', { name: HOSTILE_TASK });
+        expect(hostileTask.textContent).toBe(HOSTILE_TASK);
+        expect(hostileTask.getAttribute('href')).toBe('/tasks/task-hostile');
         expect(container.textContent).toBe(source.replaceAll('{', '').replaceAll('}', ''));
     });
 
@@ -103,10 +124,10 @@ describe('references in agent output', () => {
         const source = 'if (a) { @Copywriter {Unknown task} {Napsat text';
         const container = inThread(<PlainText text={source} />);
         expect(container.textContent).toBe(source);
-        expect(screen.getAllByRole('button')).toHaveLength(1);
+        expect(screen.getAllByRole('link')).toHaveLength(1);
     });
 
-    it('never puts a chip in code or in a link, and never makes a reference a link', () => {
+    it('never puts a chip in code or in an existing link', () => {
         const source = [
             '`@Copywriter {Napsat text na web}`',
             '',
@@ -118,23 +139,30 @@ describe('references in agent output', () => {
         ].join('\n');
         const container = inThread(<Markdown source={source} origin={TEST_ORIGIN} />);
         expectInert(container);
-        expect(screen.queryAllByRole('button', { name: '@Copywriter' })).toHaveLength(0);
         expect(container.querySelector('code')?.textContent).toBe('@Copywriter {Napsat text na web}');
         const links = screen.getAllByRole('link');
         expect(links).toHaveLength(1);
         expect(links[0]?.getAttribute('href')).toBe('https://example.com/x');
     });
 
-    it('addresses the agent when its chip is clicked', () => {
-        const onMention = vi.fn();
-        inThread(<PlainText text="Ask @copywriter" />, onMention);
-        fireEvent.click(screen.getByRole('button', { name: '@copywriter' }));
-        expect(onMention).toHaveBeenCalledWith(expect.objectContaining({ key: 'agent-copy', name: 'Copywriter' }));
+    it('leaves recognized references non-interactive when their destinations are not allowed', () => {
+        const container = inThread(<PlainText text="Ask @Copywriter about {Napsat text na web}." />, {
+            canOpenTasks: false,
+            canOpenAgents: false,
+        });
+        expect(container.textContent).toBe('Ask @Copywriter about Napsat text na web.');
+        expect(container.querySelector('a, button')).toBeNull();
+    });
+
+    it('leaves a known task without an ID non-interactive', () => {
+        const container = inThread(<PlainText text="Look at {Unresolved task}." />);
+        expect(container.textContent).toBe('Look at Unresolved task.');
+        expect(container.querySelector('a, button')).toBeNull();
     });
 
     it('is the plain text outside a thread', () => {
         const { container } = renderUi(<PlainText text="@Copywriter {Napsat text na web} +@User" />);
-        expect(container.querySelector('button')).toBeNull();
+        expect(container.querySelector('a, button')).toBeNull();
         expect(container.textContent).toBe('@Copywriter {Napsat text na web} +@User');
     });
 });

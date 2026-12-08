@@ -118,6 +118,7 @@ function ThreadMenu({ main }: { readonly main: ThreadAgent | undefined }) {
  */
 export function ThreadPage() {
     const chatId = ChatId.parse(route.useParams({ select: (params) => params.chatId }));
+    const message = route.useSearch({ select: (search) => search.message });
     const { data: chat } = useSuspenseQuery(chatQueryOptions(useEngineApi(), chatId));
     const { can } = usePermissions();
     const title = chatName(chat);
@@ -165,7 +166,7 @@ export function ThreadPage() {
             </header>
             <BrowserTabsSlot filter={{ chatId: chat.id }} className="pt-3" />
             {/* Keyed: the stream, the draft and the scroll position belong to one thread, not to the route. */}
-            <ChatPanel key={chat.id} chat={chat} canWrite={can('chats.write')} fill />
+            <ChatPanel key={chat.id} chat={chat} canWrite={can('chats.write')} fill targetMessageId={message} />
         </section>
     );
 }

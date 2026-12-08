@@ -72,17 +72,19 @@ async function renderThread(working = false) {
 /** A chip of the finished reply once it renders as markdown: the plain-text fallback before it swaps out once. */
 function replyChip(history: HTMLElement, name: string) {
     return waitFor(() => {
-        const chip = within(history)
-            .getAllByRole('button', { name })
-            .find((candidate) => candidate.closest('div.gap-3') !== null);
-        expect(chip).toBeTruthy();
-        return chip as HTMLElement;
+        const reply = within(history).getByText(
+            (_content, element) =>
+                element?.tagName === 'P' &&
+                element.closest('div.gap-3') !== null &&
+                element.textContent.startsWith('Completed '),
+        );
+        return within(reply).getByRole('link', { name });
     });
 }
 
 describe('references in a thread', { timeout: TIMEOUT_MS }, () => {
     it('shows an agent hovercard on hover, with what it is doing, and Mention addresses it', async () => {
-        const { history } = await renderThread(true);
+        const { engine, app, history } = await renderThread(true);
         const chip = await replyChip(history, '@Ada');
         expect(within(history).getByText('asks you')).toBeDefined();
         fireEvent.pointerEnter(chip, { pointerType: 'mouse' });
@@ -93,7 +95,8 @@ describe('references in a thread', { timeout: TIMEOUT_MS }, () => {
         expect(within(card).getByText('Status')).toBeDefined();
         expect(within(card).getByText('Working')).toBeDefined();
         expect(within(card).getByText(/^Working · 1:00$/)).toBeDefined();
-        expect(within(card).getByText('Read')).toBeDefined();
+        expect(within(card).getByText('Reading a file')).toBeDefined();
+        expect(within(card).queryByText('docs/launch.md', { exact: false })).toBeNull();
         expect(within(card).getByRole('link', { name: 'Open agent' }).getAttribute('href')).toBe(
             `/agents/${CHAT_AGENT_ID}`,
         );
@@ -105,6 +108,15 @@ describe('references in a thread', { timeout: TIMEOUT_MS }, () => {
         expect(composer.getAttribute('placeholder')).toBe('Message Ada…');
         expect(screen.getByRole('button', { name: 'Stop addressing Ada' })).toBeDefined();
         expect(document.activeElement).toBe(composer);
+        await app.user.keyboard('Shorter, please{Enter}');
+        await waitFor(() => {
+            expect(engine.spies.sendMessage).toHaveBeenCalledOnce();
+        });
+        expect(engine.spies.sendMessage.mock.calls[0]?.[1].content).toBe('+@Ada Shorter, please');
+        const sent = await within(history).findByText(
+            (_content, element) => element?.tagName === 'P' && element.textContent === '@Ada Shorter, please',
+        );
+        expect(within(sent).getByRole('link', { name: '@Ada' })).toBeDefined();
     });
 
     it('opens the same agent card from the author of a turn, on hover and on keyboard focus, and Esc closes it', async () => {
@@ -135,37 +147,36 @@ describe('references in a thread', { timeout: TIMEOUT_MS }, () => {
         expect(document.activeElement).toBe(author);
     });
 
-    it('opens the agent card from the agent of a task in the thread', async () => {
+    it('keeps task and agent as separate links in the task card', async () => {
         const { app, history } = await renderThread();
         const task = within(history).getByRole('region', { name: TASK });
-        await app.user.hover(within(task).getByRole('button', { name: '@Ada' }));
+        const taskLink = within(task).getByRole('link', { name: TASK });
+        const agentLink = within(task).getByRole('link', { name: '@Ada' });
+        expect(taskLink.getAttribute('href')).toBe('/tasks/task-launch');
+        expect(agentLink.getAttribute('href')).toBe(`/agents/${CHAT_AGENT_ID}`);
+        expect(taskLink.contains(agentLink)).toBe(false);
+        await app.user.hover(agentLink);
         const card = await screen.findByRole('dialog', { name: 'Ada' });
         expect(await within(card).findByText('Research')).toBeDefined();
-    });
-
-    it('addresses the agent when its chip is clicked, and the message goes out as +@Name', async () => {
-        const { engine, app, history } = await renderThread();
-        await app.user.click(await replyChip(history, '@Ada'));
-        await app.user.keyboard('Shorter, please{Enter}');
+        await app.user.click(agentLink);
         await waitFor(() => {
-            expect(engine.spies.sendMessage).toHaveBeenCalledOnce();
+            expect(app.router.state.location.pathname).toBe(`/agents/${CHAT_AGENT_ID}`);
         });
-        expect(engine.spies.sendMessage.mock.calls[0]?.[1].content).toBe('+@Ada Shorter, please');
-        const sent = await within(history).findByText(
-            (_content, element) => element?.tagName === 'P' && element.textContent === '@Ada Shorter, please',
-        );
-        expect(within(sent).getByRole('button', { name: '@Ada' })).toBeDefined();
-        // The address stays for the next message until the member drops it.
-        expect(screen.getByRole('button', { name: 'Stop addressing Ada' })).toBeDefined();
     });
 
-    it('shows a task hovercard on keyboard focus with state, agent, detail, timer, commit and Open task', async () => {
+    it('opens the agent when a mention in a sent reply is clicked', async () => {
+        const { app, history } = await renderThread();
+        await app.user.click(await replyChip(history, '@Ada'));
+        await waitFor(() => {
+            expect(app.router.state.location.pathname).toBe(`/agents/${CHAT_AGENT_ID}`);
+        });
+    });
+
+    it('previews the task on keyboard focus and opens it directly with Enter', async () => {
         const { app, history } = await renderThread();
         const chip = await replyChip(history, TASK);
-        chip.focus();
-        // Focus from a script is not keyboard focus; Tab is.
-        expect(screen.queryByRole('dialog', { name: TASK })).toBeNull();
-        await app.user.click(chip);
+        for (let step = 0; step < 40 && document.activeElement !== chip; step += 1) await app.user.tab();
+        expect(document.activeElement).toBe(chip);
         const card = await screen.findByRole('dialog', { name: TASK });
         expect(within(card).getByText('Completed')).toBeDefined();
         expect(within(card).getByText('@Ada')).toBeDefined();
@@ -180,5 +191,9 @@ describe('references in a thread', { timeout: TIMEOUT_MS }, () => {
 
         await app.user.keyboard('{Escape}');
         expect(screen.queryByRole('dialog', { name: TASK })).toBeNull();
+        await app.user.keyboard('{Enter}');
+        await waitFor(() => {
+            expect(app.router.state.location.pathname).toBe('/tasks/task-launch');
+        });
     });
 });

@@ -24,6 +24,7 @@ import { SidebarNav } from './sidebar-nav';
 import { NARROW_QUERY, useMediaQuery } from './use-media-query';
 import { CommandPaletteHost, PaletteButton, useCommandPalette } from './palette/palette-launcher';
 import { signOut } from './sign-out';
+import { ReportProblemHost } from '../feedback/report-problem-host';
 import { UserMenu } from './user-menu';
 
 const MAIN_ID = 'main-content';
@@ -51,7 +52,7 @@ function SetupShell() {
                 <BrandLockup className="hidden sm:flex" />
                 <BrandMark className="sm:hidden" />
                 <div className="min-w-0 sm:w-60">
-                    <ShellEngineSwitcher compact={false} />
+                    <ShellEngineSwitcher compact={false} setupOnly />
                 </div>
                 <div className="ms-auto flex items-center gap-1">
                     <ShellLanguageSwitch />
@@ -92,33 +93,35 @@ function FullShell() {
     // scrollbar; every other screen grows with its content and the document scrolls.
     const fill = useMatches({ select: (matches) => matches.some((match) => match.staticData.fillViewport === true) });
     return (
-        <div className={cx('flex', fill ? 'h-dvh' : 'min-h-dvh', narrow && 'flex-col pt-14')}>
-            <SkipLink targetId={MAIN_ID} />
-            <FeatureEventSync />
-            {narrow ? (
-                <NarrowShell onOpenPalette={palette.openPalette} />
-            ) : (
-                <WideSidebar sidebar={sidebar} onOpenPalette={palette.openPalette} />
-            )}
-            <CommandPaletteHost state={palette} sidebar={narrow ? null : sidebar} />
-            <main
-                id={MAIN_ID}
-                tabIndex={-1}
-                className={cx(
-                    'min-w-0 flex-1 px-4 pt-3 outline-none md:px-8 md:pt-4',
-                    fill ? 'flex min-h-0 flex-col pb-2 md:pb-3' : 'pb-10 md:pb-12',
+        <ReportProblemHost>
+            <div className={cx('flex', fill ? 'h-dvh' : 'min-h-dvh', narrow && 'flex-col pt-14')}>
+                <SkipLink targetId={MAIN_ID} />
+                <FeatureEventSync />
+                {narrow ? (
+                    <NarrowShell onOpenPalette={palette.openPalette} />
+                ) : (
+                    <WideSidebar sidebar={sidebar} onOpenPalette={palette.openPalette} />
                 )}
-            >
-                {/* Lists and tables use the screen; only very wide screens cap it, so rows stay scannable. Prose
+                <CommandPaletteHost state={palette} sidebar={narrow ? null : sidebar} />
+                <main
+                    id={MAIN_ID}
+                    tabIndex={-1}
+                    className={cx(
+                        'min-w-0 flex-1 px-4 pt-3 outline-none md:px-8 md:pt-4',
+                        fill ? 'flex min-h-0 flex-col pb-2 md:pb-3' : 'pb-10 md:pb-12',
+                    )}
+                >
+                    {/* Lists and tables use the screen; only very wide screens cap it, so rows stay scannable. Prose
                     keeps its own reading width (`Page`'s `width="reading"`, the chat column). */}
-                <div className={cx('mx-auto w-full max-w-page', fill && 'flex min-h-0 flex-1 flex-col')}>
-                    {!narrow && sidebar.collapsed ? <CollapsedProjectName /> : null}
-                    <UiReloadSlot />
-                    <LiveBrowserSlot />
-                    <Outlet />
-                </div>
-            </main>
-        </div>
+                    <div className={cx('mx-auto w-full max-w-page', fill && 'flex min-h-0 flex-1 flex-col')}>
+                        {!narrow && sidebar.collapsed ? <CollapsedProjectName /> : null}
+                        <UiReloadSlot />
+                        <LiveBrowserSlot />
+                        <Outlet />
+                    </div>
+                </main>
+            </div>
+        </ReportProblemHost>
     );
 }
 

@@ -272,7 +272,7 @@ describe('app shell', () => {
         await user.click(screen.getByRole('menuitem', { name: 'Sign out' }));
 
         await waitFor(() => {
-            expect(location.assign).toHaveBeenCalledWith(SIGN_IN_PATH);
+            expect(location.assign).toHaveBeenCalledWith(`${SIGN_IN_PATH}?lang=en`);
         });
         expect(fetch).toHaveBeenCalledWith(SIGN_OUT_PATH, expect.objectContaining({ method: 'POST' }));
     });

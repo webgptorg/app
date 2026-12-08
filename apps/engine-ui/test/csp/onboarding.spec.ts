@@ -11,7 +11,7 @@ test.describe('setup in the browser on a paired engine under the engine CSP', ()
             await expect(page).toHaveURL(/\/onboarding$/);
             await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
             await expect(page.getByRole('navigation')).toHaveCount(0);
-            await expect(page.getByText(/Your answers are saved/)).toBeVisible();
+            await expect(page.getByText(/Completed steps are saved/)).toBeVisible();
             expectCleanPage(report);
         });
     });
@@ -42,7 +42,7 @@ test.describe('setup in the browser on a paired engine under the engine CSP', ()
         await expect(page.getByRole('heading', { level: 1, name: 'Review' })).toBeVisible();
         await expect(page.getByRole('definition').first()).toHaveText(HOSTILE_SETUP_TEXT);
         await expect(page.locator('main img, main script')).toHaveCount(0);
-        await page.getByRole('button', { name: 'Create and start' }).click();
+        await page.getByRole('button', { name: 'Create and start', exact: true }).click();
         await expect(page.getByText('ptbk onboarding')).toBeVisible();
 
         expect(bodies).toEqual([

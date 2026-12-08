@@ -105,7 +105,8 @@ export function describeRegistrationStoreContract(name: string, makeFixture: () 
         }
 
         it('reserves a paid launch once and rotates only its issuer’s pending pairing code', async () => {
-            const code = codeRecord(orgA, { ownerSetupCommitment: commitment() });
+            const projectName = engineLabelSchema.parse('Cloud test project');
+            const code = codeRecord(orgA, { ownerSetupCommitment: commitment(), projectName });
             await fixture.linkCodes.insert(code);
             const claim = {
                 orgId: orgA,
@@ -126,6 +127,7 @@ export function describeRegistrationStoreContract(name: string, makeFixture: () 
             expect(await fixture.linkCodes.findRedeemable(claim.codeHash, NOW)).toEqual({
                 orgId: orgA,
                 ownerSetupCommitment: null,
+                projectName,
             });
             expect(await fixture.linkCodes.vpsStatus(orgB, code.id)).toBeNull();
             await fixture.linkCodes.finishVps(claim, null);

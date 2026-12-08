@@ -1,5 +1,6 @@
 import { generateLinkCode, type LinkCode, type OwnerSetupCommitment } from '@ptbk/protocol';
 
+import type { EngineLabel } from '../../shared/engine-label';
 import { sha256Hex } from '../auth/secrets';
 import { newLinkCodeId, type LinkCodeId, type OrgId, type UserId } from '../ids';
 import type { Clock } from '../ports/clock';
@@ -39,6 +40,7 @@ export async function issueLinkCode(
     issuer: { readonly orgId: OrgId; readonly userId: UserId },
     ownerSetupCommitment: OwnerSetupCommitment | null,
     signal: AbortSignal,
+    projectName?: EngineLabel,
 ): Promise<IssueLinkCodeOutcome> {
     const decision = await deps.policy.checkEligibility(issuer.orgId, signal);
     if (decision.kind === 'denied') {
@@ -57,6 +59,7 @@ export async function issueLinkCode(
         createdAt: now,
         expiresAt,
         ownerSetupCommitment,
+        ...(projectName === undefined ? {} : { projectName }),
     });
     if (inserted !== 'inserted') return { kind: 'denied', reason: inserted };
     return { kind: 'issued', linkCodeId, linkCode, expiresAt };

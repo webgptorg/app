@@ -213,16 +213,32 @@ export type LinkEligibilityView = z.infer<typeof linkEligibilityViewSchema>;
 /** The organization's unused codes still redeemable, newest first: never the code or its hash. */
 export const pendingLinkCodesViewSchema = z.strictObject({
     linkCodes: z
-        .array(z.strictObject({ linkCodeId: idSchema, createdAt: timestampSchema, expiresAt: timestampSchema }))
+        .array(
+            z.strictObject({
+                linkCodeId: idSchema,
+                createdAt: timestampSchema,
+                expiresAt: timestampSchema,
+                projectName: engineLabelSchema.optional(),
+            }),
+        )
         .max(LINK_CODE_LIMITS.active),
 });
 export type PendingLinkCodesView = z.infer<typeof pendingLinkCodesViewSchema>;
 
 /** A link code's state; never the code or its hash. A used code stays `linked`, even past its expiry. */
 export const linkCodeStatusViewSchema = z.discriminatedUnion('status', [
-    z.strictObject({ status: z.literal('pending'), expiresAt: timestampSchema }),
-    z.strictObject({ status: z.literal('expired') }),
-    z.strictObject({ status: z.literal('linked'), engineId: EngineId, hostname: Hostname }),
+    z.strictObject({
+        status: z.literal('pending'),
+        expiresAt: timestampSchema,
+        projectName: engineLabelSchema.optional(),
+    }),
+    z.strictObject({ status: z.literal('expired'), projectName: engineLabelSchema.optional() }),
+    z.strictObject({
+        status: z.literal('linked'),
+        engineId: EngineId,
+        hostname: Hostname,
+        projectName: engineLabelSchema.optional(),
+    }),
 ]);
 export type LinkCodeStatusView = z.infer<typeof linkCodeStatusViewSchema>;
 
@@ -356,9 +372,10 @@ const SMALL_BODY_BYTES = 1024;
  * The pairing tab's `SHA-256` of its owner setup secret (ADR 0023), never the secret. Optional, and so is the body:
  * a request without one issues a code as before.
  */
+const linkCodeBody = z.strictObject({ ownerSetupCommitment: OwnerSetupCommitment.optional() });
 const linkCodeInput = {
     ...NO_INPUT,
-    body: z.strictObject({ ownerSetupCommitment: OwnerSetupCommitment.optional() }).optional(),
+    body: linkCodeBody.optional(),
     maxBodyBytes: SMALL_BODY_BYTES,
 } as const;
 
@@ -944,7 +961,10 @@ export const apiRoutes = {
         auth: 'session',
         permission: 'engine.link',
         rateLimit: null,
-        input: linkCodeInput,
+        input: {
+            ...linkCodeInput,
+            body: linkCodeBody.extend({ projectName: engineLabelSchema.optional() }).optional(),
+        },
         output: linkCodeViewSchema,
         // A full pending list returns 409. Exhausting the hourly issuance budget returns 429.
         errorCodes: ['not-entitled', 'engine-limit', 'link-code-limit'],

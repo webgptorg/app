@@ -135,7 +135,12 @@ export function createMemoryRegistrationStores(deps: {
                 codes()
                     .filter((code) => redeemable(code, orgId, now))
                     .sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1))
-                    .map(({ id, createdAt, expiresAt }) => ({ id, createdAt, expiresAt })),
+                    .map(({ id, createdAt, expiresAt, projectName }) => ({
+                        id,
+                        createdAt,
+                        expiresAt,
+                        ...(projectName === undefined ? {} : { projectName }),
+                    })),
             ),
         clearExpiredCommitments(now) {
             let cleared = 0;
@@ -167,15 +172,23 @@ export function createMemoryRegistrationStores(deps: {
             if (code.engineId !== null) {
                 return Promise.resolve({ kind: 'linked', engineId: code.engineId });
             }
+            const { projectName } = code;
+            const name = projectName === undefined ? {} : { projectName };
             return Promise.resolve(
-                now < code.expiresAt ? { kind: 'pending', expiresAt: code.expiresAt } : { kind: 'expired' },
+                now < code.expiresAt
+                    ? { kind: 'pending', expiresAt: code.expiresAt, ...name }
+                    : { kind: 'expired', ...name },
             );
         },
         findRedeemable(codeHash, now) {
             const code = state.linkCodes.get(codeHash);
             return Promise.resolve(
                 redeemable(code, null, now)
-                    ? { orgId: code.orgId, ownerSetupCommitment: code.ownerSetupCommitment }
+                    ? {
+                          orgId: code.orgId,
+                          ownerSetupCommitment: code.ownerSetupCommitment,
+                          ...(code.projectName === undefined ? {} : { projectName: code.projectName }),
+                      }
                     : null,
             );
         },

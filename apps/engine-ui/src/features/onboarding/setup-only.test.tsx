@@ -96,10 +96,36 @@ describe('an engine that is only being set up', { timeout: TIMEOUT_MS }, () => {
             capabilities: [KNOWN_CAPABILITIES.files, KNOWN_CAPABILITIES.onboarding],
         });
         const { router } = renderWithProviders({ engineApi: engine.client });
-        expect(await screen.findByText(/Your answers are saved/)).toBeDefined();
+        expect(await screen.findByText(/Completed steps are saved/)).toBeDefined();
         expect(router.state.location.pathname).toBe('/onboarding');
         expect(screen.queryByRole('navigation')).toBeNull();
         expect(screen.queryByRole('button', { name: 'Skip for now' })).toBeNull();
+    });
+
+    it('shows Czech project setup copy and lets the owner continue without a description', async () => {
+        const engine = createInMemoryEngine({
+            clock: { now: () => TEST_NOW },
+            seed: {
+                engine: {
+                    name: 'Pending initialization',
+                    hostname: 'engine.localhost',
+                    dashboardUrl: null,
+                    mode: 'local',
+                },
+                onboarding: 'no-project',
+            },
+            capabilities: [KNOWN_CAPABILITIES.files, KNOWN_CAPABILITIES.onboarding],
+        });
+        const { user } = renderWithProviders({ engineApi: engine.client, locale: 'cs' });
+        expect(await screen.findByRole('heading', { level: 1, name: 'O vašem projektu' })).toBeDefined();
+        expect(screen.getByRole('button', { name: /Nastavení projektu/ })).toBeDefined();
+        const description = screen.getByRole('textbox', { name: 'S čím vám má Promptbook pomoct?' });
+        expect(description.getAttribute('placeholder')).toBe(
+            'Třeba „Chci každý týden projít nové poptávky a připravit návrhy odpovědí.“',
+        );
+        expect(screen.getByText(/Můžete pokračovat i bez popisu a příloh/)).toBeDefined();
+        await user.click(screen.getByRole('button', { name: 'Pokračovat' }));
+        expect(await screen.findByRole('heading', { level: 1, name: 'AI nástroje' })).toBeDefined();
     });
 
     it('keeps the whole app around a setup the owner may skip', async () => {

@@ -1,5 +1,6 @@
 import type { EngineId, EngineVersion, OwnerSetupCommitment, RegistrationMode } from '@ptbk/protocol';
 
+import type { EngineLabel } from '../../shared/engine-label';
 import type { LinkCodeId, OrgId, UserId } from '../ids';
 import type { EngineRecord } from './engine-store';
 
@@ -13,12 +14,14 @@ export interface LinkCodeRecord {
     readonly expiresAt: number;
     /** From the pairing tab (ADR 0023): only `SHA-256` of its setup secret, which the engine receives once. */
     readonly ownerSetupCommitment: OwnerSetupCommitment | null;
+    readonly projectName?: EngineLabel;
 }
 
 /** What registration learns from a redeemable code: its organization and the commitment to hand the engine. */
 export interface RedeemableLinkCode {
     readonly orgId: OrgId;
     readonly ownerSetupCommitment: OwnerSetupCommitment | null;
+    readonly projectName?: EngineLabel;
 }
 
 export type LinkCodeInsertOutcome = 'inserted' | 'link-code-limit' | 'rate-limited';
@@ -38,8 +41,8 @@ export interface EngineRefresh {
  * with the spent code was refused.
  */
 export type LinkCodeState =
-    | { readonly kind: 'pending'; readonly expiresAt: number }
-    | { readonly kind: 'expired' }
+    | { readonly kind: 'pending'; readonly expiresAt: number; readonly projectName?: EngineLabel }
+    | { readonly kind: 'expired'; readonly projectName?: EngineLabel }
     | { readonly kind: 'linked'; readonly engineId: EngineId };
 
 /** An unused code that can still be redeemed, as the owner sees it: never the code or its hash. */
@@ -47,6 +50,7 @@ export interface PendingLinkCode {
     readonly id: LinkCodeId;
     readonly createdAt: number;
     readonly expiresAt: number;
+    readonly projectName?: EngineLabel;
 }
 
 /** `conflict`: the code or the engine changed since it was read; nothing was written. */

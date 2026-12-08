@@ -115,7 +115,7 @@ export function securityChecks(overview: Overview, formatDate: (date: Date) => s
             tone: 'info',
             summary: m.security_check_engine({
                 version: overview.engine.version,
-                update: updateStatusLabel(overview.update.status),
+                update: updateStatusLabel(overview.update),
             }),
             details: <EngineDetails overview={overview} />,
         },

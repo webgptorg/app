@@ -16,14 +16,15 @@ export function UpdateBanner() {
     const locale = useLocale();
     const security = useQuery(securityOverviewQueryOptions(engineApi)).data;
     const notice = useQuery(updateNoticeQueryOptions()).data ?? null;
-    const fromPanel = security?.update.status === 'available' ? security.update : undefined;
+    const fromPanel =
+        security?.update.status === 'available' || security?.update.status === 'pending' ? security.update : undefined;
     if (fromPanel === undefined && notice === null) return null;
     const version = fromPanel?.availableVersion ?? notice?.version ?? null;
     const eligibleAt = fromPanel?.eligibleAt ?? null;
     return (
         <Banner
             tone="info"
-            title={m.home_update_title()}
+            title={fromPanel?.status === 'pending' ? m.security_update_pending() : m.home_update_title()}
             action={
                 <Link to="/settings" className="text-sm font-medium">
                     {m.home_update_open()}
