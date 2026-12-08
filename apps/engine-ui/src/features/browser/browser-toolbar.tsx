@@ -1,7 +1,7 @@
 import { LIVE_NAVIGATION_CHANNEL_VERSION, MAX_LIVE_NAVIGATION_URL_LENGTH } from '@ptbk/engine-api';
 import type { LiveNavigationCommand } from '@ptbk/engine-api';
 import { IconButton } from '@ptbk/ui';
-import { ArrowLeft, ArrowRight, Globe, RotateCw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Globe, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { m } from '../../paraglide/messages';
@@ -139,7 +139,7 @@ export function BrowserToolbar({ session, view }: { readonly session: LiveSessio
                     variant="ghost"
                     size="sm"
                     label={m.browser_reload()}
-                    icon={<RotateCw aria-hidden />}
+                    icon={<RefreshCw aria-hidden />}
                     disabled={!editable}
                     onClick={() => {
                         move('reload');
