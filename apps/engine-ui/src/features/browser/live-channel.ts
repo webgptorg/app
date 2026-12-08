@@ -22,9 +22,6 @@ export interface LiveChannelConnection {
  */
 export type OpenLiveChannel = (sessionId: LiveSessionId, handlers: LiveChannelHandlers) => LiveChannelConnection;
 
-/** The Electron project origin is virtual: its HTTP adapter cannot upgrade a native browser WebSocket. */
-const DESKTOP_PROJECT_ORIGIN = 'https://desktop.localhost';
-
 export interface DesktopLiveBrowserBridge {
     readonly open: (sessionId: string, receive: (event: unknown) => void) => LiveChannelConnection;
 }
@@ -38,7 +35,14 @@ declare global {
 export function desktopLiveBrowserBridge(
     browser: Pick<AppBrowser, 'location' | 'windowScope'>,
 ): DesktopLiveBrowserBridge | undefined {
-    if (browser.location.origin !== DESKTOP_PROJECT_ORIGIN) return undefined;
+    // The Electron project origin is virtual: its HTTP adapter cannot upgrade a native WebSocket.
+    const origin = URL.parse(browser.location.origin);
+    if (
+        origin?.protocol !== 'https:' ||
+        origin.host !== 'desktop.localhost' ||
+        origin.origin !== browser.location.origin
+    )
+        return undefined;
     const bridge = browser.windowScope?.ptbkDesktopLiveBrowser;
     return typeof bridge?.open === 'function' ? bridge : undefined;
 }

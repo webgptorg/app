@@ -80,8 +80,11 @@ describe('the live channel in the desktop project viewer', () => {
             });
         expect(withOrigin('https://desktop.localhost')).toBe(bridge);
         expect(withOrigin('http://desktop.localhost')).toBeUndefined();
+        expect(withOrigin('https://desktop.localhost:443')).toBeUndefined();
         expect(withOrigin('https://desktop.localhost:444')).toBeUndefined();
+        expect(withOrigin('https://user@desktop.localhost')).toBeUndefined();
         expect(withOrigin('https://desktop.localhost.example')).toBeUndefined();
+        expect(withOrigin('null')).toBeUndefined();
     });
 
     it('relays one open, typed text and frames in order, and one close from the preload', async () => {

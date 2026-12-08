@@ -12,7 +12,8 @@ export function browserAddress(input: string): URL | null {
     const text = input.trim();
     if (text.length === 0 || text.length > MAX_LIVE_NAVIGATION_URL_LENGTH || /[\s\\]/u.test(text)) return null;
     try {
-        const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//iu.test(text) ? text : `https://${text}`);
+        // A bare host gets the HTTPS scheme. The URL parser supplies the authority separator.
+        const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//iu.test(text) ? text : `https:${text}`);
         return url.protocol === 'https:' &&
             url.username === '' &&
             url.password === '' &&
