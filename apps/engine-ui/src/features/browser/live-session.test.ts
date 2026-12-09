@@ -156,6 +156,51 @@ describe('a live session over the in-memory engine', () => {
         session.dispose();
     });
 
+    it('clears a late frame when the site becomes protected while it is decoding', async () => {
+        const { engine, session, tabId } = await open('control');
+        const drawer = createManualDrawer();
+        session.attach(drawer, SIZE);
+        await flushLive();
+        expect(drawer.waiting()).toBe(1);
+        engine.controller.navigateBrowserTab(tabId, { kind: 'secret-page' });
+        await flushLive();
+        expect(drawer.cleared()).toBe(1);
+        drawer.release();
+        await flushLive();
+        expect(drawer.cleared()).toBe(2);
+        expect(session.getView()).toMatchObject({ blocked: { reason: 'secret-page', origin: null }, hasFrame: false });
+        expect(session.input(CLICK, true)).toBe(false);
+        session.dispose();
+    });
+
+    it('acknowledges but does not show a frame that failed to decode', async () => {
+        const { engine, session } = await open('watch');
+        const drawer = createManualDrawer();
+        const draw = vi.fn(drawer.draw).mockRejectedValueOnce(new Error('invalid image'));
+        session.attach({ ...drawer, draw }, SIZE);
+        await flushLive();
+        expect(acks(engine)).toEqual([1, 2]);
+        expect(session.getView().hasFrame).toBe(false);
+        expect(drawer.waiting()).toBe(1);
+        drawer.release();
+        await flushLive();
+        expect(session.getView().hasFrame).toBe(true);
+        session.dispose();
+    });
+
+    it('never sends toolbar commands from a v1 viewer or a v2 watcher', async () => {
+        for (const [mode, channelVersion] of [
+            ['control', 1],
+            ['watch', 2],
+        ] as const) {
+            const { session, engine } = await open(mode, createLiveBrowserTestEngine({ channelVersion }));
+            expect(session.getView().version).toBe(channelVersion);
+            expect(session.navigate({ type: 'navigate', action: 'reload' })).toBe(false);
+            expect(engine.sent.some(({ type }) => type === 'navigate')).toBe(false);
+            session.dispose();
+        }
+    });
+
     it.each([
         ['expired', (h: Harness) => h.engine.controller.elapseBrowserSession(h.session.id, 'expired')],
         ['idle', (h: Harness) => h.engine.controller.elapseBrowserSession(h.session.id, 'idle')],

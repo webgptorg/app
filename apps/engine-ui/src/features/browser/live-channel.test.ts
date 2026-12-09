@@ -2,6 +2,7 @@ import { LiveSessionId } from '@ptbk/engine-api';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+    createAppLiveChannels,
     createDesktopLiveChannels,
     createWebSocketLiveChannels,
     desktopLiveBrowserBridge,
@@ -9,6 +10,15 @@ import {
 } from './live-channel';
 
 const SESSION = LiveSessionId.parse('live-1');
+const locationFor = (origin: string) => ({
+    origin,
+    pathname: `/browser/${SESSION}`,
+    search: '',
+    hash: '',
+    assign: vi.fn(),
+});
+
+const channelHandlers = () => ({ onOpen: vi.fn(), onMessage: vi.fn(), onClose: vi.fn() });
 
 class FakeSocket extends EventTarget {
     static readonly OPEN = 1;
@@ -75,7 +85,7 @@ describe('the live channel in the desktop project viewer', () => {
         const windowScope = { ptbkDesktopLiveBrowser: bridge } as unknown as Window;
         const withOrigin = (origin: string) =>
             desktopLiveBrowserBridge({
-                location: { origin, pathname: `/browser/${SESSION}`, search: '', hash: '', assign: vi.fn() },
+                location: locationFor(origin),
                 windowScope,
             });
         expect(withOrigin('https://desktop.localhost')).toBe(bridge);
@@ -85,6 +95,55 @@ describe('the live channel in the desktop project viewer', () => {
         expect(withOrigin('https://user@desktop.localhost')).toBeUndefined();
         expect(withOrigin('https://desktop.localhost.example')).toBeUndefined();
         expect(withOrigin('null')).toBeUndefined();
+    });
+
+    it('prefers an injected channel and otherwise uses the native adapter on the desktop project origin', async () => {
+        const native = {
+            open: vi.fn((_id: string, receive: (event: unknown) => void) => {
+                receive({ type: 'open' });
+                return { send: vi.fn(), close: vi.fn() };
+            }),
+        };
+        const browser = {
+            location: locationFor('https://desktop.localhost'),
+            windowScope: { ptbkDesktopLiveBrowser: native } as unknown as Window,
+        };
+        const injected = vi.fn();
+        expect(createAppLiveChannels({ ...browser, openLiveChannel: injected })).toBe(injected);
+        expect(native.open).not.toHaveBeenCalled();
+
+        const handlers = channelHandlers();
+        const channel = createAppLiveChannels(browser)(SESSION, handlers);
+        expect(native.open).toHaveBeenCalledWith(SESSION, expect.any(Function));
+        await Promise.resolve();
+        expect(handlers.onOpen).toHaveBeenCalledOnce();
+        channel.close();
+    });
+
+    it('uses the engine-origin WebSocket when no valid native channel is available', () => {
+        vi.stubGlobal('WebSocket', FakeSocket);
+        try {
+            const incompleteScope = { ptbkDesktopLiveBrowser: { open: true } } as unknown as Window;
+            for (const [origin, scope] of [
+                ['https://desktop.localhost', undefined],
+                ['https://desktop.localhost', incompleteScope],
+                ['https://engine.example', { ptbkDesktopLiveBrowser: { open: vi.fn() } } as unknown as Window],
+            ] as const) {
+                const handlers = channelHandlers();
+                const channel = createAppLiveChannels({ location: locationFor(origin), windowScope: scope })(
+                    SESSION,
+                    handlers,
+                );
+                const socket = FakeSocket.last;
+                if (socket === null) throw new Error('no socket');
+                expect(socket.url.href).toBe(liveChannelUrl(origin, SESSION).href);
+                socket.dispatchEvent(new Event('open'));
+                expect(handlers.onOpen).toHaveBeenCalledOnce();
+                channel.close();
+            }
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 
     it('relays one open, typed text and frames in order, and one close from the preload', async () => {
@@ -144,5 +203,51 @@ describe('the live channel in the desktop project viewer', () => {
         expect(handlers.onClose).toHaveBeenCalledOnce();
         await Promise.resolve();
         expect(handlers.onClose).toHaveBeenCalledTimes(2);
+    });
+
+    it('ignores malformed native events before and after the channel opens', async () => {
+        const handlers = channelHandlers();
+        createDesktopLiveChannels({
+            open: (_id, receive) => {
+                for (const event of [false, null, {}, { type: 'not-a-channel-event' }]) receive(event);
+                receive({ type: 'open' });
+                receive({ type: 'message' });
+                receive({ type: 'message', data: null });
+                receive({ type: 'message', data: 'valid text' });
+                return { send: vi.fn(), close: vi.fn() };
+            },
+        })(SESSION, handlers);
+        await Promise.resolve();
+        expect(handlers.onOpen).toHaveBeenCalledOnce();
+        expect(handlers.onMessage.mock.calls).toEqual([['valid text']]);
+        expect(handlers.onClose).not.toHaveBeenCalled();
+    });
+
+    it('closes after a native send throws, even if the native teardown also throws', async () => {
+        const handlers = channelHandlers();
+        const transport = {
+            send: vi.fn(() => {
+                throw new Error('native channel lost');
+            }),
+            close: vi.fn(() => {
+                throw new Error('native view already gone');
+            }),
+        };
+        const open = createDesktopLiveChannels({
+            open: (_id, receive) => {
+                receive({ type: 'open' });
+                return transport;
+            },
+        });
+        const channel = open(SESSION, handlers);
+        await Promise.resolve();
+        expect(handlers.onOpen).toHaveBeenCalledOnce();
+        channel.send('input on vanished native view');
+        channel.send('input after close');
+        channel.close();
+        await Promise.resolve();
+        expect(transport.send.mock.calls).toEqual([['input on vanished native view']]);
+        expect(transport.close).toHaveBeenCalledOnce();
+        expect(handlers.onClose).toHaveBeenCalledOnce();
     });
 });

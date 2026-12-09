@@ -83,6 +83,30 @@ describe('the live browser', () => {
         });
     });
 
+    it('cancels the opened session if its reserved window closes before the response', async () => {
+        const { engine, tab } = engineWithHelp();
+        const original = engine.client.browser.control.bind(engine.client.browser);
+        const opened = Promise.withResolvers<null>();
+        vi.spyOn(engine.client.browser, 'control').mockImplementationOnce(async (...args) => {
+            await opened.promise;
+            return original(...args);
+        });
+        const closeSession = vi.spyOn(engine.client.browser, 'end');
+        const popup = { closed: false, show: vi.fn(), close: vi.fn(), onClose: vi.fn() };
+        const { router, user } = render(engine, { liveBrowserWindows: { open: () => popup } });
+        const needsYou = await screen.findByRole('region', { name: /^Needs you/ });
+        await user.click(await within(needsYou).findByRole('button', { name: 'Take over' }));
+        popup.closed = true;
+        opened.resolve(null);
+        await waitFor(() => {
+            expect(closeSession).toHaveBeenCalledOnce();
+            expect(engine.controller.getBrowserTab(tab.id)?.agentState).toBe('working');
+        });
+        expect(popup.show).not.toHaveBeenCalled();
+        expect(engine.channels()).toBe(0);
+        expect(router.state.location.pathname).toBe('/');
+    });
+
     it('keeps a standalone viewer in the current window when a popup is blocked', async () => {
         const { engine } = engineWithHelp();
         const { router } = await takeOverFromHome(engine, { liveBrowserWindows: { open: vi.fn(() => null) } });
