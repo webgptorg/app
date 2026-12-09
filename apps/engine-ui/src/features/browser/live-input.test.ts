@@ -19,7 +19,7 @@ describe('live input', () => {
     it('scales a point on the picture to the tab and clamps it to the viewport', () => {
         expect(toTabPoint(330, 220, BOX, VIEWPORT)).toEqual({ x: 640, y: 400 });
         expect(toTabPoint(0, 0, BOX, VIEWPORT)).toEqual({ x: 0, y: 0 });
-        expect(toTabPoint(2000, 2000, BOX, VIEWPORT)).toEqual({ x: 1280, y: 800 });
+        expect(toTabPoint(2000, 2000, BOX, VIEWPORT)).toEqual({ x: 1279.99, y: 799.99 });
         expect(toTabPoint(10.5, 20, BOX, VIEWPORT)).toEqual({ x: 1, y: 0 });
         expect(toTabPoint(1, 1, { ...BOX, width: 0 }, VIEWPORT)).toBeNull();
     });

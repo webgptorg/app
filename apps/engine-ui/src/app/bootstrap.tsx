@@ -25,6 +25,7 @@ export interface BrowserDeps {
     readonly matchMedia: ThemeMatchMedia;
     readonly timeZone: string;
     readonly popups?: StepUpPopups | undefined;
+    readonly windowScope?: Window | undefined;
 }
 
 export interface MountedApp {
@@ -71,6 +72,7 @@ export async function bootstrap(container: HTMLElement, browser: BrowserDeps): P
                     fetch: browser.fetch,
                     timeZone: browser.timeZone,
                     popups: browser.popups,
+                    windowScope: browser.windowScope,
                 }}
             />
             {devtools}

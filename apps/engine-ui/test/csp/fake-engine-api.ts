@@ -39,7 +39,7 @@ import type {
 } from '@ptbk/engine-api/in-memory';
 import { readFileSync } from 'node:fs';
 
-import type { Page, Route, WebSocketRoute } from '@playwright/test';
+import type { BrowserContext, Page, Route, WebSocketRoute } from '@playwright/test';
 
 /** The agent page the CSP checks visit. */
 export const FAKE_AGENT_ID = 'ada';
@@ -1152,8 +1152,8 @@ export async function routeFakeEngineApi(
     const engineApi = engine.client;
     await saveSecondBookVersion(engineApi);
     await seedNotifications(engine, options.member?.id ?? OWNER_MEMBER_ID);
-    if (options.liveBrowser === true) await routeLiveChannels(page, engine);
-    await page.route(`**${ENGINE_API_PREFIX}/**`, async (route) => {
+    if (options.liveBrowser === true) await routeLiveChannels(page.context(), engine);
+    const handler = async (route: Route) => {
         const request = route.request();
         const url = new URL(request.url());
         const path = url.pathname.slice(ENGINE_API_PREFIX.length);
@@ -1191,7 +1191,9 @@ export async function routeFakeEngineApi(
             }
         }
         await fulfil(route, { kind: 'problem', problem: createProblem('not-found') }, 404);
-    });
+    };
+    await page.route(`**${ENGINE_API_PREFIX}/**`, handler);
+    if (options.liveBrowser === true) await page.context().route(`**${ENGINE_API_PREFIX}/**`, handler);
     return engine.controller;
 }
 
@@ -1243,9 +1245,9 @@ const FRAME_INTERVAL_MS = 100;
  * The live channel as the engine's gateway binds it: Playwright answers the page's WebSocket at `LIVE_CHANNEL_PATH`
  * from the in-memory engine, so the bundle draws real PNG frames under the engine CSP.
  */
-async function routeLiveChannels(page: Page, engine: InMemoryLiveEngine): Promise<void> {
+async function routeLiveChannels(context: BrowserContext, engine: InMemoryLiveEngine): Promise<void> {
     const path = new RegExp(`${ENGINE_API_PREFIX}${LIVE_CHANNEL_PATH.replace('{sessionId}', '([\\w-]+)')}$`);
-    await page.routeWebSocket(path, (socket: WebSocketRoute) => {
+    await context.routeWebSocket(path, (socket: WebSocketRoute) => {
         const sessionId = path.exec(new URL(socket.url()).pathname)?.[1] ?? '';
         let lastFrame = 0;
         const attached = engine.attachLiveChannel(sessionId, {

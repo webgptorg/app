@@ -1,7 +1,7 @@
 import { BrowserOrigin, BrowserTabId, LiveSessionId, WalletSignInTarget } from '@ptbk/engine-api';
 import type { BrowserHelpRequestId, ProblemCode, ReadBrowserSession } from '@ptbk/engine-api';
-import { useNavigate } from '@tanstack/react-router';
-import { useCallback } from 'react';
+import { useLocation, useNavigate } from '@tanstack/react-router';
+import { useCallback, useRef } from 'react';
 
 import { unwrap } from '../../app/api-errors';
 import type { ApiFailure } from '../../app/api-errors';
@@ -10,7 +10,9 @@ import { useEngineApi } from '../../app/engine-api-context';
 import { useStepUpAwareMutation } from '../../app/mutations';
 import { m } from '../../paraglide/messages';
 import { browserKeys } from './browser-queries';
-import { createWebSocketLiveChannels } from './live-channel';
+import { useLiveBrowserWindows } from './live-browser-window';
+import type { LiveBrowserPopup } from './live-browser-window';
+import { createAppLiveChannels, desktopLiveBrowserBridge } from './live-channel';
 import { createLiveSession } from './live-session';
 import { useLiveSessions } from './live-sessions';
 
@@ -64,55 +66,129 @@ export const RERUN = {
     },
 };
 
-/** Starts the session's channel, makes it the member's current one and opens the viewer. */
-export function useShowSession(): (opened: ReadBrowserSession) => void {
+/** The popup owns its channel. Only the full-window fallback opens a channel in this app instance. */
+function useShowSession(): (opened: ReadBrowserSession, reserved?: LiveBrowserPopup | null) => void {
     const engineApi = useEngineApi();
     const browser = useBrowser();
+    const windows = useLiveBrowserWindows();
     const sessions = useLiveSessions();
     const navigate = useNavigate();
+    const alreadyInWindow = useLocation({ select: (location) => location.search['window'] === '1' });
     return useCallback(
-        (opened) => {
+        (opened, reserved) => {
+            const endOpened = () => {
+                void engineApi.browser.end(opened.id, signal()).catch(() => undefined);
+            };
+            // A close while the request was in flight is a cancellation, not a reason to reopen the session.
+            if (reserved?.closed === true) {
+                endOpened();
+                return;
+            }
+            const popup = alreadyInWindow ? null : reserved === undefined ? windows?.open(opened.id) : reserved;
+            if (popup != null) {
+                if (reserved !== undefined) popup.show(opened.id);
+                popup.onClose(endOpened);
+                return;
+            }
             const current = sessions.current();
             if (current?.id === opened.id) {
                 current.update(opened);
-            } else {
-                const openChannel = browser.openLiveChannel ?? createWebSocketLiveChannels(browser.location.origin);
+            } else if (desktopLiveBrowserBridge(browser) === undefined) {
+                // On desktop, wait for the viewer route: native IPC checks the sender's exact session path.
+                const openChannel = createAppLiveChannels(browser);
                 sessions.show(createLiveSession({ engineApi, openChannel }, opened));
             }
-            void navigate({ to: '/browser/$sessionId', params: { sessionId: opened.id } });
+            void navigate({
+                to: '/browser/$sessionId',
+                params: { sessionId: opened.id },
+                search: alreadyInWindow ? { window: '1' } : {},
+            });
         },
-        [engineApi, browser, sessions, navigate],
+        [engineApi, browser, windows, sessions, navigate, alreadyInWindow],
     );
+}
+
+/** Reserve inside the click, not when the network response arrives and the browser has lost activation. */
+function useViewerLaunch<Input extends object>() {
+    const windows = useLiveBrowserWindows();
+    const show = useShowSession();
+    const alreadyInWindow = useLocation({ select: (location) => location.search['window'] === '1' });
+    const pending = useRef(new WeakMap<Input, LiveBrowserPopup | null>());
+    return {
+        reserve: (input: Input) => {
+            if (!alreadyInWindow && windows !== undefined) {
+                pending.current.set(input, windows.open());
+            }
+        },
+        open: (opened: ReadBrowserSession, input: Input) => {
+            const popup = pending.current.get(input);
+            pending.current.delete(input);
+            show(opened, popup);
+        },
+        request: async (input: Input, mutation: () => Promise<ReadBrowserSession>) => {
+            try {
+                return await mutation();
+            } catch (error) {
+                // Step-up owns its own popup and may rerun this request without a reservation.
+                pending.current.get(input)?.close();
+                pending.current.delete(input);
+                throw error;
+            }
+        },
+    };
+}
+
+interface TabInput {
+    readonly tabId: BrowserTabId;
+}
+
+interface SignInInput {
+    readonly origin: string;
+    readonly wallet?: WalletSignInTarget;
 }
 
 export function useWatchTab() {
     const engineApi = useEngineApi();
-    const show = useShowSession();
-    return useStepUpAwareMutation({
-        mutationFn: async ({ tabId }: { readonly tabId: BrowserTabId }) =>
-            unwrap(await engineApi.browser.watch(tabId, signal())),
+    const launch = useViewerLaunch<TabInput>();
+    const mutation = useStepUpAwareMutation({
+        mutationFn: (input: TabInput) =>
+            launch.request(input, async () => unwrap(await engineApi.browser.watch(input.tabId, signal()))),
         invalidates: INVALIDATES,
         errorMessage: problemMessage,
-        onSuccess: show,
+        onSuccess: launch.open,
     });
+    return {
+        ...mutation,
+        mutate: (input: TabInput) => {
+            launch.reserve(input);
+            mutation.mutate(input);
+        },
+    };
 }
 
 /** The one click on a help request: control of the tab (step-up), which answers its open help request. */
 export function useControlTab() {
     const engineApi = useEngineApi();
-    const show = useShowSession();
-    return useStepUpAwareMutation({
-        mutationFn: async ({ tabId }: { readonly tabId: BrowserTabId }) =>
-            unwrap(await engineApi.browser.control(tabId, signal())),
+    const launch = useViewerLaunch<TabInput>();
+    const mutation = useStepUpAwareMutation({
+        mutationFn: (input: TabInput) =>
+            launch.request(input, async () => unwrap(await engineApi.browser.control(input.tabId, signal()))),
         invalidates: INVALIDATES,
         errorMessage: problemMessage,
-        onSuccess: show,
+        onSuccess: launch.open,
         resumeAs: {
             action: CONTROL_TAB_ACTION,
             data: ({ tabId }) => ({ tabId }),
             rerun: RERUN.controlTab,
         },
     });
+    return {
+        ...mutation,
+        mutate: (input: TabInput) => {
+            launch.reserve(input);
+            mutation.mutate(input);
+        },
+    };
 }
 
 /** In the viewer: a watching session takes control (step-up); the agent pauses. */
@@ -171,16 +247,25 @@ export function signInOrigin(origin: string): string | null {
 
 export function useOpenSignIn() {
     const engineApi = useEngineApi();
-    const show = useShowSession();
-    return useStepUpAwareMutation({
-        mutationFn: async (input: { readonly origin: string; readonly wallet?: WalletSignInTarget }) =>
-            unwrap(await engineApi.browser.openSignIn({ browser: null, ...input }, signal())),
+    const launch = useViewerLaunch<SignInInput>();
+    const mutation = useStepUpAwareMutation({
+        mutationFn: (input: SignInInput) =>
+            launch.request(input, async () =>
+                unwrap(await engineApi.browser.openSignIn({ browser: null, ...input }, signal())),
+            ),
         errorMessage: problemMessage,
-        onSuccess: show,
+        onSuccess: launch.open,
         resumeAs: {
             action: SIGN_IN_ACTION,
             data: (input) => ({ ...input }),
             rerun: RERUN.signIn,
         },
     });
+    return {
+        ...mutation,
+        mutate: (input: SignInInput) => {
+            launch.reserve(input);
+            mutation.mutate(input);
+        },
+    };
 }

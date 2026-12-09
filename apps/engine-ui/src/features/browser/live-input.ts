@@ -18,6 +18,14 @@ export interface TabPoint {
     readonly y: number;
 }
 
+/** Content area of an `object-contain` canvas, excluding the transient resize or watch letterbox. */
+export function fittedTabBox(box: ViewerBox, viewport: TabViewport): ViewerBox {
+    const scale = Math.min(box.width / viewport.width, box.height / viewport.height);
+    const width = viewport.width * scale;
+    const height = viewport.height * scale;
+    return { left: box.left + (box.width - width) / 2, top: box.top + (box.height - height) / 2, width, height };
+}
+
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const round = (value: number) => Math.round(value * 100) / 100;
 
@@ -27,8 +35,9 @@ const round = (value: number) => Math.round(value * 100) / 100;
  */
 export function toTabPoint(clientX: number, clientY: number, box: ViewerBox, viewport: TabViewport): TabPoint | null {
     if (box.width <= 0 || box.height <= 0) return null;
-    const maxX = Math.min(viewport.width, MAX_LIVE_COORDINATE);
-    const maxY = Math.min(viewport.height, MAX_LIVE_COORDINATE);
+    // The last valid pixel is inside the viewport. This matters when releasing a captured drag outside the window.
+    const maxX = Math.min(viewport.width, MAX_LIVE_COORDINATE) - 0.01;
+    const maxY = Math.min(viewport.height, MAX_LIVE_COORDINATE) - 0.01;
     return {
         x: round(clamp(((clientX - box.left) / box.width) * viewport.width, 0, maxX)),
         y: round(clamp(((clientY - box.top) / box.height) * viewport.height, 0, maxY)),
@@ -128,17 +137,24 @@ const MULTI_CLICK_MS = 500;
 const MULTI_CLICK_PX = 5;
 
 /** The press count of a click (2 for the second press of a double click): pointer events carry none of their own. */
-export function createClickCounter(now: () => number): (x: number, y: number) => number {
-    let last: { readonly at: number; readonly x: number; readonly y: number; readonly count: number } | null = null;
-    return (x, y) => {
+export function createClickCounter(now: () => number): (x: number, y: number, button?: LiveButton) => number {
+    let last: {
+        readonly at: number;
+        readonly x: number;
+        readonly y: number;
+        readonly count: number;
+        readonly button: LiveButton;
+    } | null = null;
+    return (x, y, button = 'left') => {
         const at = now();
         const near =
             last !== null &&
+            last.button === button &&
             at - last.at < MULTI_CLICK_MS &&
             Math.abs(x - last.x) < MULTI_CLICK_PX &&
             Math.abs(y - last.y) < MULTI_CLICK_PX;
         const count = near && last !== null ? Math.min(3, last.count + 1) : 1;
-        last = { at, x, y, count };
+        last = { at, x, y, count, button };
         return count;
     };
 }

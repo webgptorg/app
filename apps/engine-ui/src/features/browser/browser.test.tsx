@@ -54,6 +54,109 @@ async function takeOverFromHome(engine: LiveBrowserTestEngine, options: RenderWi
 }
 
 describe('the live browser', () => {
+    it('opens a dedicated window without starting a second channel, and ends its session when closed', async () => {
+        const { engine, tab } = engineWithHelp();
+        let closeWindow: (() => void) | undefined;
+        const popup = {
+            closed: false,
+            show: vi.fn(),
+            close: vi.fn(),
+            onClose: vi.fn((close: () => void) => {
+                closeWindow = close;
+            }),
+        };
+        const open = vi.fn(() => popup);
+        const { router, user } = render(engine, { liveBrowserWindows: { open } });
+        const needsYou = await screen.findByRole('region', { name: /^Needs you/ });
+        await user.click(await within(needsYou).findByRole('button', { name: 'Take over' }));
+        expect(open).toHaveBeenCalledWith();
+        await waitFor(() => {
+            expect(popup.show).toHaveBeenCalledOnce();
+        });
+        expect(router.state.location.pathname).toBe('/');
+        expect(engine.channels()).toBe(0);
+        expect(engine.controller.getBrowserTab(tab.id)?.agentState).toBe('paused');
+        expect(closeWindow).toBeDefined();
+        closeWindow?.();
+        await waitFor(() => {
+            expect(engine.controller.getBrowserTab(tab.id)?.agentState).toBe('working');
+        });
+    });
+
+    it('cancels the opened session if its reserved window closes before the response', async () => {
+        const { engine, tab } = engineWithHelp();
+        const original = engine.client.browser.control.bind(engine.client.browser);
+        const opened = Promise.withResolvers<null>();
+        vi.spyOn(engine.client.browser, 'control').mockImplementationOnce(async (...args) => {
+            await opened.promise;
+            return original(...args);
+        });
+        const closeSession = vi.spyOn(engine.client.browser, 'end');
+        const popup = { closed: false, show: vi.fn(), close: vi.fn(), onClose: vi.fn() };
+        const { router, user } = render(engine, { liveBrowserWindows: { open: () => popup } });
+        const needsYou = await screen.findByRole('region', { name: /^Needs you/ });
+        await user.click(await within(needsYou).findByRole('button', { name: 'Take over' }));
+        popup.closed = true;
+        opened.resolve(null);
+        await waitFor(() => {
+            expect(closeSession).toHaveBeenCalledOnce();
+            expect(engine.controller.getBrowserTab(tab.id)?.agentState).toBe('working');
+        });
+        expect(popup.show).not.toHaveBeenCalled();
+        expect(engine.channels()).toBe(0);
+        expect(router.state.location.pathname).toBe('/');
+    });
+
+    it('keeps a standalone viewer in the current window when a popup is blocked', async () => {
+        const { engine } = engineWithHelp();
+        const { router } = await takeOverFromHome(engine, { liveBrowserWindows: { open: vi.fn(() => null) } });
+        expect(router.state.location.pathname).toMatch(/^\/browser\//);
+        expect(screen.getByRole('button', { name: 'Open in a new window' })).toBeDefined();
+        expect(screen.queryByRole('link', { name: 'Home' })).toBeNull();
+    });
+
+    it('drives the v2 address bar and history only within the session policy', async () => {
+        const { engine } = engineWithHelp({ channelVersion: 2 });
+        const { user, drawer } = await takeOverFromHome(engine);
+        const address = screen.getByRole('textbox', { name: 'Remote browser address' });
+        await waitFor(() => {
+            expect(address).toHaveProperty('readOnly', false);
+        });
+        expect(address).toHaveProperty('value', SITE);
+        expect(screen.getByRole('button', { name: 'Go back' })).toHaveProperty('disabled', true);
+        await user.clear(address);
+        await user.type(address, 'shop.example/account{Enter}');
+        expect(engine.sent).toContainEqual({ type: 'navigate', action: 'go', url: `${SITE}/account` });
+        const back = screen.getByRole('button', { name: 'Go back' });
+        await waitFor(() => {
+            expect(back).toHaveProperty('disabled', false);
+        });
+        await user.click(back);
+        expect(engine.sent).toContainEqual({ type: 'navigate', action: 'back' });
+        const forward = screen.getByRole('button', { name: 'Go forward' });
+        await waitFor(() => {
+            expect(forward).toHaveProperty('disabled', false);
+        });
+        await user.click(forward);
+        expect(engine.sent).toContainEqual({ type: 'navigate', action: 'forward' });
+        await user.click(screen.getByRole('button', { name: 'Reload the remote page' }));
+        expect(engine.sent).toContainEqual({ type: 'navigate', action: 'reload' });
+        await user.clear(address);
+        await user.type(address, 'elsewhere.example{Enter}');
+        expect((await screen.findByRole('alert')).textContent).toBe('This session can’t open that site.');
+        const screenElement = canvas();
+        fireEvent.keyDown(screenElement, { key: 'a' });
+        expect(inputs(engine)).toEqual([]);
+        await waitFor(() => {
+            expect(drawer.waiting()).toBeGreaterThan(0);
+        });
+        await waitFor(() => {
+            drawer.release();
+            fireEvent.keyDown(screenElement, { key: 'a' });
+            expect(inputs(engine).some((message) => 'frame' in message && message.frame > 0)).toBe(true);
+        });
+    });
+
     it('shows nothing of it on an engine without browser-tab@1', async () => {
         const engine = createLiveBrowserTestEngine({ capabilities: DEFAULT_CAPABILITIES });
         const listHelp = vi.spyOn(engine.client.browser, 'listHelpRequests');
@@ -202,9 +305,9 @@ describe('the live browser', () => {
             { kind: 'pointer', action: 'down', x: 640, y: 400, button: 'left', clicks: 1 },
             { kind: 'pointer', action: 'up', x: 640, y: 400, button: 'left', clicks: 1 },
             { kind: 'pointer', action: 'down', x: 640, y: 400, button: 'left', clicks: 2 },
-            { kind: 'wheel', x: 1280, y: 800, deltaX: 0, deltaY: 48 },
+            { kind: 'wheel', x: 1279.99, y: 799.99, deltaX: 0, deltaY: 48 },
         ]);
-        expect(events).toContainEqual({ kind: 'pointer', action: 'move', x: 1280, y: 0, button: 'left', clicks: 0 });
+        expect(events).toContainEqual({ kind: 'pointer', action: 'move', x: 1279.99, y: 0, button: 'left', clicks: 0 });
         const keys = events.flatMap((event) => (event.kind === 'key' ? [event.key] : []));
         expect(keys).toEqual([...SECRET_TYPING, 'A']);
 
