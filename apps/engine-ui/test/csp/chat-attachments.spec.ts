@@ -1,5 +1,3 @@
-import { readFile } from 'node:fs/promises';
-
 import { KNOWN_CAPABILITIES } from '@ptbk/engine-api';
 
 import { FAKE_CHAT_ID, routeFakeEngineApi } from './fake-engine-api.ts';
@@ -39,10 +37,24 @@ test('pastes an image, drops a binary and downloads the unchanged bytes after re
     await expect(history.getByRole('link', { name: 'recording.bin' })).toBeVisible();
     await page.reload();
     await expect(history.getByRole('link', { name: 'clipboard.jpg' })).toBeVisible();
-    const [download] = await Promise.all([
-        page.waitForEvent('download'),
-        history.getByRole('link', { name: 'recording.bin' }).click(),
-    ]);
-    expect(await readFile(await download.path())).toEqual(Buffer.from([0, 0xff, 0x7f]));
+    const binary = history.getByRole('link', { name: 'recording.bin' });
+    await expect(binary).toHaveAttribute('download', 'recording.bin');
+    // Chromium's native download bypasses Playwright's page routes and hits the static fixture server.
+    // Fetch the same href through the routed engine instead so we can assert its bytes and response headers.
+    const downloadable = await binary.evaluate(async (anchor: HTMLAnchorElement) => {
+        const response = await fetch(anchor.href);
+        return {
+            status: response.status,
+            disposition: response.headers.get('content-disposition'),
+            nosniff: response.headers.get('x-content-type-options'),
+            bytes: [...new Uint8Array(await response.arrayBuffer())],
+        };
+    });
+    expect(downloadable).toEqual({
+        status: 200,
+        disposition: 'attachment',
+        nosniff: 'nosniff',
+        bytes: [0, 0xff, 0x7f],
+    });
     expect(await page.evaluate(() => window.__ptbkCspViolations ?? [])).toEqual([]);
 });
