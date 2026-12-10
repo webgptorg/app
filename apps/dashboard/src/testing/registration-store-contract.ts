@@ -120,10 +120,12 @@ export function describeRegistrationStoreContract(name: string, makeFixture: () 
             await fixture.linkCodes.insert(without);
             expect(await fixture.linkCodes.findRedeemable(withCommitment.codeHash, NOW + TTL - 1)).toEqual({
                 orgId: orgA,
+                createdByUserId: withCommitment.createdByUserId,
                 ownerSetupCommitment: withCommitment.ownerSetupCommitment,
             });
             expect(await fixture.linkCodes.findRedeemable(without.codeHash, NOW)).toEqual({
                 orgId: orgA,
+                createdByUserId: without.createdByUserId,
                 ownerSetupCommitment: null,
             });
             expect(await fixture.linkCodes.findRedeemable(withCommitment.codeHash, NOW + TTL)).toBeNull();

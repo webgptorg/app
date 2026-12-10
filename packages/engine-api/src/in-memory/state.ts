@@ -87,6 +87,7 @@ export interface InMemoryState {
     settings: Settings;
     security: SecurityOverview;
     readonly members: Map<string, Member>;
+    readonly memberProfiles: Map<string, { readonly nameSet: boolean; readonly promptDismissed: boolean }>;
     readonly invites: Map<string, Invite>;
     readonly accessRequests: Map<string, AccessRequestRecord>;
     readonly onboarding: OnboardingRecord;

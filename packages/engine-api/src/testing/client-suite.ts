@@ -74,6 +74,22 @@ export function engineApiClientSuite(makeEngine: MakeEngine): void {
         expect(ok(await client.engine.get(signal())).mode).toBe('local');
     });
 
+    it('lets a viewer read and rename their own profile without management permission', async () => {
+        const client = make({
+            clock: steppingClock(),
+            member: { role: 'viewer', displayName: 'Alex', permissions: [] },
+        });
+        expect(ok(await client.me.getProfile(signal()))).toEqual({
+            displayName: 'Alex',
+            suggestedDisplayName: null,
+            promptDismissed: false,
+        });
+        const updated = ok(await client.me.updateProfile({ displayName: '  Alexandra  ' }, signal()));
+        expect(updated).toMatchObject({ displayName: 'Alexandra', promptDismissed: true });
+        expect(ok(await client.me.getProfile(signal()))).toEqual(updated);
+        expect(ok(await client.me.get(signal()))).toMatchObject({ displayName: 'Alexandra', role: 'viewer' });
+    });
+
     it('creates, reads and lists an agent derived from its book', async () => {
         const client = owner();
         const agent = ok(await client.agents.create({ source: 'Ada\nPERSONA A careful reviewer' }, signal()));
@@ -1112,6 +1128,7 @@ export function engineApiClientSuite(makeEngine: MakeEngine): void {
                 { id: 'test-chat', version: 1 },
                 { id: 'access-requests', version: 1 },
                 { id: 'members', version: 1 },
+                { id: 'member-profile', version: 1 },
                 { id: 'api-tokens', version: 1 },
                 { id: 'audit', version: 1 },
                 { id: 'book-editor', version: 1 },

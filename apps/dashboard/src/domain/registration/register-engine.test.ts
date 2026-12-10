@@ -39,6 +39,48 @@ function newCommitment() {
 }
 
 describe('registerEngine', () => {
+    it('sends an editable name hint only when first linking, without sending the account or email', async () => {
+        const email = 'pavol@example.test';
+        const t = setup({
+            accountStore: {
+                findUser: (id) =>
+                    Promise.resolve({
+                        id,
+                        email,
+                        emailVerifiedAt: NOW,
+                        locale: 'en',
+                        platformRole: 'none',
+                        recoveredAt: null,
+                        createdAt: NOW,
+                        webauthnUserId: new Uint8Array(32),
+                    }),
+            },
+        });
+        const org = testOrgId();
+        const engine = await createTestEngine();
+        const first = await t.register(await engine.register(await t.issue(org)));
+        expect(first).toMatchObject({ kind: 'registered', response: { ownerDisplayNameSuggestion: 'Pavol' } });
+        expect(JSON.stringify(first)).not.toContain(email);
+        const second = await t.register(await engine.register(await t.issue(org)));
+        expect(second).toMatchObject({ kind: 'registered', relinked: true });
+        if (second.kind === 'registered') expect(second.response).not.toHaveProperty('ownerDisplayNameSuggestion');
+    });
+
+    it('registers without a name hint when the dashboard account cannot be read', async () => {
+        const t = setup({
+            accountStore: { findUser: () => Promise.reject(new Error('Account store unavailable')) },
+        });
+        const org = testOrgId();
+        const engine = await createTestEngine();
+        const outcome = await t.register(await engine.register(await t.issue(org)));
+        expect(outcome).toEqual({
+            kind: 'registered',
+            response: await expectedResponse(engine),
+            orgId: org,
+            relinked: false,
+        });
+    });
+
     it('links the engine to the link code organization and answers C-03’s response', async () => {
         const t = setup();
         const org = testOrgId();

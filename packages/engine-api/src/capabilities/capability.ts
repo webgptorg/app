@@ -37,6 +37,8 @@ export const KNOWN_CAPABILITIES = {
      * members screen.
      */
     members: { id: 'members', version: 1 },
+    /** Each signed-in member can read and change their own display name. */
+    memberProfile: { id: 'member-profile', version: 1 },
     /** API tokens for programmatic access. */
     apiTokens: { id: 'api-tokens', version: 1 },
     /** The hash-chained audit log and its verification. */

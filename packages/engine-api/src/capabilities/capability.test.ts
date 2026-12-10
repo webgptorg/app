@@ -67,6 +67,7 @@ describe('supports', () => {
             'access-requests@1',
             'file-scanning@1',
             'members@1',
+            'member-profile@1',
             'api-tokens@1',
             'audit@1',
             'book-editor@1',

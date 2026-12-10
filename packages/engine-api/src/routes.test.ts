@@ -84,6 +84,7 @@ const CAPABILITY_BY_PATH = [
     ['/ai-tools', KNOWN_CAPABILITIES.aiTools],
     ['/updates', KNOWN_CAPABILITIES.updates],
     ['/me/notifications', KNOWN_CAPABILITIES.notifications],
+    ['/me/profile', KNOWN_CAPABILITIES.memberProfile],
     ['/settings/dashboard-attention', KNOWN_CAPABILITIES.notifications],
 ] as const;
 

@@ -63,6 +63,8 @@ const responseShape = {
      * ignores it. Sent once: the dashboard drops it when the code is redeemed.
      */
     ownerSetupCommitment: OwnerSetupCommitment.nullable().default(null),
+    /** An editable first-owner name hint, never a credential or a dashboard account link. */
+    ownerDisplayNameSuggestion: z.string().min(1).max(256).optional(),
 };
 
 /** As the dashboard sends it. */

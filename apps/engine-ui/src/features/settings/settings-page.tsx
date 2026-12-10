@@ -14,6 +14,7 @@ import { securityOverviewQueryOptions } from '../security/security-queries';
 import { usePermissions } from '../session/use-permissions';
 import { Page } from '../shell/page';
 import { DashboardAttentionSection } from './dashboard-attention-section';
+import { MemberProfileSection } from './member-profile-section';
 import { localeLabel, themeLabel } from './preference-labels';
 import { PropertyList, PropertyRow } from './property-row';
 import { UpdatesSection } from './updates-section';
@@ -35,6 +36,7 @@ export function SettingsPage() {
     });
     return (
         <Page title={m.settings_title()} width="reading">
+            <MemberProfileSection />
             <Section title={m.settings_appearance()} description={m.settings_appearance_hint()} divided={false}>
                 <PropertyList>
                     <PropertyRow label={m.language_label()}>

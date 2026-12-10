@@ -231,6 +231,9 @@ describe('capabilities through the mock HTTP server (contract)', () => {
         await okFrom('markMyNotificationsSeen', owner.notifications.markSeen({ ids: [item.id] }, signal()));
         await okFrom('setDashboardAttention', owner.settings.setDashboardAttention({ enabled: false }, signal()));
         await okFrom('checkForUiUpdate', owner.updates.checkUi(signal()));
+        await okFrom('getMyProfile', owner.me.getProfile(signal()));
+        const profile = await okFrom('updateMyProfile', owner.me.updateProfile({ displayName: 'Alex' }, signal()));
+        expect(profile.displayName).toBe('Alex');
 
         const { members, apiTokens, audit, bookEditor, agentManagement } = KNOWN_CAPABILITIES;
         const coreFeatures = new Set<string>(
