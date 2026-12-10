@@ -7,11 +7,11 @@ import { renderWithProviders } from '../testing/render-with-providers';
 import { createTestEngineApi, problemResponse } from '../testing/test-engine-api';
 
 describe('engine-ui app', () => {
-    it('renders home at / with the in-memory client', async () => {
+    it('renders home at / without greeting the default owner by their role', async () => {
         const { router, container } = renderWithProviders({ path: '/' });
 
         expect(
-            await screen.findByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening), Owner$/ }),
+            await screen.findByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)$/ }),
         ).toBeDefined();
         expect(await screen.findByRole('region', { name: 'Recent chats' })).toBeDefined();
         expect(router.state.location.pathname).toBe('/');
@@ -103,9 +103,10 @@ describe('engine-ui app', () => {
     });
 
     it('greets a member without permissions at / too', async () => {
-        const { router } = renderWithProviders({ path: '/', permissions: [] });
+        const engineApi = createTestEngineApi({ member: { displayName: 'Alex', permissions: [], role: 'member' } });
+        const { router } = renderWithProviders({ path: '/', engineApi });
 
-        expect(await screen.findByRole('heading', { level: 1, name: /, Owner$/ })).toBeDefined();
+        expect(await screen.findByRole('heading', { level: 1, name: /, Alex$/ })).toBeDefined();
         expect(router.state.location.pathname).toBe('/');
     });
 });
