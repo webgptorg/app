@@ -49,26 +49,26 @@ The in-memory engine leaves `browser-tab@1` out of `DEFAULT_CAPABILITIES`; a cor
 
 ### Two attachments
 
-- **Sign-in** (`kind: sign-in`): `POST /browser-sessions { browser, origin }` opens a **new** tab at `origin` for this session alone, already in control. Owner only (`browser.control`), behind step-up. No agent uses the tab and no other session reaches it. Ending the session closes the tab; the login it produced stays in the browser profile, as with any manual sign-in (`browser.md`).
-- **Agent tab** (`kind: agent-tab`): the tab an agent works in. Members watch it; the owner takes control of it, mid-task. While a human controls it the agent is **paused**; handing back **resumes** it.
+- **Sign-in** (`kind: sign-in`): `POST /browser-sessions` opens a **new** tab at the requested origin for this session alone, already in control. Owner only (`browser.control`), behind step-up. No agent uses the tab and no other session reaches it. Ending the session closes the tab; the login it produced stays in the browser profile, as with any manual sign-in (`browser.md`). The mock also implements standalone origin sign-in. Reborn's handoff uses only existing work tabs and leaves standalone manual sign-in to the existing Wallet-bound flow.
+- **Agent tab** (`kind: agent-tab`): the original tab the agent works in. The Reborn viewer v1 stays on that one browser target. It does not show other tabs, native dialogs, or the rest of the computer. Members can watch it and the owner can take control mid-task. While a human controls it the agent is **paused**; handing back **resumes** it.
 
 ### Routes
 
 All `draft`, all on `browser-tab@1`, each declared in the typed route table with its permission. All are session routes, so the engine's per-member request limits apply; the opens are the ones worth limiting first.
 
-| Route                                              | Permission        | Step-up | Does                                                                                     |
-| -------------------------------------------------- | ----------------- | ------- | ---------------------------------------------------------------------------------------- |
-| `POST /browser-sessions`                           | `browser.control` | yes     | Open a sign-in tab; 422 `browser-origin-refused`, 409 `browser-busy` (one at a time)     |
-| `GET /browser-tabs?chatId&taskId&runId`            | `browser.watch`   |         | Agents' tabs the member may watch, newest first (sign-in tabs are never listed)          |
-| `POST /browser-tabs/{tabId}/watch`                 | `browser.watch`   |         | A watching session; 409 `browser-tab-full`                                               |
-| `POST /browser-tabs/{tabId}/control`               | `browser.control` | yes     | A controlling session; answers the tab's open help request; 409 `browser-tab-controlled` |
-| `GET /browser-sessions/{sessionId}`                | `browser.watch`   |         | The caller's own session; 404 for any other gateway session's                            |
-| `POST /browser-sessions/{sessionId}/control`       | `browser.control` | yes     | A watching session takes control; idempotent                                             |
-| `POST /browser-sessions/{sessionId}/hand-back`     | `browser.control` |         | Back to watching, the agent resumes (`handed-back`); a sign-in session ends              |
-| `POST /browser-sessions/{sessionId}/end`           | `browser.watch`   |         | End it, idempotent; a controller's agent resumes (`ended`)                               |
-| `GET /browser-help-requests?status=open\|resolved` | `browser.watch`   |         | Help requests of work the member can see                                                 |
-| `GET /browser-help-requests/{requestId}`           | `browser.watch`   |         | One, with its resolution                                                                 |
-| `POST /browser-help-requests/{requestId}/dismiss`  | `browser.control` |         | Decline without taking control (`dismissed`); 409 while controlled or once resolved      |
+| Route                                                  | Permission        | Step-up | Does                                                                                                                                       |
+| ------------------------------------------------------ | ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /browser-sessions`                               | `browser.control` | yes     | Open a sign-in tab; 422 `browser-origin-refused`, 409 `browser-busy` (one at a time)                                                       |
+| `GET /browser-tabs?chatId&taskId&runId`                | `browser.watch`   |         | Agents' tabs the member may watch, newest first (sign-in tabs are never listed)                                                            |
+| `POST /browser-tabs/{tabId}/watch`                     | `browser.watch`   |         | A watching session; 409 `browser-tab-full`                                                                                                 |
+| `POST /browser-tabs/{tabId}/control?expectedRequestId` | `browser.control` | yes     | A controlling session. When given, the request must still be the current one on this tab or the engine answers 409 `browser-help-resolved` |
+| `GET /browser-sessions/{sessionId}`                    | `browser.watch`   |         | The caller's own session; 404 for any other gateway session's                                                                              |
+| `POST /browser-sessions/{sessionId}/control`           | `browser.control` | yes     | A watching session takes control; idempotent                                                                                               |
+| `POST /browser-sessions/{sessionId}/hand-back`         | `browser.control` |         | Back to watching, the agent resumes (`handed-back`); a sign-in session ends                                                                |
+| `POST /browser-sessions/{sessionId}/end`               | `browser.watch`   |         | End it, idempotent; a controller's agent resumes (`ended`)                                                                                 |
+| `GET /browser-help-requests?status=open\|resolved`     | `browser.watch`   |         | Help requests of work the member can see                                                                                                   |
+| `GET /browser-help-requests/{requestId}`               | `browser.watch`   |         | One, with its resolution                                                                                                                   |
+| `POST /browser-help-requests/{requestId}/dismiss`      | `browser.control` |         | Decline without taking control (`dismissed`); 409 while controlled or once resolved                                                        |
 
 Events on `GET /events`, IDs only: `browser-tab.changed { tabId }` (opened, moved, control or participants changed, closed) and `browser-help.changed { requestId }` (raised, in progress, resolved). The stream sends them to members holding `browser.watch`; a member who may not see the work gets 404 when reading it.
 
@@ -84,13 +84,13 @@ Strict in, tolerant out, as everywhere: the engine refuses unknown request field
 ### A session belongs to its gateway session
 
 - A `BrowserSession` is one member's participation in one tab, bound to the gateway session that opened it. Any other gateway session, the same member's included, gets **404** for it on every route and on the channel.
-- One channel per session at a time: a second upgrade while one is attached is 409 `live-channel-attached`. After a drop, the same gateway session may attach again within a fresh `LIVE_SESSION_ATTACH_MS` (30 s); otherwise the session ends with `not-attached`. A reload reattaches, and a closed page frees its place and hands a controlled tab back to the agent instead of pausing it until the idle limit.
+- One channel per session at a time: a second upgrade while one is attached is 409 `live-channel-attached`. After a drop, the same gateway session may attach again within a fresh `LIVE_SESSION_ATTACH_MS` (30 s); otherwise the session ends with `not-attached`. A reload reattaches. Closing the agent-tab viewer detaches the channel without giving up the handoff.
 - A session needs what opened it, for as long as it is open: `browser.watch` with sight of the tab's work (a sign-in tab included), and `browser.control` while it controls. Revoking the gateway session, removing the member, or the member losing either permission (a role change, a narrower policy) ends their sessions with `revoked`, within one request or one sweep of the engine's timer. Losing `browser.control` ends a controller's session; it does not demote it to watching.
 
 ### Control
 
-- **Exclusive.** One controller per tab; anyone else asking gets 409 `browser-tab-controlled`. Watchers keep watching. At most `MAX_BROWSER_PARTICIPANTS` (5) open sessions per tab, the controller included: watchers fill at most one fewer (409 `browser-tab-full`), so watching can never lock an owner out of taking control.
-- **The agent pauses.** Taking control sets the tab's `agentState` to `paused`, and the engine stops the agent's browser actions on that tab at its next step boundary (it does not cancel the run). Handing back, ending, expiry, idle, revocation and a protocol error all return control and resume the agent, which is told the outcome (below).
+- **Exclusive.** One controller per tab; anyone else asking gets 409 `browser-tab-controlled`. Spectators are always read-only. Reborn v1 withholds their frames for the entire human hold, including a detached controller whose handoff is waiting. The canonical tab can be shared again after control returns to the agent. At most `MAX_BROWSER_PARTICIPANTS` (5) open sessions per tab, the controller included: watchers fill at most one fewer (409 `browser-tab-full`), so watching can never lock an owner out of taking control.
+- **The agent pauses.** Taking control sets the tab's `agentState` to `paused`, and the engine stops the agent's browser actions on that tab at its next step boundary (it does not cancel the run). Explicit hand-back returns the tab with `handed-back`. Explicitly giving up returns it with `ended`, not a confirmation. When the transport ends because it is detached, expired, idle, or loses the protocol, the tab instead goes back to `waiting`. The same request, if any, stays pending and an eligible member can reconnect or take over again.
 - **Where the controller may go.** While a human controls a tab, frames are shown only on the tab's origin when control started, plus the sign-in allowlist. A link that leaves them stops frames and drops input (`blocked`, `origin-not-allowed`) until the tab is back. Watching an agent shows any web origin the agent visits (the member can see that work anyway), never browser or secret pages.
 
 ### Help requests
@@ -99,16 +99,16 @@ An agent stuck on a page only a human can get past raises a `BrowserHelpRequest`
 
 - `id`, `tabId`, the work it came from (`agentId`, `chatId`, `taskId`, `runId`), `reason` from a closed set (`login`, `captcha`, `confirmation`, `blocked`, `other`), the tab's `origin`, the agent's short `message` (model output, at most 500 characters, **rendered as text only**; one line: no control characters, line breaks and tabs included, and no bidi embedding, override or isolate, which `toBrowserHelpMessage` folds away), `status` (`pending`, `in-progress`, `resolved`), `resolution`, `createdAt`, `updatedAt`.
 - One open request per tab; asking again while one is open is the same request.
+- A request with a chat appears as a `browser-help` chat entry carrying only `requestId` and the normal entry identity and timestamp. The app reads the request through the permission-checked API, not from Markdown. The takeover request from that card includes `expectedRequestId` so it cannot take over a different offer if the original is already gone.
 - The tab's `agentState` is `waiting` while it is pending. The owner joins in control with one click (`POST /browser-tabs/{tabId}/control`, step-up); the request becomes `in-progress` and the session carries its `helpRequestId`.
 - The agent waits until the request is resolved, then gets the **resolution** `{ outcome, origin, by, at }`. This is what the engine hands to the agent. Outcomes:
   - `handed-back`: the controller handed the tab back.
   - `ended`: the controller ended their session without handing back.
-  - `expired`, `idle`: the session's time or the controller's idle limit ran out.
   - `blocked-origin`: control ended while the tab was on a page the session could not show; the agent finds the tab there.
   - `dismissed`: the owner declined without taking control.
   - `revoked`: the controller's gateway session or membership was revoked.
   - `cancelled`: the agent's work ended or closed the tab first.
-- The agent never learns frames, input or typed text, only the outcome and the origin. When control of a tab ends without a help request, the agent resumes the same way, and its browser tool gets the same outcome.
+- The agent never learns frames, input or typed text, only the outcome and the origin. Older engines may return `expired` or `idle` as a request outcome. Releasing control explicitly without a help request has the same respective effect without recording a request outcome.
 
 ### Narration
 

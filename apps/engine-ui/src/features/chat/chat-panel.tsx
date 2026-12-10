@@ -1,5 +1,5 @@
 import { KNOWN_CAPABILITIES, MessageId } from '@ptbk/engine-api';
-import type { ReadChat } from '@ptbk/engine-api';
+import type { BrowserHelpRequestId, ReadChat } from '@ptbk/engine-api';
 import { EmptyState, ErrorState } from '@ptbk/ui';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -10,6 +10,8 @@ import { useEngineApi } from '../../app/engine-api-context';
 import { useAllows } from '../../app/registry/use-visible-features';
 import { m } from '../../paraglide/messages';
 import { agentListQueryOptions } from '../agents/agents-queries';
+import { WATCH_REQUIREMENT } from '../browser/browser-queries';
+import { BrowserTabsSlot } from '../browser/browser-slots';
 import { ENTITY_REQUIREMENTS } from '../entities/entity-chip';
 import { useCurrentMember } from '../session/use-current-member';
 import { usePermissions } from '../session/use-permissions';
@@ -37,6 +39,8 @@ export interface ChatPanelProps {
     readonly canWrite: boolean;
     /** Take the rest of a parent flex column's height instead of a share of the screen. */
     readonly fill?: boolean;
+    /** The main chat lists running browser tabs not already represented by a timeline offer. */
+    readonly showBrowserTabs?: boolean;
     /** A link to an outstanding question, potentially in an older page. */
     readonly targetMessageId?: string | undefined;
 }
@@ -51,17 +55,31 @@ function mainAgentName(chat: ReadChat): string | undefined {
  * U-04's test step); it reads and writes only through the engine API client and the query cache. Opening it marks the
  * thread read for this member; a question counts as seen only once it is on screen.
  */
-export function ChatPanel({ chat, canWrite, fill = false, targetMessageId }: ChatPanelProps) {
+export function ChatPanel({ chat, canWrite, fill = false, showBrowserTabs = false, targetMessageId }: ChatPanelProps) {
     const engineApi = useEngineApi();
     const queryClient = useQueryClient();
     const me = useCurrentMember();
     const { timeZone } = useBrowser();
     const history = useInfiniteQuery(chatEntriesQueryOptions(engineApi, chat.id));
     const entries = useMemo(() => entriesInOrder(history.data), [history.data]);
-    const session = useChatSession({ chatId: chat.id, updatedAt: chat.updatedAt, entries });
+    const canWatchBrowser = useAllows(WATCH_REQUIREMENT);
+    const session = useChatSession({ chatId: chat.id, updatedAt: chat.updatedAt, entries, canWatchBrowser });
+    const timelineRequests = useMemo(
+        () =>
+            new Set<BrowserHelpRequestId>(
+                entries.flatMap((entry) => (entry.type === 'browser-help' ? [entry.requestId] : [])),
+            ),
+        [entries],
+    );
     const views = useMemo(
-        () => threadViews(chat, entries, session.state, { memberId: me.memberId, canSendAgain: canWrite, timeZone }),
-        [chat, entries, session.state, me.memberId, canWrite, timeZone],
+        () =>
+            threadViews(
+                chat,
+                canWatchBrowser ? entries : entries.filter((entry) => entry.type !== 'browser-help'),
+                session.state,
+                { memberId: me.memberId, canSendAgain: canWrite, timeZone },
+            ),
+        [chat, entries, session.state, me.memberId, canWrite, timeZone, canWatchBrowser],
     );
     const isQuestionTarget = chat.questions.some((question) => question.messageId === targetMessageId);
     const targetLoaded = views.some((view) => view.kind === 'message' && view.id === targetMessageId);
@@ -221,6 +239,9 @@ export function ChatPanel({ chat, canWrite, fill = false, targetMessageId }: Cha
 
     return (
         <div ref={panelRef} className={cx('flex flex-col', fill ? 'min-h-0 flex-1' : 'h-[70dvh] min-h-96')}>
+            {showBrowserTabs ? (
+                <BrowserTabsSlot filter={{ chatId: chat.id }} className="pt-3" timelineRequests={timelineRequests} />
+            ) : null}
             <ThreadReferencesProvider value={references}>
                 {/* Retrying a reply needs `chats.write`; without it the error cards only say what happened. */}
                 {canWrite ? <RetryReplyProvider retry={session.retryReply}>{body}</RetryReplyProvider> : body}

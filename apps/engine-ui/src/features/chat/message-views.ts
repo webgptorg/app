@@ -1,4 +1,5 @@
 import type {
+    BrowserHelpRequestId,
     MemberId,
     ReadChat,
     ReadChatEntry,
@@ -108,7 +109,15 @@ export interface RecheckView {
     readonly aiToolId: string | null;
 }
 
-export type ThreadView = MessageView | StepsView | TaskView | EventView | DayView | WaitingView | RecheckView;
+export interface BrowserHelpView {
+    readonly kind: 'browser-help';
+    readonly id: string;
+    readonly createdAt: string;
+    readonly requestId: BrowserHelpRequestId;
+}
+
+export type ThreadView =
+    MessageView | StepsView | TaskView | BrowserHelpView | EventView | DayView | WaitingView | RecheckView;
 
 function storedState(message: ReadMessage): MessageState {
     switch (message.status) {
@@ -137,6 +146,7 @@ function eventText(entry: Exclude<ReadChatEntry, ReadMessage>): string | null {
         case 'status':
             return entry.status === 'resolved' ? m.chat_event_resolved() : null;
         case 'linked':
+        case 'browser-help':
             return null;
     }
 }
@@ -278,6 +288,10 @@ export function threadViews(
 
     const views: ThreadView[] = [];
     for (const entry of entries) {
+        if (entry.type === 'browser-help') {
+            views.push({ kind: 'browser-help', id: entry.id, createdAt: entry.createdAt, requestId: entry.requestId });
+            continue;
+        }
         if (entry.type === 'linked') {
             const task = chat.tasks.find((candidate) => candidate.name === entry.task) ?? null;
             const agentId = task?.agentId ?? null;

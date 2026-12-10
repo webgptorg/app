@@ -94,7 +94,7 @@ test.describe('the live browser under the engine CSP', () => {
         await page.getByRole('link', { name: 'Back to Promptbook' }).click();
         const bar = page.getByRole('status').filter({ hasText: "You're controlling the agent's browser" });
         await expect(bar).toBeVisible();
-        await bar.getByRole('button', { name: 'End' }).click();
+        await bar.getByRole('button', { name: 'Give up control' }).click();
         await expect(bar).toHaveCount(0);
         expect(engine.getBrowserTab(tab.id)?.agentState).toBe('working');
 

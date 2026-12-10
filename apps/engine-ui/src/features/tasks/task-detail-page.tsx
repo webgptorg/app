@@ -38,6 +38,7 @@ import { useEngineApi } from '../../app/engine-api-context';
 import { ButtonLink } from '../../app/link';
 import { useAllows } from '../../app/registry/use-visible-features';
 import { m } from '../../paraglide/messages';
+import { BrowserTabsSlot } from '../browser/browser-slots';
 import { chatQueryOptions } from '../chat/chat-queries';
 import { EntityChip } from '../entities/entity-chip';
 import { Crumb, Page } from '../shell/page';
@@ -109,6 +110,7 @@ function TaskDetail({ task }: { readonly task: ReadTaskDetail }) {
             titleStyle={viewTransitionStyle('task-title', task.id)}
             actions={<DiscussInChat task={task} />}
         >
+            <BrowserTabsSlot filter={{ taskId: task.id }} />
             <div className="flex flex-col gap-4">
                 <TaskFacts task={task} />
                 <TaskWhy task={task} />
