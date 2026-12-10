@@ -62,7 +62,7 @@ test.describe('the live browser under the engine CSP', () => {
         await viewer.keyboard.press('Enter');
         await expect.poll(() => engine.getBrowserTab(tab.id)?.participants).toBe(1);
 
-        // Reloading the popup reattaches. Only actually closing the separate window ends its session.
+        // Reloading the popup reattaches to the same session and keeps human control.
         await viewer.reload();
         await expect(viewer.getByText("You're in control")).toBeVisible();
         await expect.poll(() => canvasHasPixels(viewer)).toBe(true);
@@ -72,8 +72,12 @@ test.describe('the live browser under the engine CSP', () => {
         expect(engine.getBrowserTab(tab.id)?.agentState).toBe('working');
 
         expect(await violations(viewer, consoleErrors)).toEqual([]);
+        const sessionId = new URL(viewer.url()).pathname.split('/').at(-1) ?? '';
         await viewer.close();
-        await expect.poll(() => engine.getBrowserTab(tab.id)?.participants).toBe(0);
+        // A generic viewer detaches on close; the engine, not the opener, expires the watching session.
+        expect(engine.getBrowserTab(tab.id)?.participants).toBe(1);
+        expect(engine.elapseBrowserSession(sessionId, 'expired')).toBe(true);
+        expect(engine.getBrowserTab(tab.id)?.participants).toBe(0);
     });
 
     test('shows a blocked page without its frames and keeps the shell indicator elsewhere', async ({ page, visit }) => {

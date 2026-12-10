@@ -148,7 +148,9 @@ describe('the live browser', () => {
         await user.click(await within(needsYou).findByRole('button', { name: 'Take over' }));
         popup.closed = true;
         opened.resolve(null);
-        await waitFor(() => expect(engine.controller.getBrowserTab(tab.id)?.agentState).toBe('paused'));
+        await waitFor(() => {
+            expect(engine.controller.getBrowserTab(tab.id)?.agentState).toBe('paused');
+        });
         expect(closeSession).not.toHaveBeenCalled();
         expect(popup.show).not.toHaveBeenCalled();
         expect(engine.channels()).toBe(0);
