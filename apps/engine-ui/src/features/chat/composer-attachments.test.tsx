@@ -9,7 +9,7 @@ import { Composer } from './composer';
 
 const image = new File(['pixels'], 'screenshot.png', { type: 'image/png' });
 const opaque = new File(['arbitrary bytes'], 'proposal.custom');
-const attachment = (file: File) => ({ id: FileId.parse(`id-${file.name}`), name: file.name });
+const attachment = (file: File) => ({ id: FileId.parse(`id-${file.name.replaceAll('.', '-')}`), name: file.name });
 
 function setup(enabled = true) {
     const upload = vi.fn<UploadAttachment>((file) => Promise.resolve(attachment(file)));

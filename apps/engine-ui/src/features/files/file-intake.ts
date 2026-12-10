@@ -35,26 +35,40 @@ function droppedFiles(transfer: TransferSnapshot): readonly File[] {
     });
 }
 
-/** Paste/drop handlers for a form field, leaving the browser's regular text editing alone. */
-export function fileIntake(onFiles: ((files: readonly File[]) => void) | undefined) {
-    if (onFiles === undefined) return {};
+type ReceiveFiles = (files: readonly File[]) => void;
+
+/** Only file-bearing clipboard events override the browser's regular text paste. */
+export function pasteFiles(event: ClipboardEvent<HTMLElement>, receive: ReceiveFiles): void {
+    const files = transferredFiles(event.clipboardData);
+    if (files.length === 0) return;
+    event.preventDefault();
+    receive(files);
+}
+
+/** Allow a file drop without disturbing normal text editing gestures. */
+export function allowFileDrop(event: DragEvent<HTMLElement>): void {
+    if (!isFileDrag(event.dataTransfer)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+}
+
+export function dropFiles(event: DragEvent<HTMLElement>, receive: ReceiveFiles): void {
+    const files = droppedFiles(event.dataTransfer);
+    if (files.length === 0 && !isFileDrag(event.dataTransfer)) return;
+    event.preventDefault();
+    if (files.length > 0) receive(files);
+}
+
+/** Paste/drop handlers for a form field. */
+export function fileIntake(receive: ReceiveFiles | undefined) {
+    if (receive === undefined) return {};
     return {
         onPaste: (event: ClipboardEvent<HTMLElement>) => {
-            const files = transferredFiles(event.clipboardData);
-            if (files.length === 0) return;
-            event.preventDefault();
-            onFiles(files);
+            pasteFiles(event, receive);
         },
-        onDragOver: (event: DragEvent<HTMLElement>) => {
-            if (!isFileDrag(event.dataTransfer)) return;
-            event.preventDefault();
-            event.dataTransfer.dropEffect = 'copy';
-        },
+        onDragOver: allowFileDrop,
         onDrop: (event: DragEvent<HTMLElement>) => {
-            const files = droppedFiles(event.dataTransfer);
-            if (files.length === 0 && !isFileDrag(event.dataTransfer)) return;
-            event.preventDefault();
-            if (files.length > 0) onFiles(files);
+            dropFiles(event, receive);
         },
     };
 }

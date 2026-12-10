@@ -2,11 +2,11 @@ import { MAX_CHAT_ATTACHMENTS, MAX_MESSAGE_LENGTH } from '@ptbk/engine-api';
 import { Field, IconButton, useLocale } from '@ptbk/ui';
 import { ArrowUp, Square, X } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import type { KeyboardEvent, Ref } from 'react';
+import type { ClipboardEvent, DragEvent, KeyboardEvent, Ref } from 'react';
 
 import { cx } from '../../app/cx';
 import { m } from '../../paraglide/messages';
-import { fileIntake } from '../files/file-intake';
+import { allowFileDrop, dropFiles, pasteFiles } from '../files/file-intake';
 import { AttachmentDraft } from './attachment-draft';
 import { useDraftAttachments } from './chat-attachments';
 import type { ChatAttachment, UploadAttachment } from './chat-attachments';
@@ -131,15 +131,23 @@ export function Composer({
     const overBy = text.length - maxLength;
     const hasFiles = draft.files.length > 0;
     const canSend = !locked && overBy <= 0 && (hasFiles ? uploadAttachment !== undefined : text.trim() !== '');
-    const intake = fileIntake(
+    const receiveFiles = (files: readonly File[]) => {
+        if (locked || sendingNow.current) return;
+        draft.add(files);
+        box.current?.focus();
+    };
+    const intake =
         uploadAttachment === undefined
-            ? undefined
-            : (files) => {
-                  if (locked || sendingNow.current) return;
-                  draft.add(files);
-                  box.current?.focus();
-              },
-    );
+            ? {}
+            : {
+                  onPaste: (event: ClipboardEvent<HTMLElement>) => {
+                      pasteFiles(event, receiveFiles);
+                  },
+                  onDragOver: allowFileDrop,
+                  onDrop: (event: DragEvent<HTMLElement>) => {
+                      dropFiles(event, receiveFiles);
+                  },
+              };
     const suggestions = query === null ? [] : matchMentionCandidates(mentionables, query.text, MAX_SUGGESTIONS);
     const listOpen = suggestions.length > 0;
     const activeIndex = Math.min(active, Math.max(0, suggestions.length - 1));
