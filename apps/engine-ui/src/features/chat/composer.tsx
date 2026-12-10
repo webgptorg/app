@@ -1,4 +1,4 @@
-import { MAX_MESSAGE_LENGTH } from '@ptbk/engine-api';
+import { MAX_CHAT_ATTACHMENTS, MAX_MESSAGE_LENGTH } from '@ptbk/engine-api';
 import { Field, IconButton, useLocale } from '@ptbk/ui';
 import { ArrowUp, Square, X } from 'lucide-react';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
@@ -6,6 +6,10 @@ import type { KeyboardEvent, Ref } from 'react';
 
 import { cx } from '../../app/cx';
 import { m } from '../../paraglide/messages';
+import { fileIntake } from '../files/file-intake';
+import { AttachmentDraft } from './attachment-draft';
+import { useDraftAttachments } from './chat-attachments';
+import type { ChatAttachment, UploadAttachment } from './chat-attachments';
 import { tintStyle } from './references/agent-color';
 import { applyMention, findMentionQuery, matchMentionCandidates } from './references/mention-query';
 import type { MentionQuery } from './references/mention-query';
@@ -30,7 +34,9 @@ export interface ComposerProps {
     /** Whether Stop replaces Send: a reply is streaming (`ready`) or its cancel is on the way (`stopping`). */
     readonly stop?: 'ready' | 'stopping';
     /** Resolves `false` when the message did not go out; the text then comes back into the box. */
-    readonly onSend: (content: string) => Promise<boolean>;
+    readonly onSend: (content: string, attachments?: readonly ChatAttachment[]) => Promise<boolean>;
+    /** Present only for real chats on engines and accounts that can accept attachments. */
+    readonly uploadAttachment?: UploadAttachment | undefined;
     readonly onStop?: () => void;
     /** What `@` offers, members of the thread first; without it `@` is just a character. */
     readonly mentionables?: readonly ComposerAgent[];
@@ -100,6 +106,7 @@ export function Composer({
     sendPaused = false,
     stop,
     onSend,
+    uploadAttachment,
     onStop,
     mentionables = [],
     addressee = null,
@@ -112,6 +119,8 @@ export function Composer({
     const listId = useId();
     const [text, setText] = useState('');
     const [sending, setSending] = useState(false);
+    const sendingNow = useRef(false);
+    const draft = useDraftAttachments(uploadAttachment);
     const [query, setQuery] = useState<MentionQuery | null>(null);
     const [active, setActive] = useState(0);
     const box = useRef<HTMLTextAreaElement | null>(null);
@@ -120,7 +129,17 @@ export function Composer({
     const maxLength = MAX_MESSAGE_LENGTH - addressedContent(addressee, '').length;
     // Addressing after typing can push a full box past the limit; the engine would refuse it, so Send waits.
     const overBy = text.length - maxLength;
-    const canSend = !locked && text.trim() !== '' && overBy <= 0;
+    const hasFiles = draft.files.length > 0;
+    const canSend = !locked && overBy <= 0 && (hasFiles ? uploadAttachment !== undefined : text.trim() !== '');
+    const intake = fileIntake(
+        uploadAttachment === undefined
+            ? undefined
+            : (files) => {
+                  if (locked || sendingNow.current) return;
+                  draft.add(files);
+                  box.current?.focus();
+              },
+    );
     const suggestions = query === null ? [] : matchMentionCandidates(mentionables, query.text, MAX_SUGGESTIONS);
     const listOpen = suggestions.length > 0;
     const activeIndex = Math.min(active, Math.max(0, suggestions.length - 1));
@@ -159,15 +178,23 @@ export function Composer({
     };
 
     const submit = async () => {
-        if (!canSend) return;
+        if (!canSend || sendingNow.current) return;
+        sendingNow.current = true;
         const typed = text;
         const content = addressedContent(addressee, typed);
         setSending(true);
-        setText('');
         setQuery(null);
-        const sent = await onSend(content);
-        setSending(false);
-        if (!sent) setText((current) => (current === '' ? typed : current));
+        try {
+            const attachments = hasFiles ? await draft.uploadAll() : [];
+            if (attachments === null) return;
+            setText('');
+            const sent = await (attachments.length === 0 ? onSend(content) : onSend(content, attachments));
+            if (sent) draft.clear();
+            else setText((current) => (current === '' ? typed : current));
+        } finally {
+            sendingNow.current = false;
+            setSending(false);
+        }
     };
 
     const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -220,7 +247,10 @@ export function Composer({
             <Field label={label} labelHidden={labelHidden}>
                 {(control) => (
                     // The box, not the bare textarea, takes the focus ring, so it reads as one control with its button.
-                    <div className="relative flex items-end gap-2 rounded-[1.5rem] bg-raised p-1.5 ps-3 shadow-raised ring-1 ring-divider focus-within:outline-2 focus-within:outline-offset-0 focus-within:outline-focus">
+                    <div
+                        {...intake}
+                        className="relative flex items-end gap-2 rounded-[1.5rem] bg-raised p-1.5 ps-3 shadow-raised ring-1 ring-divider focus-within:outline-2 focus-within:outline-offset-0 focus-within:outline-focus"
+                    >
                         {listOpen ? (
                             <ul
                                 id={listId}
@@ -331,6 +361,27 @@ export function Composer({
                     </div>
                 )}
             </Field>
+            {hasFiles && (!sending || draft.uploading) ? (
+                <AttachmentDraft
+                    files={draft.files}
+                    uploading={draft.uploading}
+                    disabled={locked}
+                    onRemove={(key) => {
+                        draft.remove(key);
+                        box.current?.focus();
+                    }}
+                />
+            ) : null}
+            {draft.failed.length === 0 ? null : (
+                <p role="status" className="px-3 pt-1 text-xs text-danger">
+                    {m.chat_attachments_failed({ names: draft.failed.join(', ') })}
+                </p>
+            )}
+            {draft.excess === 0 ? null : (
+                <p role="status" className="px-3 pt-1 text-xs text-danger">
+                    {m.chat_attachments_limit({ count: locale.formatNumber(MAX_CHAT_ATTACHMENTS) })}
+                </p>
+            )}
             {overBy > 0 ? (
                 <p role="status" className="px-3 pt-1 text-xs text-danger">
                     {m.chat_composer_too_long({ count: locale.formatNumber(overBy) })}
@@ -338,6 +389,7 @@ export function Composer({
             ) : null}
             <p id={hintId} className="sr-only">
                 {m.chat_composer_hint()}
+                {uploadAttachment === undefined ? null : ` ${m.chat_attachments_hint()}`}
             </p>
         </form>
     );

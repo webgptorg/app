@@ -1,9 +1,9 @@
-import { ChatId, createProblem, PERMISSIONS, SemVer } from '@ptbk/engine-api';
+import { ChatId, createProblem, KNOWN_CAPABILITIES, PERMISSIONS, SemVer } from '@ptbk/engine-api';
 import type { ActivityItem, ActivityPageRead, EngineApiClient, EngineApiResponse, Permission } from '@ptbk/engine-api';
-import { createDemoSeed, createInMemoryEngineApiClient } from '@ptbk/engine-api/in-memory';
+import { createDemoSeed, createInMemoryEngineApiClient, DEFAULT_CAPABILITIES } from '@ptbk/engine-api/in-memory';
 import type { InMemoryEngineApiOptions } from '@ptbk/engine-api/in-memory';
 import { setMedia } from '@ptbk/ui';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FEATURES } from '../../app/features';
@@ -132,6 +132,38 @@ describe('home', { timeout: TIMEOUT_MS }, () => {
             expect.objectContaining({ content: 'Draft the launch post' }),
             expect.anything(),
         );
+    });
+
+    it('starts a new Chatter thread with a pasted file on an engine with chat files only', async () => {
+        const engineApi = demoEngine({
+            capabilities: DEFAULT_CAPABILITIES.filter((capability) => capability !== KNOWN_CAPABILITIES.files),
+        });
+        const create = vi.spyOn(engineApi.chats, 'create');
+        const send = vi
+            .spyOn(engineApi.chats, 'sendMessage')
+            .mockImplementationOnce(() => problemResponse('forbidden'));
+        const upload = vi.spyOn(engineApi.files, 'upload');
+        const { user, router } = renderWithProviders({ path: '/', engineApi });
+        const box = await screen.findByRole('textbox', { name: 'Ask Chatter' });
+        const file = new File(['pixels'], 'launch.png', { type: 'image/png' });
+        fireEvent.paste(box, { clipboardData: { files: [file], items: [] } });
+        expect(screen.getByText(file.name)).toBeTruthy();
+        expect(upload).not.toHaveBeenCalled();
+
+        await user.click(screen.getByRole('button', { name: 'Send' }));
+        await screen.findByText('Not allowed');
+        expect(screen.getByText(file.name)).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'Send' }));
+        await waitFor(() => {
+            expect(router.state.location.pathname).toMatch(/^\/chats\/./u);
+        });
+        const [first, second] = send.mock.calls.map(([, body]) => body);
+        expect(first?.fileIds).toHaveLength(1);
+        expect(second?.fileIds).toEqual(first?.fileIds);
+        expect(second?.content).toBe('');
+        expect(upload).toHaveBeenCalledOnce();
+        expect(create).toHaveBeenCalledOnce();
+        expect(await screen.findByRole('link', { name: `Download ${file.name}` })).toBeTruthy();
     });
 
     it('keeps the words and says why when the chat cannot start, then tries again without a second thread', async () => {

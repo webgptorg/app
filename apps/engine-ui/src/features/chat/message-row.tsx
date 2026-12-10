@@ -1,5 +1,6 @@
 import { AgentId } from '@ptbk/engine-api';
 import { Badge, Button, Spinner } from '@ptbk/ui';
+import { FileText } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode, Ref } from 'react';
 
@@ -8,6 +9,7 @@ import { m } from '../../paraglide/messages';
 import { chatChoiceCopy } from './chat-system-copy';
 import { AgentCreator } from '../agents/agent-creator';
 import { AgentLink } from '../entities/entity-chip';
+import { FileDownload } from '../files/file-download';
 import type { MessageState, MessageView, StepsView, ThreadView } from './message-views';
 import { MessageMarkdown } from './render/lazy-markdown';
 import { PlainText } from './render/plain-text';
@@ -191,9 +193,32 @@ export interface MessageRowProps {
     readonly onRetry: () => void;
     /** Answers this row's question with one of its choices; absent for members who may not write. */
     readonly onAnswer?: ((messageId: string, choice: string) => void) | undefined;
+    readonly canDownloadAttachments?: boolean | undefined;
     /** `data-index` for the virtualiser's measurement; absent when every row is mounted. */
     readonly index?: number;
     readonly ref?: Ref<HTMLElement>;
+}
+
+function MessageAttachments({ view, canDownload }: { readonly view: MessageView; readonly canDownload: boolean }) {
+    if (view.attachments === undefined || view.attachments.length === 0) return null;
+    return (
+        <ul aria-label={m.chat_attachments_list()} className="flex flex-wrap gap-1">
+            {view.attachments.map((file) => (
+                <li key={file.id} className="max-w-full min-w-0">
+                    {canDownload && view.createdAt !== null ? (
+                        <FileDownload file={{ ...file, scan: null }} variant="ghost" showName />
+                    ) : (
+                        <span className="flex min-w-0 items-center gap-1.5 rounded-control bg-neutral-soft px-2 py-1 text-xs">
+                            <FileText aria-hidden className="size-3.5 shrink-0 text-text-muted" />
+                            <span className="truncate" title={file.name}>
+                                {file.name}
+                            </span>
+                        </span>
+                    )}
+                </li>
+            ))}
+        </ul>
+    );
 }
 
 function MessageBody({
@@ -202,6 +227,7 @@ function MessageBody({
     showAuthor,
     onRetry,
     onAnswer,
+    canDownloadAttachments = false,
     index,
     ref,
 }: MessageRowProps & { readonly view: MessageView }) {
@@ -220,6 +246,7 @@ function MessageBody({
             </div>
         );
     const text = view.markdown ? <MessageMarkdown source={view.text} /> : <PlainText text={view.text} />;
+    const attachments = <MessageAttachments view={view} canDownload={canDownloadAttachments} />;
     const typing = view.state === 'streaming' && view.text === '';
 
     return (
@@ -259,7 +286,8 @@ function MessageBody({
                             (view.state === 'pending' || view.state === 'unconfirmed') && 'opacity-70',
                         )}
                     >
-                        {text}
+                        {view.text === '' && (view.attachments?.length ?? 0) > 0 ? null : text}
+                        {attachments}
                     </div>
                     {status}
                 </>
@@ -292,6 +320,7 @@ function MessageBody({
                             <Choices view={view} onAnswer={onAnswer} />
                         </div>
                     )}
+                    {attachments}
                     {status}
                 </AgentTurn>
             )}

@@ -6,6 +6,7 @@ import { Download } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { MouseEvent } from 'react';
 
+import { cx } from '../../app/cx';
 import { useEngineApi } from '../../app/engine-api-context';
 import { m } from '../../paraglide/messages';
 import { fileContentPath } from './file-content';
@@ -54,6 +55,8 @@ export interface FileDownloadProps {
     readonly size?: ButtonSize;
     /** `ghost` for a quieter download in a row, e.g. an earlier version. */
     readonly variant?: Extract<ButtonVariant, 'secondary' | 'ghost'>;
+    /** In a chat the name itself identifies the file and is also the visible download label. */
+    readonly showName?: boolean;
 }
 
 /**
@@ -61,7 +64,14 @@ export interface FileDownloadProps {
  * file and nothing of it reaches this page. The engine's `Content-Disposition` carries no name, so the link names the
  * file; without it every download would be saved as "content" (browsers sanitise the name). Disabled with the reason for an infected file.
  */
-export function FileDownload({ file, versionId, label, size = 'sm', variant = 'secondary' }: FileDownloadProps) {
+export function FileDownload({
+    file,
+    versionId,
+    label,
+    size = 'sm',
+    variant = 'secondary',
+    showName = false,
+}: FileDownloadProps) {
     const check = useDownloadCheck();
     const confirmed = useRef(false);
     const [checking, setChecking] = useState(false);
@@ -79,7 +89,7 @@ export function FileDownload({ file, versionId, label, size = 'sm', variant = 's
                     aria-label={name}
                 >
                     <Download aria-hidden className="size-4" />
-                    {m.files_download()}
+                    {showName ? file.name : m.files_download()}
                 </Button>
                 <span className="text-sm text-text-muted">{m.files_download_infected()}</span>
             </span>
@@ -112,11 +122,17 @@ export function FileDownload({ file, versionId, label, size = 'sm', variant = 's
                 download={file.name}
                 aria-label={name}
                 aria-busy={checking || undefined}
-                className={buttonClassName(variant, size)}
+                className={cx(buttonClassName(variant, size), showName && 'max-w-full min-w-0')}
                 onClick={onClick}
             >
-                <Download aria-hidden className="size-4" />
-                {m.files_download()}
+                <Download aria-hidden className="size-4 shrink-0" />
+                {showName ? (
+                    <span className="truncate" title={file.name}>
+                        {file.name}
+                    </span>
+                ) : (
+                    m.files_download()
+                )}
             </a>
             <span role="status" className="text-sm text-danger empty:hidden">
                 {refusal === null ? null : refusalMessage(refusal)}
