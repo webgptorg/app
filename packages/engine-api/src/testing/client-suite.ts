@@ -1104,6 +1104,7 @@ export function engineApiClientSuite(makeEngine: MakeEngine): void {
             const { client } = engine();
             const info = ok(await client.engine.get(signal()));
             expect(info.capabilities).toEqual([
+                { id: 'member-profile', version: 1 },
                 { id: 'runs', version: 1 },
                 { id: 'tasks', version: 1 },
                 { id: 'files', version: 1 },

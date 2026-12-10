@@ -66,6 +66,21 @@ describe('registerEngine', () => {
         if (second.kind === 'registered') expect(second.response).not.toHaveProperty('ownerDisplayNameSuggestion');
     });
 
+    it('registers without a name hint when the dashboard account cannot be read', async () => {
+        const t = setup({
+            accountStore: { findUser: () => Promise.reject(new Error('Account store unavailable')) },
+        });
+        const org = testOrgId();
+        const engine = await createTestEngine();
+        const outcome = await t.register(await engine.register(await t.issue(org)));
+        expect(outcome).toEqual({
+            kind: 'registered',
+            response: await expectedResponse(engine),
+            orgId: org,
+            relinked: false,
+        });
+    });
+
     it('links the engine to the link code organization and answers C-03’s response', async () => {
         const t = setup();
         const org = testOrgId();

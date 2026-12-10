@@ -622,6 +622,7 @@ describe('parseIdentityConfig', () => {
                 'test-chat',
                 'access-requests',
                 'members',
+                'member-profile',
                 'api-tokens',
                 'audit',
                 'book-editor',
