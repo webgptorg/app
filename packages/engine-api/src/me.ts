@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { KNOWN_CAPABILITIES } from './capabilities/capability';
 import { MemberId, OrgId, PageQuery } from './common';
 import { PASSKEY_PAGE_RESPONSE, PasskeyParams } from './passkeys';
 import { Permission, Role } from './permissions';
@@ -15,6 +16,27 @@ export const Me = z.strictObject({
     permissions: z.array(Permission),
 });
 export type Me = z.infer<typeof Me>;
+
+/** A member's chosen label, never an identity claim or a credential. */
+export const MemberDisplayName = z
+    .string()
+    .trim()
+    .min(1)
+    .max(256)
+    .refine((value) => !/[\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(value), 'Enter a name on one line.');
+
+export const MemberProfile = z.strictObject({
+    displayName: z.string().min(1).max(256).nullable(),
+    suggestedDisplayName: MemberDisplayName.nullable(),
+    promptDismissed: z.boolean(),
+});
+export type MemberProfile = z.infer<typeof MemberProfile>;
+
+export const UpdateMemberProfileBody = z.union([
+    z.strictObject({ displayName: MemberDisplayName }),
+    z.strictObject({ dismiss: z.literal(true) }),
+]);
+export type UpdateMemberProfileBody = z.input<typeof UpdateMemberProfileBody>;
 
 export const RevokeOtherSessionsResult = z.strictObject({ revoked: z.int().min(0) });
 
@@ -34,6 +56,25 @@ export const ME_ROUTES = {
         summary: 'Get the signed-in member and their permissions',
         permission: null,
         responses: { 200: { kind: 'json', schema: Me } },
+    }),
+    getMyProfile: defineRoute({
+        id: 'getMyProfile',
+        method: 'GET',
+        path: '/me/profile',
+        summary: "Read the caller's display name and its setup suggestion",
+        permission: null,
+        capability: KNOWN_CAPABILITIES.memberProfile,
+        responses: { 200: { kind: 'json', schema: MemberProfile } },
+    }),
+    updateMyProfile: defineRoute({
+        id: 'updateMyProfile',
+        method: 'PATCH',
+        path: '/me/profile',
+        summary: "Change the caller's own display name or dismiss the first-run suggestion",
+        permission: null,
+        capability: KNOWN_CAPABILITIES.memberProfile,
+        body: { kind: 'json', schema: UpdateMemberProfileBody },
+        responses: { 200: { kind: 'json', schema: MemberProfile } },
     }),
     listMyPasskeys: defineRoute({
         id: 'listMyPasskeys',

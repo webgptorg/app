@@ -13,6 +13,7 @@ export type CapabilityRef = z.infer<typeof CapabilityRef>;
 
 /** The capability versions this contract defines. */
 export const KNOWN_CAPABILITIES = {
+    memberProfile: { id: 'member-profile', version: 1 },
     runs: { id: 'runs', version: 1 },
     /** The engine's task inventory: definitions, occurrences and relations, read-only. */
     tasks: { id: 'tasks', version: 1 },

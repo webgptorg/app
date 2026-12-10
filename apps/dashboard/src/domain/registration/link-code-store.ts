@@ -20,6 +20,7 @@ export interface LinkCodeRecord {
 /** What registration learns from a redeemable code: its organization and the commitment to hand the engine. */
 export interface RedeemableLinkCode {
     readonly orgId: OrgId;
+    readonly createdByUserId: UserId;
     readonly ownerSetupCommitment: OwnerSetupCommitment | null;
     readonly projectName?: EngineLabel;
 }

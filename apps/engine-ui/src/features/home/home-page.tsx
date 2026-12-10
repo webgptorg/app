@@ -7,6 +7,7 @@ import { useAllows } from '../../app/registry/use-visible-features';
 import { chatListQueryOptions } from '../chat/chat-queries';
 import { OnboardingNotice } from '../onboarding/onboarding-notice';
 import { useCurrentMember } from '../session/use-current-member';
+import { MemberProfileSection } from '../settings/member-profile-section';
 import { HomeHeader } from './home-header';
 import { homeVariant } from './home-variant';
 import { UpdateBanner } from './update-banner';
@@ -37,6 +38,7 @@ export function HomePage() {
             <HomeHeader now={new Date()} />
             {oversees ? <UpdateBanner /> : null}
             <OnboardingNotice />
+            <MemberProfileSection firstVisit />
             {/* One boundary: a feed that arrived before the content above it was pushed down the page when it did. */}
             <Suspense fallback={<ContentFallback canAsk={canAsk} />}>
                 <HomeContent

@@ -343,3 +343,12 @@ The mock builds on two parts of `@ptbk/engine-api`, which are the behavioural re
 - **`@ptbk/engine-api/in-memory`** ([in-memory.ts](../../packages/engine-api/src/in-memory.ts)): the in-memory engine, which implements every route with the contract's observable rules (strict input, permission checks, cursor paging, soft delete, revision conflicts, Wallet logins without passwords, the audit chain, events filtered by permission with a bounded buffer, capability gating, streamed replies). `createInMemoryEngineCore(options)` serves one shared state per request `Actor` (member, session, client, permissions, step-up freshness) through `transport(actor)`, with an optional `Authorizer`. Handlers are in [in-memory/handlers.ts](../../packages/engine-api/src/in-memory/handlers.ts).
 - **`@ptbk/engine-api/http`** ([http.ts](../../packages/engine-api/src/http.ts)): the framework-agnostic HTTP binding. `serveEngineApiRoute(transport, route, params, request)` parses the query (a repeated parameter is 400), the body by media type and `Last-Event-ID`, and writes JSON, empty, attachment, SSE and problem+json answers; `createEngineApiHttpHandler(transport)` adds route matching under `ENGINE_API_PREFIX`, with literal segments before parameters. Source: [http/serve.ts](../../packages/engine-api/src/http/serve.ts).
 - **`@ptbk/engine-api/testing`**: `engineApiClientSuite`, the shared client behaviour suite that the in-memory and fetch clients run, and that the mock engine runs over real HTTP through a relay.
+
+## Member display names
+
+Engines advertising `member-profile@1` expose `GET /me/profile` and `PATCH /me/profile` to the signed-in member.
+A missing name is `null`, distinct from a legacy role or email label in `GET /me`. A fresh registration may carry an
+optional `ownerDisplayNameSuggestion` derived from the verified App account that made its link code. It is an editable
+hint for the first owner, not a credential, and carries no email or dashboard user ID. Re-linking never supplies a hint.
+A member can save a display name or dismiss the first-run suggestion. Both operations are scoped to that member in that
+engine and leave roles, permissions, sessions and passkeys untouched.

@@ -14,6 +14,7 @@ const MOCK_CAPABILITIES = {
     'access-requests': KNOWN_CAPABILITIES.accessRequests,
     'file-scanning': KNOWN_CAPABILITIES.fileScanning,
     members: KNOWN_CAPABILITIES.members,
+    'member-profile': KNOWN_CAPABILITIES.memberProfile,
     'api-tokens': KNOWN_CAPABILITIES.apiTokens,
     audit: KNOWN_CAPABILITIES.audit,
     'book-editor': KNOWN_CAPABILITIES.bookEditor,

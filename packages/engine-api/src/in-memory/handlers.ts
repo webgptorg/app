@@ -74,6 +74,19 @@ function asSeenBy(ctx: HandlerContext, session: Session): Session {
     return { ...session, current: session.id === ctx.actor.sessionId };
 }
 
+function profileOf(ctx: HandlerContext, member = ctx.member) {
+    const preferences = ctx.state.memberProfiles.get(member.id);
+    const placeholder =
+        (member.role === 'owner' && member.displayName === 'Owner') ||
+        member.displayName === 'Invited member' ||
+        (member.dashboardUserId !== null && /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(member.displayName));
+    return {
+        displayName: (preferences?.nameSet ?? !placeholder) ? member.displayName : null,
+        suggestedDisplayName: null,
+        promptDismissed: preferences?.promptDismissed ?? false,
+    };
+}
+
 /** The in-memory engine's behaviour for every route, after the transport checked permission and parsed the input. */
 /** Expert and the engine's other `system` agents are defined by the engine itself; the API changes none of them. */
 const engineOwned = () =>
@@ -88,6 +101,20 @@ export const HANDLERS: Handlers = {
             role: ctx.member.role,
             permissions: [...ctx.permissions],
         }),
+    getMyProfile: (_, ctx) => ok(profileOf(ctx)),
+    updateMyProfile: ({ body }, ctx) => {
+        if ('dismiss' in body) {
+            ctx.state.memberProfiles.set(ctx.member.id, {
+                nameSet: profileOf(ctx).displayName !== null,
+                promptDismissed: true,
+            });
+            return ok(profileOf(ctx));
+        }
+        const member = { ...ctx.member, displayName: body.displayName };
+        ctx.state.members.set(member.id, member);
+        ctx.state.memberProfiles.set(member.id, { nameSet: true, promptDismissed: true });
+        return ok(profileOf(ctx, member));
+    },
     listMyPasskeys: ({ query }, ctx) => {
         const own = [...ctx.state.passkeys.values()].filter(({ memberId }) => memberId === ctx.member.id);
         return page(

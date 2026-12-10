@@ -28,7 +28,9 @@ test.describe('the built bundle under the engine CSP', () => {
     }) => {
         const report = await visit('/');
 
-        await expect(page.getByRole('heading', { level: 1, name: /, Owner$/ })).toBeVisible();
+        await expect(
+            page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)$/u }),
+        ).toBeVisible();
         await expect(page.getByRole('textbox', { name: 'Ask Chatter' })).toBeVisible();
         await expect(page.getByRole('region', { name: /^Needs you( \d+)?$/ })).toBeVisible();
         await expect(page.getByRole('region', { name: /^Working now( \d+)?$/ })).toBeVisible();

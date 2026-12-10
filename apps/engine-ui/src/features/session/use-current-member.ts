@@ -22,7 +22,11 @@ export function useCurrentMember(): CurrentMember {
     return {
         memberId: data.memberId,
         displayName,
-        isDefaultName: displayName !== data.displayName,
+        isDefaultName:
+            displayName !== data.displayName ||
+            (data.role === 'owner' && (data.displayName === 'Owner' || data.displayName === 'Local owner')) ||
+            data.displayName === 'Invited member' ||
+            /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(data.displayName),
         orgId: data.orgId,
         roleLabel: data.role,
         permissions: knownPermissions(data.permissions),
