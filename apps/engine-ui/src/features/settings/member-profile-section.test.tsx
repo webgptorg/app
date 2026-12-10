@@ -1,11 +1,31 @@
 import { KNOWN_CAPABILITIES } from '@ptbk/engine-api';
 import { createInMemoryEngineApiClient } from '@ptbk/engine-api/in-memory';
 import { screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders } from '../../testing/render-with-providers';
 
 describe('the project member profile', () => {
+    it('loads the optional home prompt with the suggested name and greets the member after saving it', async () => {
+        const engineApi = createInMemoryEngineApiClient({
+            member: { displayName: 'Owner', role: 'owner', permissions: [] },
+            capabilities: [KNOWN_CAPABILITIES.memberProfile],
+        });
+        const readProfile = engineApi.me.getProfile.bind(engineApi.me);
+        vi.spyOn(engineApi.me, 'getProfile').mockImplementation(async (signal) => {
+            const response = await readProfile(signal);
+            if (response.kind !== 'ok' || response.data.displayName !== null) return response;
+            return { ...response, data: { ...response.data, suggestedDisplayName: 'Pavol' } };
+        });
+        const { user } = renderWithProviders({ path: '/', engineApi });
+        const input = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Display name' });
+        expect(input.value).toBe('Pavol');
+        await user.click(screen.getByRole('button', { name: 'Save name' }));
+        expect(
+            await screen.findByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening), Pavol$/u }),
+        ).toBeDefined();
+    });
+
     it('saves a name in Settings without requiring member management permission', async () => {
         const engineApi = createInMemoryEngineApiClient({
             member: { displayName: 'Owner', role: 'owner', permissions: [] },

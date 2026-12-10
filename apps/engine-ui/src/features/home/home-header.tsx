@@ -2,8 +2,6 @@ import { Plus } from 'lucide-react';
 
 import { ButtonLink } from '../../app/link';
 import { m } from '../../paraglide/messages';
-import { useCurrentMember } from '../session/use-current-member';
-import { useMemberProfile } from '../session/profile-queries';
 import { useAllows } from '../../app/registry/use-visible-features';
 import { AGENT_WIZARD_REQUIREMENT } from '../agent-wizard/agent-wizard-feature';
 import { useDocumentTitle } from '../shell/document-title';
@@ -18,21 +16,16 @@ export function dayPart(hour: number): DayPart {
 }
 
 export function greeting(name: string | null, part: DayPart): string {
-    switch (part) {
-        case 'morning':
-            return name === null ? m.home_greeting_morning_plain() : m.home_greeting_morning({ name });
-        case 'afternoon':
-            return name === null ? m.home_greeting_afternoon_plain() : m.home_greeting_afternoon({ name });
-        case 'evening':
-            return name === null ? m.home_greeting_evening_plain() : m.home_greeting_evening({ name });
-    }
+    const message = {
+        morning: m.home_greeting_morning,
+        afternoon: m.home_greeting_afternoon,
+        evening: m.home_greeting_evening,
+    }[part]();
+    return name === null ? message : m.home_greeting_named({ greeting: message, name });
 }
 
 /** The home's one heading, greeting the member by name, and a quiet "New agent" for those who may create one. */
-export function HomeHeader({ now }: { readonly now: Date }) {
-    const { displayName, isDefaultName } = useCurrentMember();
-    const { query } = useMemberProfile();
-    const name = query.data === undefined ? (isDefaultName ? null : displayName) : query.data.displayName;
+export function HomeHeader({ now, name }: { readonly now: Date; readonly name: string | null }) {
     const canCreate = useAllows(AGENT_WIZARD_REQUIREMENT);
     useDocumentTitle(m.nav_home());
     return (
