@@ -11,7 +11,6 @@ import { useMemberProfile } from '../session/profile-queries';
 import { useCurrentMember } from '../session/use-current-member';
 import { HomeHeader } from './home-header';
 import { homeVariant } from './home-variant';
-import { UpdateBanner } from './update-banner';
 
 /** Every thread the member can see, newest first: the one list Needs you, Working now and Recent chats all read. */
 export const HOME_CHATS = {} as const;
@@ -21,9 +20,8 @@ export const loadHomeContent = () => import('./home-content');
 export const loadActivityFeed = () => import('./activity/activity-feed');
 const HomeContent = lazy(() => loadHomeContent().then((module) => ({ default: module.HomeContent })));
 const ActivityFeed = lazy(() => loadActivityFeed().then((module) => ({ default: module.ActivityFeed })));
-const OnboardingNotice = lazy(() =>
-    import('../onboarding/onboarding-notice').then((module) => ({ default: module.OnboardingNotice })),
-);
+const UpdateBanner = lazy(() => loadHomeContent().then((module) => ({ default: module.UpdateBanner })));
+const OnboardingNotice = lazy(() => loadHomeContent().then((module) => ({ default: module.OnboardingNotice })));
 const MemberProfilePrompt = lazy(() =>
     import('../settings/member-profile-section').then((module) => ({ default: module.MemberProfileSection })),
 );
@@ -50,7 +48,11 @@ export function HomePage() {
     return (
         <section aria-labelledby="page-title" className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-8 pt-6">
             <HomeHeader now={new Date()} name={greetingName} />
-            {oversees ? <UpdateBanner /> : null}
+            {oversees ? (
+                <Suspense fallback={null}>
+                    <UpdateBanner />
+                </Suspense>
+            ) : null}
             {showOnboarding ? (
                 <Suspense fallback={null}>
                     <OnboardingNotice />

@@ -6,6 +6,10 @@ import { NeedsYou } from './needs-you';
 import { RecentChats } from './recent-chats';
 import { WorkingNow } from './working-now';
 
+// Home already starts this chunk alongside its data. Reuse it for the optional notices above the composer.
+export { OnboardingNotice } from '../onboarding/onboarding-notice';
+export { UpdateBanner } from './update-banner';
+
 export interface HomeContentProps {
     readonly canAsk: boolean;
     readonly chatsVisible: boolean;
