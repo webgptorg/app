@@ -2,7 +2,7 @@ import type { MemberId, OrgId, Permission, Role } from '@ptbk/engine-api';
 import { useSuspenseQuery } from '@tanstack/react-query';
 
 import { useEngineApi } from '../../app/engine-api-context';
-import { memberDisplayName } from './member-display-name';
+import { isDefaultMemberDisplayName, memberDisplayName } from './member-display-name';
 import { knownPermissions } from './permissions';
 import { meQueryOptions } from './session-queries';
 
@@ -18,15 +18,10 @@ export interface CurrentMember {
 
 export function useCurrentMember(): CurrentMember {
     const { data } = useSuspenseQuery(meQueryOptions(useEngineApi()));
-    const displayName = memberDisplayName(data);
     return {
         memberId: data.memberId,
-        displayName,
-        isDefaultName:
-            displayName !== data.displayName ||
-            (data.role === 'owner' && (data.displayName === 'Owner' || data.displayName === 'Local owner')) ||
-            data.displayName === 'Invited member' ||
-            /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(data.displayName),
+        displayName: memberDisplayName(data),
+        isDefaultName: isDefaultMemberDisplayName(data),
         orgId: data.orgId,
         roleLabel: data.role,
         permissions: knownPermissions(data.permissions),
