@@ -246,6 +246,16 @@ The prompt kinds are a fixed vocabulary the UI ships first. The engine composes 
 - Login codes, returned codes and secrets are transient: never logged, audited, put in a draft, Book, chat message, `error` or `diagnostic`. A secret the engine keeps for the project goes where its tools read it (Reborn: the project's ignored `.env`), never into Git.
 - Clients read a prompt of a kind they do not know as `unsupported` (`OnboardingStateReader`): the UI says the step needs a newer UI, names `ptbk onboarding` on the host, and keeps polling.
 
+## Project brief
+
+`project-brief@1` exposes the project's existing Chatter report to its signed engine UI. The Console and engine API read the same latest saved entry. The platform dashboard and heartbeat do not receive the report.
+
+- `GET /api/v1/project-brief` reads `{ brief: { text, at } | null, generating }`. The text is Markdown and `at` is the saved entry's original timestamp, including its offset. A read never schedules work.
+- `POST /api/v1/project-brief/refresh` requests Chatter's normal, coalesced refresh. A pause and unavailable tools behave the same as in the Console. The existing entry stays readable until it is replaced.
+- `POST /api/v1/project-brief/discuss` takes `{ at }` and seeds a new Chatter thread with exactly that saved entry, even if a newer one has arrived. It returns `{ chatId }` and makes no model call.
+
+All three routes require `settings.manage` because the summary is written for the project owner. Discuss also requires `chats.read` and `chats.write`. A report-seeded thread is likewise only available to project managers on the engine API, including its listing and events. Engines without the capability keep the original Home guide.
+
 ## Voice
 
 Capabilities `voice-input@1` and `voice-output@1` (2026-11-20, [voice.ts](../../packages/engine-api/src/capabilities/voice.ts), design and reasons in [voice.md](voice.md)), each on its own. Not rolled out: no engine advertises them yet.

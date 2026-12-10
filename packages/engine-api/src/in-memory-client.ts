@@ -13,6 +13,7 @@ import type { FileScanStatus } from './capabilities/files';
 import { Integration } from './capabilities/integrations';
 import type { IntegrationStatus } from './capabilities/integrations';
 import type { OnboardingState } from './capabilities/onboarding';
+import { ProjectBriefResponse } from './capabilities/project-brief';
 import { AiToolProblem } from './capabilities/ai-tools';
 import type { AiTool } from './capabilities/ai-tools';
 import { RunDetail } from './capabilities/runs';
@@ -73,6 +74,7 @@ import type { HarnessLoginOutcome, OnboardingHarness, OnboardingSeed } from './i
 import type { DashboardRevocationOutcome, NewAccessRequest } from './in-memory/access-requests';
 import { checkBook } from './in-memory/book';
 import { HANDLERS } from './in-memory/handlers';
+import { setProjectBrief } from './in-memory/project-brief';
 import type { HandlerContext } from './in-memory/handlers';
 import { addFile, resolveUploadPolicies, setFileScan } from './in-memory/files';
 import type { FileUploadPolicies, NewFile } from './in-memory/files';
@@ -267,6 +269,8 @@ export interface InMemorySeed {
         readonly engineId?: string;
     };
     readonly settings?: Unbranded<z.input<typeof Settings>>;
+    /** The latest saved owner brief, without triggering a generation on read. */
+    readonly projectBrief?: Unbranded<z.input<typeof ProjectBriefResponse>>;
     readonly security?: Unbranded<z.input<typeof SecurityOverview>>;
     readonly members?: readonly Unbranded<z.input<typeof Member>>[];
     readonly invites?: readonly Unbranded<z.input<typeof Invite>>[];
@@ -546,6 +550,8 @@ export interface InMemoryEngineController {
     updateSecurity(patch: Partial<Unbranded<z.input<typeof SecurityOverview>>>): SecurityOverview;
     /** A thread the engine starts itself (a report, agents talking, a question); announced with `chat.changed`. */
     addChat(chat: InMemorySeedChat): Chat;
+    /** Publish the latest brief, preserving earlier versions for an in-flight Discuss. */
+    setProjectBrief(brief: Unbranded<z.input<typeof ProjectBriefResponse>>): void;
     /**
      * An agent starts a turn in a thread (joining it first if needed): the thread shows it working before it has done
      * anything. `prompt` is what a failed turn is attempted again with; it defaults to the last User message. Throws
@@ -979,6 +985,9 @@ export function createInMemoryEngineCore(options: InMemoryEngineCoreOptions = {}
             const record = replayChat(system, input);
             touch(system, record);
             return chatView(system, record, seedMember.id);
+        },
+        setProjectBrief: (input) => {
+            setProjectBrief(state, ProjectBriefResponse.parse(input));
         },
         startReplyTurn: (chatId, agentId, prompt) => {
             const record = chatRecord(chatId);
@@ -1690,6 +1699,7 @@ function createState(
     // A seed may carry scan results; an engine that does not scan reports none of them.
     const scanning = supports({ capabilities }, KNOWN_CAPABILITIES.fileScanning);
     const files = new Map((seed.files ?? []).map((record) => seedFile(record, scanning)));
+    const projectBrief = ProjectBriefResponse.parse(seed.projectBrief ?? { brief: null, generating: false });
     const state: InMemoryState = {
         orgId: OrgId.parse(seed.orgId ?? 'org-1'),
         engine: EngineInfo.parse({
@@ -1703,6 +1713,8 @@ function createState(
             capabilities,
         }),
         settings,
+        projectBrief,
+        projectBriefHistory: new Map(projectBrief.brief === null ? [] : [[projectBrief.brief.at, projectBrief.brief]]),
         security: SecurityOverview.parse(seed.security ?? defaultSecurity(at)),
         members,
         invites: byId((seed.invites ?? []).map((record) => Invite.parse(record))),

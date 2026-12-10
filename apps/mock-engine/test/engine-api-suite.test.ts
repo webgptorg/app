@@ -209,6 +209,38 @@ describe('the shared engine API client suite, against the mock engine through th
 describe('operations the shared suite leaves out', () => {
     const signal = () => AbortSignal.timeout(10_000);
 
+    it('serves the saved Owner brief and its discussion through the secured relay', async () => {
+        const brief = { at: '2026-12-10T17:28:00+01:00', text: '**Ready for review.**' };
+        const { client } = serveCore({
+            seed: {
+                agents: [
+                    { id: 'builtin-chatter', source: 'Chatter\nPERSONA The project spokesperson.', origin: 'core' },
+                ],
+                projectBrief: { brief, generating: false },
+            },
+        });
+        expect(await client.projectBrief.get(signal())).toMatchObject({
+            kind: 'ok',
+            data: { brief, generating: false },
+        });
+        expect(await client.projectBrief.refresh(signal())).toMatchObject({
+            kind: 'ok',
+            data: { accepted: true },
+        });
+        expect(await client.projectBrief.get(signal())).toMatchObject({
+            kind: 'ok',
+            data: { brief, generating: true },
+        });
+        const discussed = await client.projectBrief.discuss({ at: brief.at }, signal());
+        if (discussed.kind !== 'ok') throw new Error(`Could not discuss the brief: ${discussed.problem.code}`);
+        expect(await client.chats.listEntries(discussed.data.chatId, {}, signal())).toMatchObject({
+            kind: 'ok',
+            data: {
+                items: expect.arrayContaining([expect.objectContaining({ type: 'message', content: brief.text })]),
+            },
+        });
+    });
+
     it('answer through the relay too', async () => {
         const { client } = serveCore({
             seed: {

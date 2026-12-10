@@ -184,11 +184,13 @@ export function BrandRobot({ pose = 'working', size = 'md', className }: BrandRo
 }
 
 export interface RobotGuideProps {
-    /** One short line in Promptbook's voice: what this is, or the next step. */
+    /** A line in Promptbook's voice, or rich content when `rich` is set. */
     readonly children: ReactNode;
     readonly pose?: RobotPose;
     readonly size?: RobotSize;
-    /** The one next step, e.g. a button. */
+    /** Allows block content such as paragraphs, lists and tables inside the bubble. */
+    readonly rich?: boolean;
+    /** The next step, e.g. a button. */
     readonly action?: ReactNode;
     /** `row` puts the bubble beside the robot; `stack` puts it below, centred. */
     readonly layout?: 'row' | 'stack';
@@ -200,25 +202,38 @@ export function RobotGuide({
     children,
     pose = 'working',
     size = 'md',
+    rich = false,
     action,
     layout = 'row',
     className,
 }: RobotGuideProps) {
     const stacked = layout === 'stack';
+    const Bubble = rich ? 'div' : 'p';
+    const Body = rich ? 'div' : 'span';
     return (
-        <div className={cx('flex gap-3', stacked ? 'flex-col items-center text-center' : 'items-center', className)}>
-            <BrandRobot pose={pose} size={size} />
+        <div
+            className={cx(
+                'flex gap-3',
+                stacked ? 'flex-col items-center text-center' : rich ? 'items-start' : 'items-center',
+                className,
+            )}
+        >
+            <BrandRobot pose={pose} size={size} className={rich ? 'shrink-0' : ''} />
             <div className={cx('flex min-w-0 flex-col gap-2', stacked ? 'items-center' : 'items-start')}>
-                <p
+                <Bubble
                     className={cx(
-                        'relative max-w-prose rounded-surface bg-(--brand-guide-bubble) px-3 py-2 text-sm text-(--brand-guide-text)',
+                        'relative min-w-0 max-w-prose rounded-surface bg-(--brand-guide-bubble) px-3 py-2 text-sm text-(--brand-guide-text)',
+                        rich && 'w-full max-w-full',
                         stacked
                             ? 'before:absolute before:-top-1.5 before:left-1/2 before:size-3 before:-translate-x-1/2 before:rotate-45 before:bg-(--brand-guide-bubble)'
-                            : 'before:absolute before:top-1/2 before:-left-1.5 before:size-3 before:-translate-y-1/2 before:rotate-45 before:bg-(--brand-guide-bubble)',
+                            : cx(
+                                  'before:absolute before:-left-1.5 before:size-3 before:rotate-45 before:bg-(--brand-guide-bubble)',
+                                  rich ? 'before:top-4' : 'before:top-1/2 before:-translate-y-1/2',
+                              ),
                     )}
                 >
-                    <span className="relative">{children}</span>
-                </p>
+                    <Body className="relative">{children}</Body>
+                </Bubble>
                 {action === undefined ? null : <div>{action}</div>}
             </div>
         </div>
