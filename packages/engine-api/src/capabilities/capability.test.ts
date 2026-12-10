@@ -58,7 +58,6 @@ describe('supports', () => {
     it('labels capability versions as id@version', () => {
         expect(capabilityLabel(KNOWN_CAPABILITIES.integrations)).toBe('integrations@1');
         expect(Object.values(KNOWN_CAPABILITIES).map(capabilityLabel)).toEqual([
-            'member-profile@1',
             'runs@1',
             'tasks@1',
             'files@1',
@@ -68,6 +67,7 @@ describe('supports', () => {
             'access-requests@1',
             'file-scanning@1',
             'members@1',
+            'member-profile@1',
             'api-tokens@1',
             'audit@1',
             'book-editor@1',

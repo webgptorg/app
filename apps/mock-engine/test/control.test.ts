@@ -190,6 +190,7 @@ describe('control listener: simulation (M-07)', () => {
                 'test-chat@1',
                 'access-requests@1',
                 'members@1',
+                'member-profile@1',
                 'api-tokens@1',
                 'audit@1',
                 'book-editor@1',
