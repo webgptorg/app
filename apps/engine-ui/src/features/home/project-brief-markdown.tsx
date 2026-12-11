@@ -12,7 +12,10 @@ import { EntityChip } from '../entities/entity-chip';
 import { taskListQueryOptions } from '../tasks/tasks-queries';
 import { AGENT_LOOK_PARAMS } from './agent-look-params';
 
-type BookLink = { readonly kind: 'task'; readonly id: TaskId } | { readonly kind: 'chat'; readonly id: ChatId };
+type BookLink =
+    | { readonly kind: 'agent'; readonly id: AgentId }
+    | { readonly kind: 'task'; readonly id: TaskId }
+    | { readonly kind: 'chat'; readonly id: ChatId };
 
 /**
  * Book references in the brief can link only to records the member may already list. A missing or ambiguous name
