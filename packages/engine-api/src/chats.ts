@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { AgentParams } from './agents';
+import { BrowserHelpRequestId } from './capabilities/live';
 import {
     AgentId,
     AiToolId,
@@ -331,9 +332,22 @@ export const TitledEntry = z.strictObject({ type: z.literal('titled'), ...eventF
 export const StatusEntry = z.strictObject({ type: z.literal('status'), ...eventFields, status: ChatStatus });
 /** The thread created or linked a task here (`LINK {name}`); the thread's `tasks` carries its live state. */
 export const LinkedEntry = z.strictObject({ type: z.literal('linked'), ...eventFields, task: TaskName });
+/** A server-recorded pointer to a live handoff, never a viewer session or an action supplied by the model. */
+export const BrowserHelpEntry = z.strictObject({
+    type: z.literal('browser-help'),
+    ...eventFields,
+    requestId: BrowserHelpRequestId,
+});
 
 /** One item of a thread, in the order the engine recorded it. */
-export const ChatEntry = z.discriminatedUnion('type', [Message, JoinedEntry, TitledEntry, StatusEntry, LinkedEntry]);
+export const ChatEntry = z.discriminatedUnion('type', [
+    Message,
+    JoinedEntry,
+    TitledEntry,
+    StatusEntry,
+    LinkedEntry,
+    BrowserHelpEntry,
+]);
 export type ChatEntry = z.infer<typeof ChatEntry>;
 export const ChatEntryPage = pageOf(ChatEntry);
 
@@ -356,10 +370,18 @@ const tolerantEntry = toTolerant(
         z.object({ type: z.literal('titled'), ...eventFields, title: z.string().max(256) }),
         z.object({ type: z.literal('status'), ...eventFields, status: openEnum(CHAT_STATUSES) }),
         z.object({ type: z.literal('linked'), ...eventFields, task: TaskName }),
+        BrowserHelpEntry,
     ]),
 );
 export type ReadChatEntry = z.output<typeof tolerantEntry>;
-const KNOWN_ENTRY_TYPES: ReadonlySet<string> = new Set(['message', 'joined', 'titled', 'status', 'linked']);
+const KNOWN_ENTRY_TYPES: ReadonlySet<string> = new Set([
+    'message',
+    'joined',
+    'titled',
+    'status',
+    'linked',
+    'browser-help',
+]);
 
 /** An entry of a type a newer engine added is skipped, so it never fails the whole page. */
 export const ChatEntryPageReader = z.object({

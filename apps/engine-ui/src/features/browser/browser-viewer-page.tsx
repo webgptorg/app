@@ -1,5 +1,5 @@
 import { KNOWN_CAPABILITIES, LiveSessionId } from '@ptbk/engine-api';
-import type { ChatId, ReadBrowserTab, RunId } from '@ptbk/engine-api';
+import type { ChatId, ReadBrowserTab, RunId, TaskId } from '@ptbk/engine-api';
 import { ActionMenu, BrandMark, Button, EmptyState, IconButton, Skeleton, StatusPill, useToast } from '@ptbk/ui';
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi, useNavigate } from '@tanstack/react-router';
@@ -19,6 +19,8 @@ import { runTitle } from '../runs/run-format';
 import { RunStatusPill } from '../runs/run-status';
 import { runQueryOptions } from '../runs/runs-queries';
 import { Page } from '../shell/page';
+import { taskDisplayName } from '../tasks/task-copy';
+import { taskQueryOptions } from '../tasks/tasks-queries';
 import { siteName } from '../wallet/wallet-origin';
 import { browserKeys, CONTROL_REQUIREMENT, useBrowserTab } from './browser-queries';
 import { viewState, whereLabel } from './browser-labels';
@@ -29,7 +31,7 @@ import { createLiveSession } from './live-session';
 import type { LiveSession, LiveView } from './live-session';
 import { LiveScreen } from './live-screen';
 import { useCurrentLiveSession, useLiveSessions } from './live-sessions';
-import { useHandBack, useTakeControl, useWatchTab } from './use-browser-actions';
+import { useControlTab, useHandBack, useTakeControl, useWatchTab } from './use-browser-actions';
 import { useAgentName } from './use-agent-name';
 import { useLiveView } from './use-live-view';
 
@@ -101,12 +103,18 @@ function LinkedChat({ chatId }: { readonly chatId: ChatId }) {
     );
 }
 
+function LinkedTask({ taskId }: { readonly taskId: TaskId }) {
+    const allowed = useAllows({ capability: KNOWN_CAPABILITIES.tasks, permission: 'tasks.read' });
+    const task = useQuery({ ...taskQueryOptions(useEngineApi(), taskId), enabled: allowed });
+    return task.data === undefined ? null : <EntityChip kind="task" id={taskId} name={taskDisplayName(task.data)} />;
+}
+
 /**
- * Narration from what already exists (ADR 0019): the agent, the chat and the run the tab belongs to, with the run's
+ * Narration from what already exists (ADR 0019): the agent and linked chat, task and run, including the run's
  * own progress line, all kept current by their event streams. A narration channel of its own would slot in here.
  */
 function LinkedWork({ tab, agentName }: { readonly tab: ReadBrowserTab; readonly agentName: string | null }) {
-    if (tab.agentId === null && tab.chatId === null && tab.runId === null) return null;
+    if (tab.agentId === null && tab.chatId === null && tab.taskId === null && tab.runId === null) return null;
     return (
         <div className="flex flex-col gap-2">
             <h2 className="text-xs font-medium text-text-muted">{m.browser_working_on()}</h2>
@@ -115,6 +123,7 @@ function LinkedWork({ tab, agentName }: { readonly tab: ReadBrowserTab; readonly
                     <EntityChip kind="agent" id={tab.agentId} name={agentName ?? tab.agentId} />
                 )}
                 {tab.chatId === null ? null : <LinkedChat chatId={tab.chatId} />}
+                {tab.taskId === null ? null : <LinkedTask taskId={tab.taskId} />}
             </span>
             {tab.runId === null ? null : <LinkedRun runId={tab.runId} />}
         </div>
@@ -133,6 +142,7 @@ function ViewerActions({
     const canControl = useAllows(CONTROL_REQUIREMENT);
     const takeControl = useTakeControl();
     const handBack = useHandBack();
+    const toast = useToast();
     if (view.endReason !== null) return null;
     const signIn = view.session.kind === 'sign-in';
     const controlling = view.mode === 'controlling';
@@ -178,11 +188,19 @@ function ViewerActions({
                     {
                         kind: 'item',
                         id: 'end',
-                        label: controlling ? m.browser_end() : m.browser_stop_watching(),
+                        label: controlling
+                            ? signIn
+                                ? m.browser_end()
+                                : m.browser_give_up_control()
+                            : m.browser_stop_watching(),
                         icon: <X />,
                         tone: 'danger',
                         onSelect: () => {
-                            void session.end();
+                            void session.end().then((ended) => {
+                                if (!ended && controlling && !signIn) {
+                                    toast.show({ tone: 'danger', title: m.browser_give_up_failed() });
+                                }
+                            });
                         },
                     },
                 ]}
@@ -201,6 +219,8 @@ function Viewer({ session, dedicated }: { readonly session: LiveSession; readonl
     const tab = useBrowserTab(session.tabId);
     const agentName = useAgentName(tab?.agentId ?? null);
     const watchAgain = useWatchTab();
+    const controlAgain = useControlTab();
+    const canControl = useAllows(CONTROL_REQUIREMENT);
     const hintId = useId();
     const state = viewState(view);
     const signIn = view.session.kind === 'sign-in';
@@ -209,6 +229,11 @@ function Viewer({ session, dedicated }: { readonly session: LiveSession; readonl
     if (signIn) title = m.browser_title_sign_in({ site });
     else if (agentName !== null) title = m.browser_title_agent({ agent: agentName });
     const ended = view.endReason !== null;
+    const expectedRequestId = view.session.helpRequestId;
+    const canControlAgain =
+        canControl &&
+        tab?.agentState === 'waiting' &&
+        (expectedRequestId === null ? tab.helpRequestId === null : tab.helpRequestId === expectedRequestId);
     useEffect(() => {
         const previousTitle = document.title;
         document.title = `${title} · Promptbook`;
@@ -224,9 +249,11 @@ function Viewer({ session, dedicated }: { readonly session: LiveSession; readonl
             return;
         }
         // The same engine attachment may have only one channel; release this one before the popup attaches.
-        popup.onClose(() => {
-            void engineApi.browser.end(session.id, AbortSignal.timeout(15_000)).catch(() => undefined);
-        });
+        if (signIn) {
+            popup.onClose(() => {
+                void engineApi.browser.end(session.id, AbortSignal.timeout(15_000)).catch(() => undefined);
+            });
+        }
         sessions.detach(session.id);
         void navigate({ to: '/', replace: true });
     }
@@ -275,7 +302,19 @@ function Viewer({ session, dedicated }: { readonly session: LiveSession; readonl
                         : m.browser_canvas_label({ where: whereLabel(view.origin) })
                 }
                 endAction={
-                    signIn ? null : (
+                    signIn ? null : canControlAgain ? (
+                        <Button
+                            loading={controlAgain.isPending}
+                            onClick={() => {
+                                controlAgain.mutate({
+                                    tabId: session.tabId,
+                                    ...(expectedRequestId === null ? {} : { expectedRequestId }),
+                                });
+                            }}
+                        >
+                            {m.browser_take_control()}
+                        </Button>
+                    ) : (
                         <Button
                             loading={watchAgain.isPending}
                             onClick={() => {
@@ -292,7 +331,9 @@ function Viewer({ session, dedicated }: { readonly session: LiveSession; readonl
                     {ended || view.blocked !== null
                         ? null
                         : view.mode === 'controlling'
-                          ? m.browser_hint_controlling()
+                          ? signIn
+                              ? m.browser_hint_controlling()
+                              : m.browser_hint_agent_controlling()
                           : m.browser_hint_watching()}
                 </span>
                 <div className="flex items-center gap-3">
@@ -300,7 +341,10 @@ function Viewer({ session, dedicated }: { readonly session: LiveSession; readonl
                     <span className="max-sm:hidden">{m.browser_trust()}</span>
                     {tab === undefined ||
                     signIn ||
-                    (tab.agentId === null && tab.chatId === null && tab.runId === null) ? null : (
+                    (tab.agentId === null &&
+                        tab.chatId === null &&
+                        tab.taskId === null &&
+                        tab.runId === null) ? null : (
                         <details className="relative">
                             <summary className="cursor-pointer font-medium">{m.browser_working_on()}</summary>
                             <div className="absolute right-0 bottom-full z-10 mb-2 w-72 rounded-surface border border-hairline bg-surface p-3 shadow-lg">
