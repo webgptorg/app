@@ -1,5 +1,5 @@
 import type { ReadChat } from '@ptbk/engine-api';
-import { Button, RelativeTime, RobotGuide, Skeleton, useToast } from '@ptbk/ui';
+import { BrandRobot, Button, RelativeTime, Skeleton, useToast } from '@ptbk/ui';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useRef } from 'react';
@@ -101,36 +101,34 @@ export function ProjectBriefSlot({ chats, canDiscuss, canShowAskShortcut }: Proj
     }
 
     return (
-        <section aria-label={m.home_project_brief_title()} data-home-project-brief>
-            <RobotGuide
-                size="sm"
-                rich
-                action={
-                    <div className="flex flex-wrap items-center gap-2">
-                        {canDiscuss ? (
-                            <Button
-                                size="sm"
-                                variant="primary"
-                                disabled={busy}
-                                onClick={() => {
-                                    runAction(() => discuss.mutateAsync(brief.at));
-                                }}
-                            >
-                                {m.home_project_brief_discuss()}
-                            </Button>
-                        ) : null}
-                        {refreshAction}
-                        <span className="text-xs text-text-muted" role="status">
-                            {generating ? m.home_project_brief_generating() : null}
-                        </span>
+        <section aria-label={m.home_project_brief_title()} className="flex items-start gap-3" data-home-project-brief>
+            <BrandRobot size="sm" className="shrink-0" />
+            <div className="flex min-w-0 flex-col items-start gap-2">
+                <div className="relative w-full min-w-0 max-w-full rounded-surface bg-(--brand-guide-bubble) px-3 py-2 text-sm text-(--brand-guide-text) before:absolute before:top-4 before:-left-1.5 before:size-3 before:rotate-45 before:bg-(--brand-guide-bubble)">
+                    <div className="relative flex min-w-0 flex-col gap-2">
+                        <RelativeTime value={new Date(brief.at)} className="text-xs text-text-muted tabular-nums" />
+                        <ProjectBriefMarkdown text={brief.text} chats={chats} />
                     </div>
-                }
-            >
-                <div className="flex min-w-0 flex-col gap-2">
-                    <RelativeTime value={new Date(brief.at)} className="text-xs text-text-muted tabular-nums" />
-                    <ProjectBriefMarkdown text={brief.text} chats={chats} />
                 </div>
-            </RobotGuide>
+                <div className="flex flex-wrap items-center gap-2">
+                    {canDiscuss ? (
+                        <Button
+                            size="sm"
+                            variant="primary"
+                            disabled={busy}
+                            onClick={() => {
+                                runAction(() => discuss.mutateAsync(brief.at));
+                            }}
+                        >
+                            {m.home_project_brief_discuss()}
+                        </Button>
+                    ) : null}
+                    {refreshAction}
+                    <span className="text-xs text-text-muted" role="status">
+                        {generating ? m.home_project_brief_generating() : null}
+                    </span>
+                </div>
+            </div>
         </section>
     );
 }
