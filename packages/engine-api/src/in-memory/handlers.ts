@@ -9,7 +9,7 @@ import type { Session } from '../sessions';
 import { ACTIVITY_HANDLERS, canSeeEvent } from './activity';
 import { verifyAuditChain } from './audit-chain';
 import { checkBook } from './book';
-import { FILE_HANDLERS } from './files';
+import { bindChatAttachments, canSeeFileThread, FILE_HANDLERS } from './files';
 import { INTEGRATION_HANDLERS } from './integrations';
 import { PROJECT_BRIEF_HANDLERS } from './project-brief';
 import { agentRecord, fail, invalid, liveAgent, notFound, ok, page, sortBy, sortParam, time, within } from './kit';
@@ -399,16 +399,23 @@ export const HANDLERS: Handlers = {
     sendChatMessage: ({ params, body }, ctx) => {
         const record = visibleThread(ctx, params.chatId);
         if (!record) return notFound('chat');
-        const keyed = requestKeyOf(ctx, record.id, body.requestKey, { content: body.content, replyTo: body.replyTo });
+        const keyed = requestKeyOf(ctx, record.id, body.requestKey, {
+            content: body.content,
+            replyTo: body.replyTo,
+            fileIds: body.fileIds,
+        });
         if (keyed.kind === 'reused') return fail('request-key-reused');
         if (keyed.kind === 'repeat') {
             const earlier = ctx.state.messages.get(keyed.id);
             return earlier ? ok({ message: earlier }) : notFound('message');
         }
+        const attachments = bindChatAttachments(ctx, record.id, body.fileIds);
+        if (attachments.kind === 'problem') return attachments;
         const answered = answeredQuestion(record, body.replyTo);
         const message = appendMessage(ctx, record, {
             author: USER,
             content: body.content,
+            attachments: attachments.data,
             status: 'completed',
             createdBy: ctx.member.id,
         });
@@ -673,8 +680,16 @@ async function* streamEvents(ctx: HandlerContext, start: number): AsyncIterable<
         }
         after = record.seq;
         if (!canSeeEvent(ctx.permissions, record.event)) continue;
-        const thread = record.event.type === 'chat.changed' ? ctx.state.chats.get(record.event.chatId) : undefined;
+        const { event } = record;
+        const thread = event.type === 'chat.changed' ? ctx.state.chats.get(event.chatId) : undefined;
         if (thread !== undefined && !canSeeThread(ctx, thread)) continue;
-        yield { id: record.id, event: record.event };
+        const fileId =
+            event.type === 'file.changed'
+                ? event.fileId
+                : event.type === 'activity' && 'fileId' in event.activity
+                  ? event.activity.fileId
+                  : undefined;
+        if (fileId !== undefined && !canSeeFileThread(ctx, fileId)) continue;
+        yield { id: record.id, event };
     }
 }

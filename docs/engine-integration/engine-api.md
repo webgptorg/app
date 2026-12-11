@@ -82,6 +82,12 @@ A chat is the engine's thread, its `CHAT` Book (Reborn `specs/cli/chats.md`): me
 - **Read and seen**: `POST /chats/{chatId}/read` sets the caller's `unread` to 0. `POST /chats/{chatId}/seen` with `{ messageIds }` marks the questions in those displayed messages seen for everyone; it answers nothing, resolves nothing and is idempotent. Both need only `chats.read`.
 - **Attention**: `unread` is not a demand; `questions` is. A thread needs the User while it has questions, and an unseen one is the stronger signal. Seen and answered are separate: a seen question keeps waiting until a saved answer (or its agent withdrawing it) removes it.
 
+#### Chat attachments
+
+An engine that advertises `chat-attachments@1` serves the upload, upload policy, metadata, download and draft deletion routes without needing the full `files@1` inventory. On a chat-only file service these routes handle only chat attachments. The client uploads each file to `POST /files` with purpose `attachment` and no `agentId`, then includes the returned IDs as `fileIds` in the same `POST /chats/{chatId}/messages` it uses for text. The field is optional. When present it must contain 1–10 distinct IDs and allows empty `content`. The file IDs are part of the idempotency check. Engines without the capability still accept the original text-only request.
+
+Every referenced file must be an attachment upload by the sending member, unbound or already in this thread. The engine requires `files.write` in addition to `chats.write` and refuses the whole message if any file doesn't qualify. A missing, foreign, wrong-purpose or differently bound ID answers 404 `not-found`. An infected file answers 409 `file-infected`. The saved message includes ordered `attachments: [{ id, name }]` so later reads can show the same files without parsing the message text. Downloads use the usual `files.read` route and are served as attachments, never embedded.
+
 #### What agents do in a thread
 
 Added 2026-11-13 (C-14). A thread shows what its agents are doing, not only what they wrote. Every field below is required in what the engine sends; the UI's readers default each one (`null`, `[]`) for an engine that predates them.

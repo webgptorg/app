@@ -66,7 +66,7 @@ async function runAgainstMock(
         // optional file scanning switched on so its checks run too.
         command: mockEngineCommand(
             `MOCK_SCENARIO=small-team MOCK_SEED=1 MOCK_VOICE=${voice} ` +
-                'MOCK_CAPABILITIES=runs,tasks,files,triggers,integrations,test-chat,access-requests,file-scanning,' +
+                'MOCK_CAPABILITIES=runs,tasks,files,chat-attachments,triggers,integrations,test-chat,access-requests,file-scanning,' +
                 'members,api-tokens,audit,book-editor,agent-management,onboarding,wallet,ai-tools,updates,notifications,project-brief',
         ),
         suites: [ENGINE_API_PLATFORM_SUITE],

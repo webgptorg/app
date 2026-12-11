@@ -1,6 +1,6 @@
 import { AgentId } from '@ptbk/engine-api';
 import { Badge, Button, Spinner } from '@ptbk/ui';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import type { ReactNode, Ref } from 'react';
 
 import { cx } from '../../app/cx';
@@ -21,6 +21,10 @@ import { RecheckCard, WaitingCard } from './reply-status-card';
 import { StepsCard } from './steps-card';
 import { TaskCard } from './task-card';
 import { DayDivider, TurnTime } from './thread-time';
+
+const MessageAttachments = lazy(() =>
+    import('./message-attachments').then((module) => ({ default: module.MessageAttachments })),
+);
 
 /** A row this recent arrived while the thread was open; older ones (a reload, scrolling back) appear without motion. */
 const FRESH_MS = 15_000;
@@ -192,6 +196,7 @@ export interface MessageRowProps {
     readonly onRetry: () => void;
     /** Answers this row's question with one of its choices; absent for members who may not write. */
     readonly onAnswer?: ((messageId: string, choice: string) => void) | undefined;
+    readonly canDownloadAttachments?: boolean | undefined;
     /** `data-index` for the virtualiser's measurement; absent when every row is mounted. */
     readonly index?: number;
     readonly ref?: Ref<HTMLElement>;
@@ -203,6 +208,7 @@ function MessageBody({
     showAuthor,
     onRetry,
     onAnswer,
+    canDownloadAttachments = false,
     index,
     ref,
 }: MessageRowProps & { readonly view: MessageView }) {
@@ -221,6 +227,15 @@ function MessageBody({
             </div>
         );
     const text = view.markdown ? <MessageMarkdown source={view.text} /> : <PlainText text={view.text} />;
+    const attachments =
+        view.attachments === undefined || view.attachments.length === 0 ? null : (
+            <Suspense fallback={null}>
+                <MessageAttachments
+                    attachments={view.attachments}
+                    canDownload={canDownloadAttachments && view.createdAt !== null}
+                />
+            </Suspense>
+        );
     const typing = view.state === 'streaming' && view.text === '';
 
     return (
@@ -260,7 +275,8 @@ function MessageBody({
                             (view.state === 'pending' || view.state === 'unconfirmed') && 'opacity-70',
                         )}
                     >
-                        {text}
+                        {view.text === '' && attachments !== null ? null : text}
+                        {attachments}
                     </div>
                     {status}
                 </>
@@ -293,6 +309,7 @@ function MessageBody({
                             <Choices view={view} onAnswer={onAnswer} />
                         </div>
                     )}
+                    {attachments}
                     {status}
                 </AgentTurn>
             )}

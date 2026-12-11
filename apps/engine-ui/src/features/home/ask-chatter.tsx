@@ -1,4 +1,4 @@
-import type { ChatId } from '@ptbk/engine-api';
+import type { ChatId, FileId } from '@ptbk/engine-api';
 import { useToast } from '@ptbk/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
@@ -6,6 +6,8 @@ import { useRef, useState } from 'react';
 
 import { useEngineApi } from '../../app/engine-api-context';
 import { m } from '../../paraglide/messages';
+import { useChatAttachmentUpload } from '../chat/chat-attachments';
+import type { ChatAttachment } from '../chat/chat-attachments';
 import { chatKeys } from '../chat/chat-keys';
 import { Composer } from '../chat/composer';
 import { isRefusal, newRequestKey, refusalTitle } from '../chat/send-delivery';
@@ -14,6 +16,7 @@ const START_TIMEOUT_MS = 30_000;
 
 interface Attempt {
     readonly content: string;
+    readonly fileIds: readonly FileId[];
     readonly chatKey: string;
     readonly messageKey: string;
     /** The thread the first try created, so a retry sends into it instead of opening a second one. */
@@ -25,7 +28,10 @@ interface Attempt {
  * streams. A try without a clear answer goes again under the same request keys, so it can open neither a second
  * thread nor a second copy of the message.
  */
-function useAskChatter(): { readonly ask: (content: string) => Promise<boolean>; readonly asking: boolean } {
+function useAskChatter(): {
+    readonly ask: (content: string, attachments?: readonly ChatAttachment[]) => Promise<boolean>;
+    readonly asking: boolean;
+} {
     const engineApi = useEngineApi();
     const queryClient = useQueryClient();
     const navigate = useNavigate();
@@ -33,10 +39,18 @@ function useAskChatter(): { readonly ask: (content: string) => Promise<boolean>;
     const [asking, setAsking] = useState(false);
     const unclear = useRef<Attempt | null>(null);
 
-    const ask = async (content: string): Promise<boolean> => {
-        const previous = unclear.current?.content === content ? unclear.current : null;
+    const ask = async (content: string, attachments: readonly ChatAttachment[] = []): Promise<boolean> => {
+        const fileIds = attachments.map(({ id }) => id);
+        const pending = unclear.current;
+        const previous =
+            pending?.content === content &&
+            pending.fileIds.length === fileIds.length &&
+            pending.fileIds.every((id, index) => id === fileIds[index])
+                ? pending
+                : null;
         let attempt: Attempt = previous ?? {
             content,
+            fileIds,
             chatKey: newRequestKey(),
             messageKey: newRequestKey(),
             chatId: null,
@@ -68,7 +82,7 @@ function useAskChatter(): { readonly ask: (content: string) => Promise<boolean>;
             }
             const sent = await engineApi.chats.sendMessage(
                 chatId,
-                { content, requestKey: attempt.messageKey },
+                { content, requestKey: attempt.messageKey, ...(fileIds.length === 0 ? {} : { fileIds }) },
                 AbortSignal.timeout(START_TIMEOUT_MS),
             );
             void queryClient.invalidateQueries({ queryKey: chatKeys.lists() });
@@ -95,6 +109,7 @@ function useAskChatter(): { readonly ask: (content: string) => Promise<boolean>;
 /** Home's first move: ask Chatter anything, in the same composer the chat uses. */
 export function AskChatter() {
     const { ask, asking } = useAskChatter();
+    const uploadAttachment = useChatAttachmentUpload();
     return (
         <Composer
             label={m.home_ask_label()}
@@ -102,6 +117,7 @@ export function AskChatter() {
             placeholder={m.home_ask_placeholder()}
             busy={asking}
             onSend={ask}
+            uploadAttachment={uploadAttachment}
             className="w-full"
         />
     );

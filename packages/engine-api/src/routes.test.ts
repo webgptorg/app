@@ -217,7 +217,7 @@ describe('capability routes', () => {
                     : [route.capability?.id],
             ),
         );
-        // `file-scanning` adds no route: it changes what `files@1` reports; `live-video` will extend live audio.
+        // These capabilities extend existing routes without adding any of their own.
         expect([...covered].sort()).toEqual(
             [...Object.values(KNOWN_CAPABILITIES), ...Object.values(RESERVED_CAPABILITIES)]
                 .filter((ref) => ref !== KNOWN_CAPABILITIES.fileScanning && ref !== RESERVED_CAPABILITIES.liveVideo)

@@ -10,6 +10,7 @@ import type {
 } from '@ptbk/engine-api';
 
 import { m } from '../../paraglide/messages';
+import type { ChatAttachment } from './chat-attachments';
 import type { ChatSessionState } from './chat-session';
 import { flattenedProgress, parseFlattenedSteps } from './progress-fallback';
 
@@ -27,6 +28,7 @@ export interface MessageView {
     /** `null` while the engine has not saved it yet. */
     readonly createdAt: string | null;
     readonly text: string;
+    readonly attachments?: readonly ChatAttachment[];
     /** Only a completed agent message is rendered as markdown; everything else, a partial reply too, is plain text. */
     readonly markdown: boolean;
     readonly state: MessageState;
@@ -354,6 +356,7 @@ export function threadViews(
             createdAt: entry.createdAt,
             // Live text while streaming; once the stream is gone, the engine's copy if it kept one.
             text: followed && (followedState === 'streaming' || entry.content === '') ? reply.text : stored,
+            ...(entry.attachments === undefined ? {} : { attachments: entry.attachments }),
             markdown: !followed && entry.author.kind !== 'user' && entry.status === 'completed',
             state: followed ? followedState : storedState(entry),
             retry: followed && (phase === 'interrupted' || (phase === 'error' && options.canSendAgain)),
@@ -400,6 +403,7 @@ export function threadViews(
             createdBy: options.memberId,
             createdAt: null,
             text: session.outgoing,
+            ...(session.lastAttachments.length === 0 ? {} : { attachments: session.lastAttachments }),
             markdown: false,
             state: unconfirmed ? 'unconfirmed' : 'pending',
             retry: unconfirmed,

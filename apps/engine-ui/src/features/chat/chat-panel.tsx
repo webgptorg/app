@@ -15,6 +15,7 @@ import { BrowserTabsSlot } from '../browser/browser-slots';
 import { ENTITY_REQUIREMENTS } from '../entities/entity-chip';
 import { useCurrentMember } from '../session/use-current-member';
 import { usePermissions } from '../session/use-permissions';
+import { useChatAttachmentUpload } from './chat-attachments';
 import { entriesInOrder } from './chat-cache';
 import { chatKeys } from './chat-keys';
 import { chatEntriesQueryOptions } from './chat-queries';
@@ -90,12 +91,17 @@ export function ChatPanel({ chat, canWrite, fill = false, showBrowserTabs = fals
         if (isQuestionTarget && !targetLoaded && nextCursor != null && !isFetching && !isError) void fetchNextPage();
     }, [isQuestionTarget, targetLoaded, nextCursor, isFetching, isError, fetchNextPage]);
     const { can } = usePermissions();
+    const uploadAttachment = useChatAttachmentUpload();
     const projectAgents = useQuery({
         ...agentListQueryOptions(engineApi, { sort: 'name', limit: MENTIONABLE_AGENTS }),
         enabled: can('agents.read'),
     });
     const canOpenTasks = useAllows({ capability: KNOWN_CAPABILITIES.tasks, permission: 'tasks.read' });
     const canOpenAgents = useAllows(ENTITY_REQUIREMENTS.agent);
+    const canDownloadAttachments = useAllows({
+        capability: KNOWN_CAPABILITIES.chatAttachments,
+        permission: 'files.read',
+    });
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     // Persists across sends; ThreadPage keys this panel by thread, so it never follows the member elsewhere.
     const [addressee, setAddressee] = useState<ComposerAgent | null>(null);
@@ -229,6 +235,7 @@ export function ChatPanel({ chat, canWrite, fill = false, showBrowserTabs = fals
                 }}
                 onRetry={session.retry}
                 onSeen={markSeen}
+                canDownloadAttachments={canDownloadAttachments}
                 {...(canWrite ? { onAnswer: answer } : {})}
                 onJumpedToLatest={() => {
                     textareaRef.current?.focus();
@@ -262,7 +269,8 @@ export function ChatPanel({ chat, canWrite, fill = false, showBrowserTabs = fals
                         : session.state.phase === 'stopping'
                           ? { stop: 'stopping' as const }
                           : {})}
-                    onSend={(content) => session.send(content)}
+                    onSend={(content, attachments) => session.send(content, undefined, attachments)}
+                    uploadAttachment={uploadAttachment}
                     onStop={stop}
                     mentionables={mentionables}
                     addressee={addressee}

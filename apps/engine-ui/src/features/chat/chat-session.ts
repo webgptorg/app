@@ -1,5 +1,7 @@
 import type { MessageId } from '@ptbk/engine-api';
 
+import type { ChatAttachment } from './chat-attachments';
+
 /**
  * Where the panel's send and the reply it follows stand. `sending` waits for the engine to accept the message;
  * `stopping` waits for the cancel call; `interrupted` means the stream dropped while the reply may still be
@@ -24,6 +26,7 @@ export interface ChatSessionState {
     readonly reply: FollowedReply | null;
     /** What Retry sends again after a failed reply. */
     readonly lastSent: string | null;
+    readonly lastAttachments: readonly ChatAttachment[];
     /** Text streamed for replies that ended without the engine keeping it (a stopped reply may come back empty). */
     readonly partials: ReadonlyMap<string, string>;
     /** Replies that completed while this panel followed them; the live region announces each one once. */
@@ -31,7 +34,7 @@ export interface ChatSessionState {
 }
 
 export type ChatSessionAction =
-    | { readonly type: 'send'; readonly content: string }
+    | { readonly type: 'send'; readonly content: string; readonly attachments?: readonly ChatAttachment[] }
     | { readonly type: 'send-failed' }
     | { readonly type: 'send-unconfirmed' }
     | { readonly type: 'send-recheck' }
@@ -53,6 +56,7 @@ export const INITIAL_CHAT_SESSION: ChatSessionState = {
     outgoing: null,
     reply: null,
     lastSent: null,
+    lastAttachments: [],
     partials: new Map(),
     completedCount: 0,
 };
@@ -75,7 +79,14 @@ export function chatSessionReducer(state: ChatSessionState, action: ChatSessionA
         case 'send':
             return isReplyActive(state.phase)
                 ? state
-                : { ...state, phase: 'sending', outgoing: action.content, reply: null, lastSent: action.content };
+                : {
+                      ...state,
+                      phase: 'sending',
+                      outgoing: action.content,
+                      reply: null,
+                      lastSent: action.content,
+                      lastAttachments: action.attachments ?? [],
+                  };
         case 'send-failed':
         case 'send-arrived':
             return { ...state, phase: 'idle', outgoing: null };

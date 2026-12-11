@@ -118,6 +118,8 @@ export interface InMemoryState {
     readonly passkeys: Map<string, Passkey>;
     readonly sessions: Map<string, Session>;
     readonly files: Map<string, FileRecord>;
+    /** Keep owner-only file activity and buffered events private after the attachment is deleted. */
+    readonly deletedReportFileIds: Set<string>;
     readonly uploadPolicies: Readonly<Record<FilePurpose, FileUploadPolicy>>;
     readonly runs: Map<string, RunDetail>;
     readonly tasks: Map<string, TaskRecord>;

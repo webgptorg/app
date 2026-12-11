@@ -1784,6 +1784,7 @@ function createState(
             ).map((record) => Session.parse(record)),
         ),
         files,
+        deletedReportFileIds: new Set(),
         uploadPolicies: resolveUploadPolicies(uploadPolicies),
         runs: byId((seed.runs ?? []).map((record) => seedRun(record, files))),
         tasks: new Map(

@@ -3538,7 +3538,7 @@
       "post": {
         "operationId": "sendChatMessage",
         "summary": "Write in a thread as the User; agents answer with entries of their own",
-        "description": "The User joins first if it is not a member yet. A repeated `requestKey` answers the original message and saves nothing.",
+        "description": "The User joins first if it is not a member yet. A repeated `requestKey` answers the original message and saves nothing. With `chat-attachments@1` and `files.write`, the message may name 1–10 previously uploaded attachment files in `fileIds`. The text may be empty only when files are attached.",
         "tags": ["chats"],
         "x-required-permission": "chats.write",
         "parameters": [
@@ -3560,8 +3560,15 @@
                 "properties": {
                   "content": {
                     "type": "string",
-                    "minLength": 1,
                     "maxLength": 65536
+                  },
+                  "fileIds": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/FileId"
+                    }
                   },
                   "requestKey": {
                     "type": "string",
@@ -3622,8 +3629,8 @@
             }
           },
           "404": {
-            "description": "Problem: `not-found`.",
-            "x-problem-codes": ["not-found"],
+            "description": "Problem: `capability-not-supported`, `not-found`.",
+            "x-problem-codes": ["capability-not-supported", "not-found"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3633,8 +3640,8 @@
             }
           },
           "409": {
-            "description": "Problem: `request-key-reused`.",
-            "x-problem-codes": ["request-key-reused"],
+            "description": "Problem: `file-infected`, `request-key-reused`.",
+            "x-problem-codes": ["file-infected", "request-key-reused"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9310,6 +9317,11 @@
           "version": 1,
           "label": "files@1"
         },
+        "x-alternate-capability": {
+          "id": "chat-attachments",
+          "version": 1,
+          "label": "chat-attachments@1"
+        },
         "requestBody": {
           "required": true,
           "content": {
@@ -9634,6 +9646,11 @@
           "version": 1,
           "label": "files@1"
         },
+        "x-alternate-capability": {
+          "id": "chat-attachments",
+          "version": 1,
+          "label": "chat-attachments@1"
+        },
         "parameters": [
           {
             "name": "purpose",
@@ -9720,6 +9737,17 @@
               }
             }
           },
+          "415": {
+            "description": "Problem: `unsupported-media-type`.",
+            "x-problem-codes": ["unsupported-media-type"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Problem: `rate-limited`.",
             "x-problem-codes": ["rate-limited"],
@@ -9766,6 +9794,11 @@
           "id": "files",
           "version": 1,
           "label": "files@1"
+        },
+        "x-alternate-capability": {
+          "id": "chat-attachments",
+          "version": 1,
+          "label": "chat-attachments@1"
         },
         "parameters": [
           {
@@ -9876,6 +9909,11 @@
           "id": "files",
           "version": 1,
           "label": "files@1"
+        },
+        "x-alternate-capability": {
+          "id": "chat-attachments",
+          "version": 1,
+          "label": "chat-attachments@1"
         },
         "parameters": [
           {
@@ -10115,6 +10153,11 @@
           "id": "files",
           "version": 1,
           "label": "files@1"
+        },
+        "x-alternate-capability": {
+          "id": "chat-attachments",
+          "version": 1,
+          "label": "chat-attachments@1"
         },
         "parameters": [
           {
@@ -27832,6 +27875,26 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 1000
+            }
+          },
+          "attachments": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/FileId"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                }
+              },
+              "required": ["id", "name"],
+              "additionalProperties": false
             }
           },
           "author": {

@@ -97,6 +97,62 @@ describe('project-brief@1 in the in-memory engine', () => {
         }
     });
 
+    it('hides attachments and their activity when they belong to the owner-only discussion', async () => {
+        const { owner, without, controller } = setup();
+        const reader = without('settings.manage');
+        controller.setProjectBrief({ brief: FIRST, generating: false });
+        const { chatId } = unwrap(await owner.projectBrief.discuss({ at: FIRST.at }, signal()));
+        const sharedChat = unwrap(await owner.chats.create({}, signal()));
+        const upload = async (name: string) =>
+            unwrap(await owner.files.upload({ name, purpose: 'attachment', file: new Blob([name]) }, signal()));
+        const privateFile = await upload('owner-review.txt');
+        const sharedFile = await upload('team-review.txt');
+        const events = unwrap(await reader.events.stream({}, signal()));
+        const iterator = events[Symbol.asyncIterator]();
+
+        try {
+            unwrap(await owner.chats.sendMessage(chatId, { content: '', fileIds: [privateFile.id] }, signal()));
+            expect(unwrap(await owner.files.get(privateFile.id, signal())).chatId).toBe(chatId);
+            expect(unwrap(await owner.files.stats({}, signal())).byPurpose.attachment).toBe(2);
+
+            for (const result of [
+                await reader.files.get(privateFile.id, signal()),
+                await reader.files.listVersions(privateFile.id, {}, signal()),
+                await reader.files.download(privateFile.id, {}, signal()),
+                await reader.files.delete(privateFile.id, signal()),
+            ]) {
+                expect(result).toMatchObject({ kind: 'problem', problem: { code: 'not-found' } });
+            }
+            expect(unwrap(await reader.files.list({}, signal())).items.map(({ id }) => id)).toEqual([sharedFile.id]);
+            expect(unwrap(await reader.files.stats({}, signal())).byPurpose.attachment).toBe(1);
+
+            unwrap(await owner.files.delete(privateFile.id, signal()));
+            unwrap(await owner.chats.sendMessage(sharedChat.id, { content: '', fileIds: [sharedFile.id] }, signal()));
+            for (;;) {
+                const next = await iterator.next();
+                if (next.done === true) throw new Error('No file update');
+                const { event } = next.value;
+                if (event.type === 'file.changed') {
+                    expect(event.fileId).toBe(sharedFile.id);
+                    break;
+                }
+                if (event.type === 'activity' && 'fileId' in event.activity) {
+                    expect(event.activity.fileId).not.toBe(privateFile.id);
+                }
+            }
+
+            const activity = unwrap(await reader.activity.list({ kind: 'file.' }, signal()));
+            expect(
+                activity.items.flatMap((item) =>
+                    item.kind === 'known' && 'fileId' in item.activity ? [item.activity.fileId] : [],
+                ),
+            ).toEqual([sharedFile.id]);
+            expect(unwrap(await reader.files.get(sharedFile.id, signal())).chatId).toBe(sharedChat.id);
+        } finally {
+            await iterator.return?.();
+        }
+    });
+
     it('hides the owner-only discussion from ordinary chat reads, writes, lists and events', async () => {
         const { owner, without, controller } = setup();
         const reader = without('settings.manage');
