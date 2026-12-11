@@ -2,6 +2,7 @@ import type { Agent } from '../agents';
 import type { BrowserHelpRequestId } from '../capabilities/live';
 import type {
     Chat,
+    ChatAttachment,
     ChatEntry,
     ChatStatus,
     ChatTask,
@@ -259,6 +260,7 @@ export function setStatus(ctx: EngineContext, record: ChatRecord, status: ChatSt
 export interface NewMessage {
     readonly author: ParticipantRef;
     readonly content: string;
+    readonly attachments?: readonly ChatAttachment[];
     readonly status: Message['status'];
     readonly createdBy?: MemberId | null;
     readonly choices?: readonly string[];
@@ -275,6 +277,7 @@ export function appendMessage(ctx: EngineContext, record: ChatRecord, input: New
         chatId: record.id,
         author: input.author,
         content: input.content,
+        ...(input.attachments?.length ? { attachments: [...input.attachments] } : {}),
         status: input.status,
         createdBy: input.createdBy ?? null,
         createdAt: ctx.now(),

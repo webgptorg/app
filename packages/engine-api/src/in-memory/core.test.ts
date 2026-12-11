@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { createEngineApiClient } from '../client';
 import type { EngineApiClient, EngineApiResponse } from '../client';
-import { ClientInfo, MemberId, SessionId } from '../common';
+import { KNOWN_CAPABILITIES } from '../capabilities/capability';
+import { ClientInfo, FileId, MemberId, SessionId } from '../common';
 import type { ReadEngineEvent } from '../events';
 import { createInMemoryEngineCore } from '../in-memory-client';
 import type { Authorizer, InMemoryEngineCoreOptions } from '../in-memory-client';
@@ -124,6 +125,106 @@ function steppedSleep() {
         },
     };
 }
+
+describe('chat attachments', () => {
+    it('saves an attachment-only message, binds the original bytes and replays the same request', async () => {
+        const { owner } = team();
+        const agentId = ok(await owner.agents.create({ source: 'Writer' }, signal())).id;
+        const chat = ok(await owner.chats.create({ agentId }, signal()));
+        const other = ok(await owner.chats.create({ agentId }, signal()));
+        const bytes = Uint8Array.of(0, 0xff, 1, 0x7f);
+        const upload = ok(
+            await owner.files.upload({ file: new Blob([bytes]), name: 'data.bin', purpose: 'attachment' }, signal()),
+        );
+        const send = { content: '', fileIds: [upload.id], requestKey: 'send-attachments-1' };
+        const { message } = ok(await owner.chats.sendMessage(chat.id, send, signal()));
+        expect(message).toMatchObject({ content: '', attachments: [{ id: upload.id, name: 'data.bin' }] });
+        expect(ok(await owner.chats.sendMessage(chat.id, send, signal())).message).toEqual(message);
+        expect(ok(await owner.chats.listEntries(chat.id, {}, signal())).items).toContainEqual(message);
+        expect(ok(await owner.files.get(upload.id, signal())).chatId).toBe(chat.id);
+        const blob = ok(await owner.files.download(upload.id, {}, signal()));
+        expect(new Uint8Array(await blob.arrayBuffer())).toEqual(bytes);
+        expect(problemOf(await owner.chats.sendMessage(other.id, send, signal())).code).toBe('not-found');
+        expect(
+            problemOf(
+                await owner.chats.sendMessage(chat.id, { ...send, fileIds: undefined, content: 'changed' }, signal()),
+            ).code,
+        ).toBe('request-key-reused');
+    });
+
+    it('refuses another member’s uploads, other file purposes and infected files without binding the batch', async () => {
+        const { core, clientFor, owner } = team({
+            capabilities: [
+                KNOWN_CAPABILITIES.files,
+                KNOWN_CAPABILITIES.chatAttachments,
+                KNOWN_CAPABILITIES.fileScanning,
+            ],
+        });
+        const ada = clientFor(actor('member-ada', 'session-ada'));
+        const agentId = ok(await owner.agents.create({ source: 'Writer' }, signal())).id;
+        const chat = ok(await owner.chats.create({ agentId }, signal()));
+        const upload = async (client: EngineApiClient, purpose: 'attachment' | 'upload') =>
+            ok(await client.files.upload({ file: new Blob(['content']), name: 'file.txt', purpose }, signal()));
+        const own = await upload(owner, 'attachment');
+        const bad = await upload(owner, 'attachment');
+        const foreign = await upload(ada, 'attachment');
+        const wrongPurpose = await upload(owner, 'upload');
+        core.controller.setFileScan(bad.id, 'infected');
+        const send = async (id: FileId) =>
+            problemOf(await owner.chats.sendMessage(chat.id, { content: '', fileIds: [own.id, id] }, signal())).code;
+        expect(await send(FileId.parse('file-missing'))).toBe('not-found');
+        expect(await send(foreign.id)).toBe('not-found');
+        expect(await send(wrongPurpose.id)).toBe('not-found');
+        expect(await send(bad.id)).toBe('file-infected');
+        expect(ok(await owner.files.get(own.id, signal())).chatId).toBeNull();
+        expect(ok(await owner.chats.get(chat.id, signal())).messageCount).toBe(0);
+    });
+
+    it('serves just the attachment routes on a chat-only engine and keeps a draft private', async () => {
+        const { clientFor, owner } = team({ capabilities: [KNOWN_CAPABILITIES.chatAttachments] });
+        const ada = clientFor(actor('member-ada', 'session-ada'));
+        expect(ok(await owner.files.uploadPolicy({ purpose: 'attachment' }, signal())).accept).toEqual([]);
+        expect(problemOf(await owner.files.uploadPolicy({ purpose: 'knowledge' }, signal())).code).toBe(
+            'unsupported-media-type',
+        );
+        expect(problemOf(await owner.files.list({}, signal())).code).toBe('capability-not-supported');
+        const file = new Blob(['content']);
+        expect(
+            problemOf(await owner.files.upload({ file, name: 'file.txt', purpose: 'knowledge' }, signal())).code,
+        ).toBe('unsupported-media-type');
+        const saved = ok(await owner.files.upload({ file, name: 'file.txt', purpose: 'attachment' }, signal()));
+        expect(problemOf(await ada.files.get(saved.id, signal())).code).toBe('not-found');
+        expect(problemOf(await ada.files.download(saved.id, {}, signal())).code).toBe('not-found');
+        expect(problemOf(await ada.files.delete(saved.id, signal())).code).toBe('not-found');
+        const agentId = ok(await owner.agents.create({ source: 'Writer' }, signal())).id;
+        const chat = ok(await owner.chats.create({ agentId }, signal()));
+        ok(await owner.chats.sendMessage(chat.id, { content: '', fileIds: [saved.id] }, signal()));
+        expect(ok(await ada.files.get(saved.id, signal())).chatId).toBe(chat.id);
+        expect(problemOf(await owner.files.delete(saved.id, signal())).code).toBe('not-found');
+    });
+
+    it('keeps plain chat working without the capability or the file permission', async () => {
+        const { owner: old } = team({ capabilities: [KNOWN_CAPABILITIES.files] });
+        const oldAgent = ok(await old.agents.create({ source: 'Writer' }, signal()));
+        const chat = ok(await old.chats.create({ agentId: oldAgent.id }, signal()));
+        const fileId = FileId.parse('file-example');
+        expect(problemOf(await old.chats.sendMessage(chat.id, { content: '', fileIds: [fileId] }, signal())).code).toBe(
+            'capability-not-supported',
+        );
+        expect(
+            ok(await old.chats.sendMessage(chat.id, { content: 'Plain text' }, signal())).message,
+        ).not.toHaveProperty('attachments');
+
+        const { owner, clientFor } = team();
+        const textOnly = clientFor(actor('member-ada', 'session-ada', ['chats.write']));
+        const agent = ok(await owner.agents.create({ source: 'Writer' }, signal()));
+        const current = ok(await owner.chats.create({ agentId: agent.id }, signal()));
+        expect(
+            problemOf(await textOnly.chats.sendMessage(current.id, { content: '', fileIds: [fileId] }, signal())),
+        ).toMatchObject({ code: 'forbidden', requiredPermission: 'files.write' });
+        ok(await textOnly.chats.sendMessage(current.id, { content: 'Plain text' }, signal()));
+    });
+});
 
 describe('in-memory core: per-request actor', () => {
     it('gives each actor their own permissions, audit entries and current session', async () => {

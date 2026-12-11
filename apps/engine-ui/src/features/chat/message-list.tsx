@@ -22,6 +22,7 @@ export interface MessageListProps {
     readonly hasOlder: boolean;
     readonly loadingOlder: boolean;
     readonly targetMessageId?: string | undefined;
+    readonly canDownloadAttachments?: boolean;
     readonly onLoadOlder: () => void;
     readonly onRetry: () => void;
     /** Answers a question with one of its offered choices; absent for members who may not write. */
@@ -168,6 +169,7 @@ export function MessageList(props: MessageListProps) {
                             {...turnOf(view, views[item.index - 1], me)}
                             onRetry={props.onRetry}
                             onAnswer={props.onAnswer}
+                            canDownloadAttachments={props.canDownloadAttachments}
                         />,
                     ];
           })
@@ -178,6 +180,7 @@ export function MessageList(props: MessageListProps) {
                   {...turnOf(view, views[position - 1], me)}
                   onRetry={props.onRetry}
                   onAnswer={props.onAnswer}
+                  canDownloadAttachments={props.canDownloadAttachments}
               />
           ));
 

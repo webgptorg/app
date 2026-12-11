@@ -8,6 +8,7 @@ const MOCK_CAPABILITIES = {
     runs: KNOWN_CAPABILITIES.runs,
     tasks: KNOWN_CAPABILITIES.tasks,
     files: KNOWN_CAPABILITIES.files,
+    'chat-attachments': KNOWN_CAPABILITIES.chatAttachments,
     triggers: KNOWN_CAPABILITIES.triggers,
     integrations: KNOWN_CAPABILITIES.integrations,
     'test-chat': KNOWN_CAPABILITIES.testChat,
@@ -39,9 +40,15 @@ export const FULL_CAPABILITY_NAMES: readonly MockCapabilityName[] = ALL_CAPABILI
 
 /**
  * The `reborn` profile: only what the Reborn engine has (its specs/app/integration.md), so the UI shows what a real
- * engine will: its tasks, onboarding, files for uploads during onboarding, and its Wallet.
+ * engine will: its tasks, onboarding, uploads for chat and onboarding, and its Wallet.
  */
-export const REBORN_CAPABILITY_NAMES: readonly MockCapabilityName[] = ['tasks', 'files', 'onboarding', 'wallet'];
+export const REBORN_CAPABILITY_NAMES: readonly MockCapabilityName[] = [
+    'tasks',
+    'files',
+    'chat-attachments',
+    'onboarding',
+    'wallet',
+];
 
 export const MOCK_PROFILES = ['reborn', 'full'] as const;
 export type MockProfile = (typeof MOCK_PROFILES)[number];

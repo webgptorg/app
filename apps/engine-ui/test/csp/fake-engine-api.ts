@@ -11,6 +11,7 @@ import {
     RunId,
     TaskId,
     TriggerId,
+    UploadFileBody,
     createProblem,
     encodeSseMessage,
     ENGINE_API_PREFIX,
@@ -1161,6 +1162,20 @@ export async function routeFakeEngineApi(
         if (path === '/events') {
             // A stream that ends at once: the app reconnects with backoff, and the page still goes network-idle.
             await route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' });
+            return;
+        }
+        if (request.method() === 'POST' && path === '/files') {
+            const multipart = new Request(request.url(), {
+                method: 'POST',
+                headers: { 'content-type': request.headers()['content-type'] ?? '' },
+                body: new Uint8Array(request.postDataBuffer() ?? []),
+            });
+            const form = await multipart.formData();
+            const upload = UploadFileBody.safeParse(Object.fromEntries(form));
+            const response = upload.success
+                ? await engineApi.files.upload(upload.data, signal)
+                : { kind: 'problem' as const, problem: createProblem('validation-failed') };
+            await fulfil(route, response, 201);
             return;
         }
         const content = CONTENT.exec(path);

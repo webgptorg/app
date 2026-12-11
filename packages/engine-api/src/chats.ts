@@ -1,12 +1,14 @@
 import { z } from 'zod';
 
 import { AgentParams } from './agents';
+import { FileName } from './capabilities/files';
 import { BrowserHelpRequestId } from './capabilities/live';
 import {
     AgentId,
     AiToolId,
     ChatId,
     Cursor,
+    FileId,
     MemberId,
     MessageId,
     PageQuery,
@@ -26,6 +28,8 @@ export const MAX_MESSAGE_CHOICES = 50;
 export const MAX_MESSAGE_CHOICE_LENGTH = 1000;
 /** Most messages one `seen` call names: the ones on screen. */
 export const MAX_SEEN_MESSAGES = 100;
+/** Most files a single message may attach through `chat-attachments@1`. */
+export const MAX_CHAT_ATTACHMENTS = 10;
 
 /**
  * The human side of the project. The engine has one User: every member speaks as it, and which member sent a message
@@ -293,6 +297,11 @@ export const MESSAGE_STATUSES = ['streaming', 'completed', 'failed', 'cancelled'
 export const MESSAGE_PHASES = ['progress', 'final'] as const;
 export type MessagePhase = (typeof MESSAGE_PHASES)[number];
 
+/** A stored upload referenced by a message. The name is untrusted display text, never a path or a URL. */
+const chatAttachmentFields = { id: FileId, name: FileName } as const;
+export const ChatAttachment = z.strictObject(chatAttachmentFields);
+export type ChatAttachment = z.infer<typeof ChatAttachment>;
+
 const messageFields = {
     type: z.literal('message'),
     /** Assigned by the engine (today `<chat>#<position>`); opaque. */
@@ -314,6 +323,7 @@ const messageFields = {
  */
 export const Message = z.strictObject({
     ...messageFields,
+    attachments: z.array(ChatAttachment).min(1).max(MAX_CHAT_ATTACHMENTS).optional(),
     /** The real author, always a member who joined in an earlier entry. */
     author: ParticipantRef,
     phase: z.enum(MESSAGE_PHASES).nullable(),
@@ -357,6 +367,7 @@ export const ChatEntryPage = pageOf(ChatEntry);
  */
 const MessageReader = z.object({
     ...messageFields,
+    attachments: z.array(z.object(chatAttachmentFields)).min(1).max(MAX_CHAT_ATTACHMENTS).optional(),
     status: openEnum(MESSAGE_STATUSES),
     author: ParticipantRefReader,
     phase: openEnum(MESSAGE_PHASES).nullable().default(null),
@@ -409,15 +420,27 @@ export const ChatEntryPageReader = z.object({
 export const ChatParams = z.strictObject({ chatId: ChatId });
 export const ChatMessageParams = z.strictObject({ chatId: ChatId, messageId: MessageId });
 
-export const SendMessageBody = z.strictObject({
-    content: z.string().min(1).max(MAX_MESSAGE_LENGTH),
-    requestKey: RequestKey.optional(),
-    /**
-     * The question this answers. Saving the answer clears that question at once, before any agent reads it. Without
-     * it the engine routes the message itself, and it answers a question only when exactly one waits.
-     */
-    replyTo: MessageId.optional(),
-});
+export const SendMessageBody = z
+    .strictObject({
+        content: z.string().max(MAX_MESSAGE_LENGTH),
+        /** Only with `chat-attachments@1`: files uploaded by this member with purpose `attachment`. */
+        fileIds: z
+            .array(FileId)
+            .min(1)
+            .max(MAX_CHAT_ATTACHMENTS)
+            .refine((ids) => new Set(ids).size === ids.length, 'Expected distinct file IDs.')
+            .optional(),
+        requestKey: RequestKey.optional(),
+        /**
+         * The question this answers. Saving the answer clears that question at once, before any agent reads it. Without
+         * it the engine routes the message itself, and it answers a question only when exactly one waits.
+         */
+        replyTo: MessageId.optional(),
+    })
+    .refine(({ content, fileIds }) => content.length > 0 || fileIds !== undefined, {
+        error: 'Expected text or an attachment.',
+        path: ['content'],
+    });
 /** The saved message. Replies arrive as entries of their own (`chat.changed` announces them), from whoever answers. */
 export const SendMessageResult = z.strictObject({ message: Message });
 export const SendMessageResultReader = toTolerant(z.object({ message: MessageReader }));
@@ -514,12 +537,12 @@ export const CHAT_ROUTES = {
         path: '/chats/{chatId}/messages',
         summary: 'Write in a thread as the User; agents answer with entries of their own',
         description:
-            'The User joins first if it is not a member yet. A repeated `requestKey` answers the original message and saves nothing.',
+            'The User joins first if it is not a member yet. A repeated `requestKey` answers the original message and saves nothing. With `chat-attachments@1` and `files.write`, the message may name 1–10 previously uploaded attachment files in `fileIds`. The text may be empty only when files are attached.',
         permission: 'chats.write',
         params: ChatParams,
         body: { kind: 'json', schema: SendMessageBody },
         responses: { 202: { kind: 'json', schema: SendMessageResult, read: SendMessageResultReader } },
-        problems: ['request-key-reused'],
+        problems: ['request-key-reused', 'capability-not-supported', 'file-infected'],
     }),
     markChatRead: defineRoute({
         id: 'markChatRead',

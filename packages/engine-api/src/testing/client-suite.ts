@@ -1107,6 +1107,7 @@ export function engineApiClientSuite(makeEngine: MakeEngine): void {
                 { id: 'runs', version: 1 },
                 { id: 'tasks', version: 1 },
                 { id: 'files', version: 1 },
+                { id: 'chat-attachments', version: 1 },
                 { id: 'triggers', version: 1 },
                 { id: 'integrations', version: 1 },
                 { id: 'test-chat', version: 1 },
