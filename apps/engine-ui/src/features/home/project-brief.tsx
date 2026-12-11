@@ -73,7 +73,13 @@ export function ProjectBriefSlot({ chats, canDiscuss, canShowAskShortcut }: Proj
     const generating = projectBrief?.generating === true;
     const busy = refresh.isPending || discuss.isPending;
     const refreshAction = (
-        <Button size="sm" disabled={busy || generating} onClick={() => runAction(() => refresh.mutateAsync())}>
+        <Button
+            size="sm"
+            disabled={busy || generating}
+            onClick={() => {
+                runAction(() => refresh.mutateAsync());
+            }}
+        >
             {m.home_project_brief_refresh()}
         </Button>
     );
@@ -106,7 +112,9 @@ export function ProjectBriefSlot({ chats, canDiscuss, canShowAskShortcut }: Proj
                                 size="sm"
                                 variant="primary"
                                 disabled={busy}
-                                onClick={() => runAction(() => discuss.mutateAsync(brief.at))}
+                                onClick={() => {
+                                    runAction(() => discuss.mutateAsync(brief.at));
+                                }}
                             >
                                 {m.home_project_brief_discuss()}
                             </Button>

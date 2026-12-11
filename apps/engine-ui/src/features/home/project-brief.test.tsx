@@ -170,6 +170,8 @@ describe('Chatter project brief on Home', { timeout: 20_000 }, () => {
 
         get.mockImplementation(() => problemResponse('forbidden'));
         await act(() => queryClient.invalidateQueries({ queryKey: homeKeys.projectBrief() }));
-        await waitFor(() => expect(screen.queryByRole('region', { name: 'Project brief' })).toBeNull());
+        await waitFor(() => {
+            expect(screen.queryByRole('region', { name: 'Project brief' })).toBeNull();
+        });
     });
 });

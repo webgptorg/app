@@ -14572,7 +14572,7 @@
       "post": {
         "operationId": "controlBrowserTab",
         "summary": "Open a session that takes over an agent’s tab; the agent pauses until it gets the tab back",
-        "description": "Answers the tab’s open help request, if any. 409 `browser-tab-controlled` while someone else controls the tab; never full, since watchers leave a place for the controller.",
+        "description": "Answers the tab’s open help request, if any. When `expectedRequestId` is given, 409 `browser-help-resolved` unless that request is still open on this tab. 409 `browser-tab-controlled` while someone else controls the tab; never full, since watchers leave a place for the controller.",
         "tags": ["browser-tabs"],
         "x-required-permission": "browser.control",
         "x-capability": {
@@ -14587,6 +14587,15 @@
             "name": "tabId",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "expectedRequestId",
+            "in": "query",
+            "required": false,
             "schema": {
               "type": "string",
               "pattern": "^[A-Za-z0-9_-]{1,64}$"
@@ -14742,8 +14751,8 @@
             }
           },
           "409": {
-            "description": "Problem: `browser-tab-controlled`.",
-            "x-problem-codes": ["browser-tab-controlled"],
+            "description": "Problem: `browser-help-resolved`, `browser-tab-controlled`.",
+            "x-problem-codes": ["browser-help-resolved", "browser-tab-controlled"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -15448,7 +15457,7 @@
       "post": {
         "operationId": "endBrowserSession",
         "summary": "End the session and close its channel; a controller’s agent resumes with the outcome `ended`",
-        "description": "Idempotent: an ended session answers as it is.",
+        "description": "Idempotent: an ended session answers as it is. 409 `browser-busy` if protected input cannot be cleared yet; the handoff remains live in that case.",
         "tags": ["browser-sessions"],
         "x-required-permission": "browser.watch",
         "x-capability": {
@@ -15613,6 +15622,17 @@
           "404": {
             "description": "Problem: `capability-not-supported`, `not-found`.",
             "x-problem-codes": ["capability-not-supported", "not-found"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Problem: `browser-busy`.",
+            "x-problem-codes": ["browser-busy"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -26366,6 +26386,32 @@
               }
             },
             "required": ["type", "id", "chatId", "createdAt", "task"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "browser-help"
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "chatId": {
+                "$ref": "#/components/schemas/ChatId"
+              },
+              "createdAt": {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              "requestId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+              }
+            },
+            "required": ["type", "id", "chatId", "createdAt", "requestId"],
             "additionalProperties": false
           }
         ]

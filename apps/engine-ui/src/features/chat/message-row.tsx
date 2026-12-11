@@ -7,6 +7,7 @@ import { cx } from '../../app/cx';
 import { m } from '../../paraglide/messages';
 import { chatChoiceCopy } from './chat-system-copy';
 import { AgentCreator } from '../agents/agent-creator';
+import { BrowserHelpHistorySlot } from '../browser/browser-slots';
 import { AgentLink } from '../entities/entity-chip';
 import type { MessageState, MessageView, StepsView, ThreadView } from './message-views';
 import { MessageMarkdown } from './render/lazy-markdown';
@@ -373,6 +374,12 @@ export function MessageRow(props: MessageRowProps) {
             return (
                 <CardRow at={view.createdAt} index={index} ref={ref}>
                     <TaskCard view={view} />
+                </CardRow>
+            );
+        case 'browser-help':
+            return (
+                <CardRow at={view.createdAt} index={index} ref={ref}>
+                    <BrowserHelpHistorySlot requestId={view.requestId} />
                 </CardRow>
             );
         case 'waiting':

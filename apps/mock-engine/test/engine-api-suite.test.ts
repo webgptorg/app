@@ -233,12 +233,9 @@ describe('operations the shared suite leaves out', () => {
         });
         const discussed = await client.projectBrief.discuss({ at: brief.at }, signal());
         if (discussed.kind !== 'ok') throw new Error(`Could not discuss the brief: ${discussed.problem.code}`);
-        expect(await client.chats.listEntries(discussed.data.chatId, {}, signal())).toMatchObject({
-            kind: 'ok',
-            data: {
-                items: expect.arrayContaining([expect.objectContaining({ type: 'message', content: brief.text })]),
-            },
-        });
+        const entries = await client.chats.listEntries(discussed.data.chatId, {}, signal());
+        if (entries.kind !== 'ok') throw new Error(`Could not read the discussion: ${entries.problem.code}`);
+        expect(entries.data.items.some((entry) => entry.type === 'message' && entry.content === brief.text)).toBe(true);
     });
 
     it('answer through the relay too', async () => {
