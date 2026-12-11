@@ -1,15 +1,14 @@
 import { AgentId } from '@ptbk/engine-api';
 import { Badge, Button, Spinner } from '@ptbk/ui';
-import { FileText } from 'lucide-react';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import type { ReactNode, Ref } from 'react';
 
 import { cx } from '../../app/cx';
 import { m } from '../../paraglide/messages';
 import { chatChoiceCopy } from './chat-system-copy';
 import { AgentCreator } from '../agents/agent-creator';
+import { BrowserHelpHistorySlot } from '../browser/browser-slots';
 import { AgentLink } from '../entities/entity-chip';
-import { FileDownload } from '../files/file-download';
 import type { MessageState, MessageView, StepsView, ThreadView } from './message-views';
 import { MessageMarkdown } from './render/lazy-markdown';
 import { PlainText } from './render/plain-text';
@@ -22,6 +21,10 @@ import { RecheckCard, WaitingCard } from './reply-status-card';
 import { StepsCard } from './steps-card';
 import { TaskCard } from './task-card';
 import { DayDivider, TurnTime } from './thread-time';
+
+const MessageAttachments = lazy(() =>
+    import('./message-attachments').then((module) => ({ default: module.MessageAttachments })),
+);
 
 /** A row this recent arrived while the thread was open; older ones (a reload, scrolling back) appear without motion. */
 const FRESH_MS = 15_000;
@@ -199,28 +202,6 @@ export interface MessageRowProps {
     readonly ref?: Ref<HTMLElement>;
 }
 
-function MessageAttachments({ view, canDownload }: { readonly view: MessageView; readonly canDownload: boolean }) {
-    if (view.attachments === undefined || view.attachments.length === 0) return null;
-    return (
-        <ul aria-label={m.chat_attachments_list()} className="flex flex-wrap gap-1">
-            {view.attachments.map((file) => (
-                <li key={file.id} className="max-w-full min-w-0">
-                    {canDownload && view.createdAt !== null ? (
-                        <FileDownload file={{ ...file, scan: null }} variant="ghost" showName />
-                    ) : (
-                        <span className="flex min-w-0 items-center gap-1.5 rounded-control bg-neutral-soft px-2 py-1 text-xs">
-                            <FileText aria-hidden className="size-3.5 shrink-0 text-text-muted" />
-                            <span className="truncate" title={file.name}>
-                                {file.name}
-                            </span>
-                        </span>
-                    )}
-                </li>
-            ))}
-        </ul>
-    );
-}
-
 function MessageBody({
     view,
     startsTurn,
@@ -246,7 +227,15 @@ function MessageBody({
             </div>
         );
     const text = view.markdown ? <MessageMarkdown source={view.text} /> : <PlainText text={view.text} />;
-    const attachments = <MessageAttachments view={view} canDownload={canDownloadAttachments} />;
+    const attachments =
+        view.attachments === undefined || view.attachments.length === 0 ? null : (
+            <Suspense fallback={null}>
+                <MessageAttachments
+                    attachments={view.attachments}
+                    canDownload={canDownloadAttachments && view.createdAt !== null}
+                />
+            </Suspense>
+        );
     const typing = view.state === 'streaming' && view.text === '';
 
     return (
@@ -286,7 +275,7 @@ function MessageBody({
                             (view.state === 'pending' || view.state === 'unconfirmed') && 'opacity-70',
                         )}
                     >
-                        {view.text === '' && (view.attachments?.length ?? 0) > 0 ? null : text}
+                        {view.text === '' && attachments !== null ? null : text}
                         {attachments}
                     </div>
                     {status}
@@ -402,6 +391,12 @@ export function MessageRow(props: MessageRowProps) {
             return (
                 <CardRow at={view.createdAt} index={index} ref={ref}>
                     <TaskCard view={view} />
+                </CardRow>
+            );
+        case 'browser-help':
+            return (
+                <CardRow at={view.createdAt} index={index} ref={ref}>
+                    <BrowserHelpHistorySlot requestId={view.requestId} />
                 </CardRow>
             );
         case 'waiting':

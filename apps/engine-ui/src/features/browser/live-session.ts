@@ -99,7 +99,8 @@ export interface LiveSession {
     /** The engine answered a control change or a read for this session. */
     readonly update: (session: ReadBrowserSession) => void;
     /** Ends it on the engine (idempotent) and closes the channel. */
-    readonly end: () => Promise<void>;
+    /** True only when the session is known to have ended, not merely when an end was requested. */
+    readonly end: () => Promise<boolean>;
     /** Closes the channel and stops reconnecting, leaving the session to its own end on the engine. */
     readonly dispose: () => void;
 }
@@ -437,14 +438,19 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
         },
         update,
         end: async () => {
-            if (view.endReason !== null) return;
+            if (view.endReason !== null) return true;
             try {
                 const result = await deps.engineApi.browser.end(opened.id, AbortSignal.timeout(API_TIMEOUT_MS));
-                if (result.kind === 'ok') update(result.data);
+                if (result.kind === 'ok') {
+                    update(result.data);
+                    return result.data.status === 'ended';
+                }
             } catch {
-                // The engine ends it at `endsAt` or, for a controller, after the idle limit; the channel closes now.
+                // The engine still enforces the lease limits if the request could not be delivered.
             }
-            finish('ended');
+            // Giving up manual control takes an explicit, acknowledged action. Keep the viewer available to retry.
+            if (opened.kind === 'sign-in' || view.mode !== 'controlling') finish('ended');
+            return false;
         },
         dispose: () => {
             disposed = true;

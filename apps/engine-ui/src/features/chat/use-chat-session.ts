@@ -48,6 +48,7 @@ export interface ChatSessionOptions {
     readonly updatedAt: string;
     /** Oldest first, as cached. A message still `streaming` there is followed, e.g. an agent answering. */
     readonly entries: readonly ReadChatEntry[];
+    readonly canWatchBrowser?: boolean;
 }
 
 interface PendingSend {
@@ -64,7 +65,12 @@ const isMessage = (entry: ReadChatEntry): entry is ReadMessage => entry.type ===
  * answers, so the panel follows the newest message still streaming; the engine's confirmed entries go into the query
  * cache as they arrive.
  */
-export function useChatSession({ chatId, updatedAt, entries }: ChatSessionOptions): ChatSession {
+export function useChatSession({
+    chatId,
+    updatedAt,
+    entries,
+    canWatchBrowser = false,
+}: ChatSessionOptions): ChatSession {
     const engineApi = useEngineApi();
     const queryClient = useQueryClient();
     const toast = useToast();
@@ -291,7 +297,17 @@ export function useChatSession({ chatId, updatedAt, entries }: ChatSessionOption
     }, [engineApi, queryClient, chatId, toast, refreshNewest]);
 
     useEngineEvents({
-        onEvent: () => undefined,
+        onEvent: (event) => {
+            // A handoff can arrive mid-stream or share the last entry's timestamp. The hint carries only an ID, so
+            // refresh the newest page of this open chat, which the engine filters, without waiting for the reply.
+            if (
+                canWatchBrowser &&
+                event.type === 'browser-help.changed' &&
+                !entries.some((entry) => entry.type === 'browser-help' && entry.requestId === event.requestId)
+            ) {
+                void refreshNewest();
+            }
+        },
         onReconnect: () => {
             if (stateRef.current.phase === 'unconfirmed') recheckSend();
             else if (!isReplyActive(stateRef.current.phase)) void refreshNewest();

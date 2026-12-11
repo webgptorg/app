@@ -1,4 +1,5 @@
 import type { Agent } from '../agents';
+import type { BrowserHelpRequestId } from '../capabilities/live';
 import type {
     Chat,
     ChatAttachment,
@@ -240,6 +241,14 @@ export function retitle(ctx: EngineContext, record: ChatRecord, title: string): 
 export function link(ctx: EngineContext, record: ChatRecord, task: ChatTask): void {
     record.tasks.push(task);
     appendEvent(ctx, record, { type: 'linked', task: task.name });
+}
+
+/** Record the offer at the moment it appears without ever storing the viewer session in chat history. */
+export function linkBrowserHelp(ctx: EngineContext, chatId: ChatId, requestId: BrowserHelpRequestId): void {
+    const record = ctx.state.chats.get(chatId);
+    if (record === undefined) return;
+    appendEvent(ctx, record, { type: 'browser-help', requestId });
+    touch(ctx, record);
 }
 
 export function setStatus(ctx: EngineContext, record: ChatRecord, status: ChatStatus): void {

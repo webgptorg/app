@@ -5,6 +5,11 @@ import { RERUN, signInOrigin } from './use-browser-actions';
 describe('reruns after a full-page step-up', () => {
     it('take back only well-formed inputs from storage', () => {
         expect(RERUN.controlTab({ tabId: 'tab-1' })).toEqual({ tabId: 'tab-1' });
+        expect(RERUN.controlTab({ tabId: 'tab-1', expectedRequestId: 'help-1' })).toEqual({
+            tabId: 'tab-1',
+            expectedRequestId: 'help-1',
+        });
+        expect(RERUN.controlTab({ tabId: 'tab-1', expectedRequestId: '../help' })).toBeUndefined();
         expect(RERUN.controlTab({ tabId: '../tab' })).toBeUndefined();
         expect(RERUN.controlTab('tab-1')).toBeUndefined();
         expect(RERUN.controlTab(null)).toBeUndefined();

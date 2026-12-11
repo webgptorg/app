@@ -731,6 +731,27 @@ describe('control', () => {
 });
 
 describe('help requests', () => {
+    it('does not let a stale offer take over a later request on the same tab', async () => {
+        const world = setup();
+        const tab = world.agentTab();
+        const first = world.core.controller.requestBrowserHelp(tab.id, { reason: 'other', message: 'First review' });
+        ok(await world.call(world.owner, R.dismissBrowserHelpRequest, { params: { requestId: first.id } }));
+        const next = world.core.controller.requestBrowserHelp(tab.id, { reason: 'other', message: 'Second review' });
+        const params = { tabId: tab.id };
+        expect(
+            code(
+                await world.call(world.owner, R.controlBrowserTab, { params, query: { expectedRequestId: first.id } }),
+            ),
+        ).toBe('browser-help-resolved');
+        expect(world.core.controller.getBrowserTab(tab.id)).toMatchObject({
+            agentState: 'waiting',
+            helpRequestId: next.id,
+        });
+        expect(
+            ok(await world.call(world.owner, R.controlBrowserTab, { params, query: { expectedRequestId: next.id } })),
+        ).toMatchObject({ helpRequestId: next.id });
+    });
+
     it('run from pending through control to handed-back, which the agent reads with the tab’s origin', async () => {
         const world = setup();
         const tab = world.agentTab();
@@ -869,7 +890,7 @@ describe('time and revocation', () => {
         });
     });
 
-    it('ends a session whose channel dropped and did not attach again, handing a controlled tab back', async () => {
+    it('ends a dropped channel without giving the tab back until the owner decides', async () => {
         const world = setup();
         const tab = world.agentTab();
         const watching = await watch(world, world.watcher, tab.id);
@@ -885,10 +906,13 @@ describe('time and revocation', () => {
         expect(
             ok(await world.call(world.owner, R.getBrowserSession, { params: { sessionId: controlling.id } })),
         ).toMatchObject({ status: 'ended', endReason: 'not-attached' });
+        expect(world.core.controller.getBrowserTab(tab.id)).toMatchObject({ agentState: 'waiting', participants: 1 });
+        const reopened = await control(world, tab.id);
+        ok(await world.call(world.owner, R.endBrowserSession, { params: { sessionId: reopened.id } }));
         expect(world.core.controller.getBrowserTab(tab.id)).toMatchObject({ agentState: 'working', participants: 1 });
     });
 
-    it('ends at endsAt, and a controller after the idle limit with the outcome idle', async () => {
+    it('ends at endsAt and leaves the same request pending after the controller’s idle limit', async () => {
         const world = setup();
         const tab = world.agentTab();
         const watching = await watch(world, world.watcher, tab.id);
@@ -907,7 +931,8 @@ describe('time and revocation', () => {
         expect(
             ok(await world.call(world.owner, R.getBrowserHelpRequest, { params: { requestId: request.id } })),
         ).toMatchObject({
-            resolution: { outcome: 'idle', by: null },
+            status: 'pending',
+            resolution: null,
         });
         expect(watcherView.closed).toBeNull();
         world.advance(MAX_BROWSER_TAB_SESSION_MS);
