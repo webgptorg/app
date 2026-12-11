@@ -81,6 +81,7 @@ describe('supports', () => {
             'ai-tools@1',
             'updates@1',
             'notifications@1',
+            'project-brief@1',
         ]);
     });
 });

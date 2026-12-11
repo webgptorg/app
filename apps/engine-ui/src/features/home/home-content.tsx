@@ -1,7 +1,8 @@
 import type { ReadChat } from '@ptbk/engine-api';
 
 import { AskChatter } from './ask-chatter';
-import { ASK_CHATTER_ID, HomeGuide } from './home-guide';
+import { ASK_CHATTER_ID } from './home-guide';
+import { ProjectBriefSlot } from './project-brief';
 import { NeedsYou } from './needs-you';
 import { RecentChats } from './recent-chats';
 import { WorkingNow } from './working-now';
@@ -21,7 +22,11 @@ export interface HomeContentProps {
 export function HomeContent({ canAsk, chatsVisible, chats, chatsFailed }: HomeContentProps) {
     return (
         <>
-            <HomeGuide chats={chatsVisible ? chats : []} canAsk={canAsk && chatsVisible && !chatsFailed} />
+            <ProjectBriefSlot
+                chats={chatsVisible ? chats : []}
+                canDiscuss={canAsk && chatsVisible}
+                canShowAskShortcut={canAsk && chatsVisible && !chatsFailed}
+            />
             {canAsk ? (
                 <div id={ASK_CHATTER_ID}>
                     <AskChatter />

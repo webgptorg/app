@@ -448,6 +448,13 @@ export interface EngineApiClient {
     readonly security: {
         get(signal: AbortSignal): Result<'getSecurityOverview'>;
     };
+    /** `project-brief@1`: the same project-wide status and actions as the Console. */
+    readonly projectBrief: {
+        get(signal: AbortSignal): Result<'getProjectBrief'>;
+        refresh(signal: AbortSignal): Result<'refreshProjectBrief'>;
+        discuss(body: Body<'discussProjectBrief'>, signal: AbortSignal): Result<'discussProjectBrief'>;
+    };
+
     /** `updates@1`: the UI loader's normal check, run now; its result, or why it did not run. */
     readonly updates: {
         checkUi(signal: AbortSignal): Result<'checkForUiUpdate'>;
@@ -669,6 +676,11 @@ export function createEngineApiClient(transport: EngineApiTransport): EngineApiC
             list: (query, signal) => call(R.listActivity, { query }, signal),
         },
         security: { get: (signal) => call(R.getSecurityOverview, {}, signal) },
+        projectBrief: {
+            get: (signal) => call(R.getProjectBrief, {}, signal),
+            refresh: (signal) => call(R.refreshProjectBrief, {}, signal),
+            discuss: (body, signal) => call(R.discussProjectBrief, { body }, signal),
+        },
         updates: { checkUi: (signal) => call(R.checkForUiUpdate, {}, signal) },
         notifications: {
             list: (query, signal) => call(R.listMyNotifications, { query }, signal),

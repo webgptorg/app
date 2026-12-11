@@ -4,6 +4,7 @@ import type { AuditEntry } from '../audit';
 import type { Activity } from '../capabilities/activity';
 import type { FileMetadata, FilePurpose, FileUploadPolicy, FileVersion } from '../capabilities/files';
 import type { Integration } from '../capabilities/integrations';
+import type { ProjectBrief, ProjectBriefResponse } from '../capabilities/project-brief';
 import type { RunDetail } from '../capabilities/runs';
 import type { TaskRecord } from './tasks';
 import type { Trigger, TriggerFire } from '../capabilities/triggers';
@@ -85,6 +86,9 @@ export interface InMemoryState {
     readonly orgId: OrgId;
     engine: EngineInfo;
     settings: Settings;
+    projectBrief: ProjectBriefResponse;
+    /** The original timestamp is the key used by Discuss, even if a newer brief has arrived. */
+    readonly projectBriefHistory: Map<string, ProjectBrief>;
     security: SecurityOverview;
     readonly members: Map<string, Member>;
     readonly invites: Map<string, Invite>;
@@ -114,6 +118,8 @@ export interface InMemoryState {
     readonly passkeys: Map<string, Passkey>;
     readonly sessions: Map<string, Session>;
     readonly files: Map<string, FileRecord>;
+    /** Keep owner-only file activity and buffered events private after the attachment is deleted. */
+    readonly deletedReportFileIds: Set<string>;
     readonly uploadPolicies: Readonly<Record<FilePurpose, FileUploadPolicy>>;
     readonly runs: Map<string, RunDetail>;
     readonly tasks: Map<string, TaskRecord>;

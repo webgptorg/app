@@ -52,7 +52,7 @@ describe('parseMockEngineConfig', () => {
             // Tests keep the simulation paused; a real engine runs it unless told otherwise.
             simulation: { mode: 'running', speed: 1 },
             // Tests see every capability; a started mock shows only what the Reborn engine has.
-            capabilities: ['tasks', 'files', 'chat-attachments', 'onboarding', 'wallet'],
+            capabilities: ['tasks', 'files', 'chat-attachments', 'onboarding', 'wallet', 'project-brief'],
             // Tests start with the seeded owner; a started mock is a fresh engine that waits for one.
             passkeys: 'none',
         });
@@ -610,7 +610,7 @@ describe('parseIdentityConfig', () => {
 
         it('reads the capabilities and the simulation settings (M-07)', () => {
             expect(parseMockEngineConfig(BASE)).toMatchObject({
-                capabilities: ['tasks', 'files', 'chat-attachments', 'onboarding', 'wallet'],
+                capabilities: ['tasks', 'files', 'chat-attachments', 'onboarding', 'wallet', 'project-brief'],
                 simulation: { mode: 'running', speed: 1 },
             });
             expect(parseMockEngineConfig({ ...BASE, MOCK_PROFILE: 'full' }).capabilities).toEqual([
@@ -632,6 +632,7 @@ describe('parseIdentityConfig', () => {
                 'ai-tools',
                 'updates',
                 'notifications',
+                'project-brief',
             ]);
             expect(
                 parseMockEngineConfig({ ...BASE, MOCK_PROFILE: 'full', MOCK_CAPABILITIES: 'runs' }).capabilities,

@@ -90,6 +90,26 @@ interface Match {
 function matchMention(text: string, at: number, index: ReferenceIndex): Match | null {
     const addressed = text[at] === '+';
     const nameStart = at + (addressed ? 2 : 1);
+    if (text[nameStart] === '{') {
+        const window = text.slice(nameStart + 1, nameStart + 2 + MAX_TASK_NAME_LENGTH);
+        const close = window.indexOf('}');
+        if (close === -1) return null;
+        const name = window.slice(0, close).trim().toLowerCase();
+        if (name.includes('\n')) return null;
+        const agent = index.agents.find((candidate) => candidate.name.toLowerCase() === name);
+        if (agent === undefined) return null;
+        const end = nameStart + close + 2;
+        return {
+            segment: {
+                kind: 'agent',
+                key: agent.key,
+                name: agent.name,
+                text: text.slice(nameStart - 1, end),
+                addressed,
+            },
+            end,
+        };
+    }
     if (addressed && startsWithName(text, nameStart, USER_REFERENCE_NAME)) {
         const end = nameStart + USER_REFERENCE_NAME.length;
         if (!isNameChar(text[end])) return { segment: { kind: 'asks-user' }, end };
@@ -141,7 +161,7 @@ export function parseReferences(text: string, index: ReferenceIndex): ReferenceS
     while (at < text.length) {
         const char = text[at];
         let match: Match | null = null;
-        if (char === '{' && index.tasks.size > 0) {
+        if (char === '{' && text[at - 1] !== '@' && index.tasks.size > 0) {
             match = matchTask(text, at, index);
         } else if ((char === '@' || (char === '+' && text[at + 1] === '@')) && !isNameChar(text[at - 1])) {
             match = matchMention(text, at, index);

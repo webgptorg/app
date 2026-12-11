@@ -200,12 +200,24 @@ export function bindChatAttachments(
     );
 }
 
+function isReportAttachment(ctx: EngineContext, chatId: ChatId | null): boolean {
+    return chatId !== null && ctx.state.chats.get(chatId)?.requiresSettingsManage === true;
+}
+
+/** The owner-only discussion also protects its attachments and any activity or event naming them. */
+export function canSeeFileThread(ctx: HandlerContext, fileId: string): boolean {
+    if (ctx.permissions.has('settings.manage')) return true;
+    const chatId = ctx.state.files.get(fileId)?.metadata.chatId ?? null;
+    return !isReportAttachment(ctx, chatId) && !ctx.state.deletedReportFileIds.has(fileId);
+}
+
 /** The chat-only file service admits just these uploads, and does not expose another member's unsent drafts. */
 function chatFileVisible(ctx: HandlerContext, file: FileRecord): boolean {
-    const { purpose, agentId, chatId, createdBy } = file.metadata;
+    const { id, purpose, agentId, chatId, createdBy } = file.metadata;
     return (
-        advertises(ctx, KNOWN_CAPABILITIES.files) ||
-        (purpose === 'attachment' && agentId === null && (chatId !== null || createdBy === ctx.member.id))
+        canSeeFileThread(ctx, id) &&
+        (advertises(ctx, KNOWN_CAPABILITIES.files) ||
+            (purpose === 'attachment' && agentId === null && (chatId !== null || createdBy === ctx.member.id)))
     );
 }
 
@@ -225,6 +237,7 @@ export const FILE_HANDLERS: Pick<
         const purposes = query.purpose === undefined ? undefined : new Set(query.purpose);
         const scans = query.scan === undefined ? undefined : new Set(query.scan);
         const files = [...ctx.state.files.values()]
+            .filter((file) => chatFileVisible(ctx, file))
             .map(({ metadata }) => metadata)
             .filter(
                 (file) =>
@@ -245,6 +258,7 @@ export const FILE_HANDLERS: Pick<
     },
     getFileStats: ({ query }, ctx) => {
         const files = [...ctx.state.files.values()]
+            .filter((file) => chatFileVisible(ctx, file))
             .map(({ metadata }) => metadata)
             .filter((file) => query.agentId === undefined || file.agentId === query.agentId);
         const stats: FileStats = {
@@ -328,7 +342,7 @@ export const FILE_HANDLERS: Pick<
     },
     listFileVersions: ({ params, query }, ctx) => {
         const file = ctx.state.files.get(params.fileId);
-        if (!file) return notFound('file');
+        if (!file || !chatFileVisible(ctx, file)) return notFound('file');
         const order = new Map(file.versions.map(({ version }, index) => [version.id, index]));
         return page(
             file.versions.map(({ version }) => version),
@@ -350,11 +364,12 @@ export const FILE_HANDLERS: Pick<
         const file = ctx.state.files.get(params.fileId);
         if (
             !file ||
-            (!advertises(ctx, KNOWN_CAPABILITIES.files) &&
-                (!chatFileVisible(ctx, file) || file.metadata.chatId !== null))
+            !chatFileVisible(ctx, file) ||
+            (!advertises(ctx, KNOWN_CAPABILITIES.files) && file.metadata.chatId !== null)
         ) {
             return notFound('file');
         }
+        if (isReportAttachment(ctx, file.metadata.chatId)) ctx.state.deletedReportFileIds.add(params.fileId);
         ctx.state.files.delete(params.fileId);
         ctx.publish({ type: 'file.changed', fileId: file.metadata.id, agentId: file.metadata.agentId });
         recordActivity(ctx, {

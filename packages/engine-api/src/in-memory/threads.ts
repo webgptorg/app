@@ -66,6 +66,8 @@ export interface RecheckRecord {
 /** A thread as the in-memory engine keeps it; members see it through `chatView`. */
 export interface ChatRecord {
     readonly id: ChatId;
+    /** This thread contains the project-wide owner brief. */
+    readonly requiresSettingsManage: boolean;
     title: string;
     /** Until the first User message names the topic, the title is a placeholder the engine replaces. */
     placeholderTitle: boolean;
@@ -181,16 +183,30 @@ export function chatView(ctx: EngineContext, record: ChatRecord, memberId: Membe
     };
 }
 
+/** Ordinary threads are project-wide, but a thread seeded with the owner brief shares its read restriction. */
+export function canSeeThread(ctx: HandlerContext, record: ChatRecord): boolean {
+    return !record.requiresSettingsManage || ctx.permissions.has('settings.manage');
+}
+
+export function visibleThread(ctx: HandlerContext, chatId: ChatId): ChatRecord | undefined {
+    const record = ctx.state.chats.get(chatId);
+    return record !== undefined && canSeeThread(ctx, record) ? record : undefined;
+}
+
 /** A change members should see: the thread moves up the list and listeners refetch. */
 export function touch(ctx: EngineContext, record: ChatRecord, moves = true): void {
     if (moves) record.updatedAt = ctx.now();
     ctx.publish({ type: 'chat.changed', chatId: record.id });
 }
 
-export function createThread(ctx: EngineContext, input: { readonly title?: string; readonly id?: string }): ChatRecord {
+export function createThread(
+    ctx: EngineContext,
+    input: { readonly title?: string; readonly id?: string; readonly requiresSettingsManage?: boolean },
+): ChatRecord {
     const at = ctx.now();
     const record: ChatRecord = {
         id: input.id === undefined ? ctx.newId(ChatId, 'chat') : ChatId.parse(input.id),
+        requiresSettingsManage: input.requiresSettingsManage ?? false,
         title: input.title ?? '',
         placeholderTitle: input.title === undefined,
         status: 'open',

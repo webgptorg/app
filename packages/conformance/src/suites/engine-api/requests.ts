@@ -28,6 +28,8 @@ const BODIES: Partial<Record<EngineApiRouteId, BodyBuilder>> = {
     createFolder: (world) => Promise.resolve({ name: world.name('folder') }),
     renameFolder: async (world) => ({ name: (await world.folder()).name }),
     createChat: (world) => Promise.resolve({ title: world.name('chat') }),
+    // Negative checks need a well-formed timestamp even when a fresh engine has not written a brief yet.
+    discussProjectBrief: () => Promise.resolve({ at: '2000-01-01T00:00:00Z' }),
     sendChatMessage: () => Promise.resolve({ content: CHAT_MESSAGE }),
     markChatSeen: async (world) => ({ messageIds: [(await world.reply()).replyMessageId] }),
     createApiToken: (world) =>
