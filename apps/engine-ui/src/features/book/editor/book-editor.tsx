@@ -3,7 +3,7 @@ import { bracketMatching, syntaxHighlighting } from '@codemirror/language';
 import { lintGutter, lintKeymap, setDiagnostics } from '@codemirror/lint';
 import type { Diagnostic as LintDiagnostic } from '@codemirror/lint';
 import { search, searchKeymap } from '@codemirror/search';
-import { EditorSelection, EditorState } from '@codemirror/state';
+import { Compartment, EditorSelection, EditorState } from '@codemirror/state';
 import type { Extension } from '@codemirror/state';
 import { EditorView, highlightSpecialChars, keymap, lineNumbers } from '@codemirror/view';
 import { classHighlighter } from '@lezer/highlight';
@@ -12,6 +12,7 @@ import { useCallback, useEffect, useImperativeHandle, useRef } from 'react';
 import type { Ref } from 'react';
 
 import { bookLanguage } from '../language/book-language';
+import { useEngineBookLanguage } from '../language/use-engine-book-language';
 import { diagnosticRange } from './diagnostic-range';
 import { bookDiagnosticCopy } from '../book-diagnostic-copy';
 import { editorPhrases } from './editor-phrases';
@@ -64,9 +65,12 @@ export function BookEditor({
     fill = false,
     ref,
 }: BookEditorProps) {
+    const keywords = useEngineBookLanguage()?.keywords;
     const hostRef = useRef<HTMLDivElement>(null);
     const viewRef = useRef<EditorView | null>(null);
     const extensionsRef = useRef<readonly Extension[]>([]);
+    const language = useRef(new Compartment());
+    const latestKeywords = useRef(keywords);
     const callbacks = useRef({ onChange, onSave });
     useEffect(() => {
         callbacks.current = { onChange, onSave };
@@ -86,7 +90,7 @@ export function BookEditor({
             bracketMatching(),
             lintGutter(),
             syntaxHighlighting(classHighlighter),
-            bookLanguage(),
+            language.current.of(bookLanguage()),
             EditorView.lineWrapping,
             EditorView.contentAttributes.of({ 'aria-label': ariaLabel }),
             EditorState.readOnly.of(startReadOnly),
@@ -117,6 +121,12 @@ export function BookEditor({
         };
     }, []);
 
+    useEffect(() => {
+        latestKeywords.current = keywords;
+        const view = viewRef.current;
+        if (view) view.dispatch({ effects: language.current.reconfigure(bookLanguage(keywords)) });
+    }, [keywords]);
+
     // The view exists from the first effect on; before it and after unmount there is nothing to act on.
     const withView = useCallback((act: (view: EditorView) => void) => {
         const view = viewRef.current;
@@ -143,6 +153,7 @@ export function BookEditor({
                 withView((view) => {
                     // A fresh state, so undo cannot replay edits made to the replaced text.
                     view.setState(EditorState.create({ doc: source, extensions: [...extensionsRef.current] }));
+                    view.dispatch({ effects: language.current.reconfigure(bookLanguage(latestKeywords.current)) });
                 });
             },
         }),
