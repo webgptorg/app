@@ -20,6 +20,7 @@ import {
     LiveSessionId,
     MemberId,
     MessageId,
+    UpdateMemberProfileBody,
 } from '@ptbk/engine-api';
 import type {
     ActivityItem,
@@ -154,7 +155,7 @@ const BROWSER_ROUTES: readonly (readonly ['GET' | 'POST', RegExp, number, Call])
 ];
 
 /** The routes the visited pages call, with the success status the contract gives each; anything else answers 404. */
-const ROUTES: readonly (readonly ['GET' | 'POST' | 'PUT', RegExp, number, Call])[] = [
+const ROUTES: readonly (readonly ['GET' | 'POST' | 'PUT' | 'PATCH', RegExp, number, Call])[] = [
     ['GET', /^\/project-brief$/, 200, (api, _, __, ___, signal) => api.projectBrief.get(signal)],
     ['POST', /^\/project-brief\/refresh$/, 200, (api, _, __, ___, signal) => api.projectBrief.refresh(signal)],
     [
@@ -165,6 +166,13 @@ const ROUTES: readonly (readonly ['GET' | 'POST' | 'PUT', RegExp, number, Call])
     ],
     ['GET', /^\/engine$/, 200, (api, _, __, ___, signal) => api.engine.get(signal)],
     ['GET', /^\/me$/, 200, (api, _, __, ___, signal) => api.me.get(signal)],
+    ['GET', /^\/me\/profile$/, 200, (api, _, __, ___, signal) => api.me.getProfile(signal)],
+    [
+        'PATCH',
+        /^\/me\/profile$/,
+        200,
+        (api, _, __, body, signal) => api.me.updateProfile(UpdateMemberProfileBody.parse(body), signal),
+    ],
     ['GET', /^\/ai-tools$/, 200, (api, _, __, ___, signal) => api.aiTools.list(signal)],
     ['GET', /^\/onboarding$/, 200, (api, _, __, ___, signal) => api.onboarding.get(signal)],
     ['POST', /^\/onboarding\/answer$/, 200, (api, _, __, body, signal) => api.onboarding.answer(body as never, signal)],

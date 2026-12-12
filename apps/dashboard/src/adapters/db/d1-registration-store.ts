@@ -30,7 +30,7 @@ import { z } from 'zod';
 
 import type { AdminAuditEntry } from '../../domain/auth/records';
 import type { PlatformEngineStore } from '../../domain/engines/platform-engine-store';
-import { linkCodeIdSchema, orgIdSchema, type OrgId } from '../../domain/ids';
+import { linkCodeIdSchema, orgIdSchema, userIdSchema, type OrgId } from '../../domain/ids';
 import {
     isRemovedReason,
     LEGACY_OWNER_REVOKED,
@@ -196,6 +196,7 @@ export function createD1LinkCodeStore(db: Database): LinkCodeStore {
             const row = await db
                 .select({
                     orgId: linkCodes.orgId,
+                    createdByUserId: linkCodes.createdByUserId,
                     ownerSetupCommitment: linkCodes.ownerSetupCommitment,
                     projectName: linkCodes.projectName,
                 })
@@ -207,6 +208,7 @@ export function createD1LinkCodeStore(db: Database): LinkCodeStore {
                 : {
                       orgId: orgIdSchema.parse(row.orgId),
                       ...linkProjectName(row.projectName),
+                      createdByUserId: userIdSchema.parse(row.createdByUserId),
                       ownerSetupCommitment:
                           row.ownerSetupCommitment === null
                               ? null

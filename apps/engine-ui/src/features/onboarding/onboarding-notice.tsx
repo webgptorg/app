@@ -1,23 +1,15 @@
 import { STATUS_TINT_CLASSES } from '@ptbk/ui';
-import { useQuery } from '@tanstack/react-query';
 import { Compass } from 'lucide-react';
 
 import { cx } from '../../app/cx';
-import { useEngineApi } from '../../app/engine-api-context';
 import { ButtonLink } from '../../app/link';
-import { useAllows } from '../../app/registry/use-visible-features';
 import { m } from '../../paraglide/messages';
-import { ONBOARDING_REQUIREMENT } from './onboarding-feature';
-import { onboardingQueryOptions } from './onboarding-queries';
 
 /**
  * Home's way back into setup while the engine still waits for it, e.g. after "Skip for now". A soft surface like Home's
  * own rows rather than a banner: it is an invitation, not a problem.
  */
 export function OnboardingNotice() {
-    const allowed = useAllows(ONBOARDING_REQUIREMENT);
-    const state = useQuery({ ...onboardingQueryOptions(useEngineApi()), enabled: allowed });
-    if (!allowed || state.data === undefined || state.data.status === 'completed') return null;
     return (
         <div
             role="status"

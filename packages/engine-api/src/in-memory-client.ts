@@ -1717,6 +1717,7 @@ function createState(
         projectBriefHistory: new Map(projectBrief.brief === null ? [] : [[projectBrief.brief.at, projectBrief.brief]]),
         security: SecurityOverview.parse(seed.security ?? defaultSecurity(at)),
         members,
+        memberProfiles: new Map(),
         invites: byId((seed.invites ?? []).map((record) => Invite.parse(record))),
         onboarding: createOnboardingRecord(seed.onboarding ?? 'completed'),
         voice: createVoiceRecord(),

@@ -103,11 +103,13 @@ describe('home', { timeout: TIMEOUT_MS }, () => {
         expect(screen.queryByText('Currently executing.')).toBeNull();
     });
 
-    it('greets the owner, leads with Ask Chatter, ends with recent activity and meets axe', async () => {
+    it('greets without a placeholder, leads with Ask Chatter, ends with recent activity and meets axe', async () => {
         const engine = createHomeEngine();
         const { container } = renderWithProviders({ path: '/', engineApi: engine.client });
 
-        expect(await screen.findByRole('heading', { level: 1, name: /, Owner$/ })).toBeDefined();
+        expect(
+            await screen.findByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)$/u }),
+        ).toBeDefined();
         expect(await screen.findByRole('textbox', { name: 'Ask Chatter' })).toBeDefined();
         expect(screen.getByRole('link', { name: 'New agent' }).getAttribute('href')).toBe('/agents/new');
         expect(await within(await feed()).findAllByRole('listitem')).not.toHaveLength(0);
