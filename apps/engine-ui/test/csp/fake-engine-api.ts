@@ -20,6 +20,7 @@ import {
     LiveSessionId,
     MemberId,
     MessageId,
+    UpdateMemberProfileBody,
 } from '@ptbk/engine-api';
 import type {
     ActivityItem,
@@ -154,9 +155,24 @@ const BROWSER_ROUTES: readonly (readonly ['GET' | 'POST', RegExp, number, Call])
 ];
 
 /** The routes the visited pages call, with the success status the contract gives each; anything else answers 404. */
-const ROUTES: readonly (readonly ['GET' | 'POST' | 'PUT', RegExp, number, Call])[] = [
+const ROUTES: readonly (readonly ['GET' | 'POST' | 'PUT' | 'PATCH', RegExp, number, Call])[] = [
+    ['GET', /^\/project-brief$/, 200, (api, _, __, ___, signal) => api.projectBrief.get(signal)],
+    ['POST', /^\/project-brief\/refresh$/, 200, (api, _, __, ___, signal) => api.projectBrief.refresh(signal)],
+    [
+        'POST',
+        /^\/project-brief\/discuss$/,
+        200,
+        (api, _, __, body, signal) => api.projectBrief.discuss(body as never, signal),
+    ],
     ['GET', /^\/engine$/, 200, (api, _, __, ___, signal) => api.engine.get(signal)],
     ['GET', /^\/me$/, 200, (api, _, __, ___, signal) => api.me.get(signal)],
+    ['GET', /^\/me\/profile$/, 200, (api, _, __, ___, signal) => api.me.getProfile(signal)],
+    [
+        'PATCH',
+        /^\/me\/profile$/,
+        200,
+        (api, _, __, body, signal) => api.me.updateProfile(UpdateMemberProfileBody.parse(body), signal),
+    ],
     ['GET', /^\/ai-tools$/, 200, (api, _, __, ___, signal) => api.aiTools.list(signal)],
     ['GET', /^\/onboarding$/, 200, (api, _, __, ___, signal) => api.onboarding.get(signal)],
     ['POST', /^\/onboarding\/answer$/, 200, (api, _, __, body, signal) => api.onboarding.answer(body as never, signal)],
@@ -1030,6 +1046,7 @@ export async function routeFakeEngineApi(
         readonly member?: InMemoryMember;
         readonly onboarding?: 'pending';
         readonly capabilities?: readonly CapabilityRef[];
+        readonly projectBrief?: InMemorySeed['projectBrief'];
         /** Advertises `browser-tab@1` and serves its channel over a routed WebSocket. */
         readonly liveBrowser?: boolean;
         /** Links the engine to a dashboard, which brings "Report a problem". */
@@ -1052,6 +1069,7 @@ export async function routeFakeEngineApi(
                 mode: options.dashboardUrl === undefined ? 'local' : 'tunnel',
             },
             ...(options.onboarding === undefined ? {} : { onboarding: options.onboarding }),
+            ...(options.projectBrief === undefined ? {} : { projectBrief: options.projectBrief }),
             security: SECURITY_OVERVIEW,
             integrationSecrets: [
                 { id: 'secret-github', name: 'GITHUB_TOKEN', scope: { kind: 'engine' }, status: 'active' },

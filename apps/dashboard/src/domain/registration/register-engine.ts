@@ -11,12 +11,14 @@ import {
     type SuspensionReason,
 } from '@ptbk/protocol';
 
+import type { AccountStore } from '../auth/auth-store';
 import { sha256Hex } from '../auth/secrets';
 import type { Clock } from '../ports/clock';
 import type { Logger } from '../ports/logger';
 import type { EngineCreationPolicy } from './engine-creation-policy';
 import { LEGACY_OWNER_REVOKED, suspensionReason, type EngineStore } from './engine-store';
 import type { LinkCodeStore } from './link-code-store';
+import { suggestOwnerDisplayName } from './owner-display-name';
 import { newTeamId, type OrgId } from '../ids';
 import type { Random } from '../ports/random';
 import type { MemberKeySource } from '../teams/member-key';
@@ -25,6 +27,7 @@ import type { EngineLabel } from '../../shared/engine-label';
 import { teamNameSchema } from '../../shared/team-name';
 
 export interface RegisterEngineDeps {
+    readonly store?: Pick<AccountStore, 'findUser'>;
     readonly linkCodes: Pick<LinkCodeStore, 'findRedeemable' | 'redeemForNewEngine' | 'redeemForExistingEngine'>;
     readonly engines: Pick<EngineStore, 'findForRegistration' | 'isTombstoned' | 'settleLegacyRemoval'>;
     /** Every engine belongs to a team (ADR 0018); a new one joins the team its link code named. */
@@ -67,12 +70,20 @@ async function registered(
     engine: { readonly engineId: EngineId; readonly hostname: Hostname; readonly orgId: OrgId },
     ownerSetupCommitment: OwnerSetupCommitment | null,
     relinked: boolean,
+    ownerDisplayNameSuggestion?: string,
 ): Promise<RegisterOutcome> {
     const { engineId, hostname, orgId } = engine;
     const memberKey = (await deps.memberKey())?.publicKey ?? null;
     return {
         kind: 'registered',
-        response: { engineId, hostname, relays: [...deps.relays], memberKey, ownerSetupCommitment },
+        response: {
+            engineId,
+            hostname,
+            relays: [...deps.relays],
+            memberKey,
+            ownerSetupCommitment,
+            ...(ownerDisplayNameSuggestion === undefined ? {} : { ownerDisplayNameSuggestion }),
+        },
         orgId,
         relinked,
     };
@@ -151,7 +162,15 @@ async function attempt(
         return 'conflict';
     }
     await bindTeam(deps, engineId, hostname, label, now);
-    return registered(deps, { engineId, hostname, orgId }, ownerSetupCommitment, false);
+    // The creator may not be the eventual passkey holder. This is only an editable hint, not an account binding.
+    const creator = await deps.store?.findUser(redeemable.createdByUserId).catch(() => null);
+    return registered(
+        deps,
+        { engineId, hostname, orgId },
+        ownerSetupCommitment,
+        false,
+        suggestOwnerDisplayName(creator ?? null),
+    );
 }
 
 /** An engine whose code named no team gets its own, only after it has registered. */

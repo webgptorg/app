@@ -3,6 +3,7 @@ import type { Activity } from '../capabilities/activity';
 import type { CapabilityRef } from '../capabilities/capability';
 import type { EngineEvent } from '../events';
 import type { Permission } from '../permissions';
+import { canSeeFileThread } from './files';
 import { activityAgentName, advertises, page, sortBy, time, within } from './kit';
 import type { Handlers } from './kit';
 
@@ -49,6 +50,7 @@ export const ACTIVITY_HANDLERS: Pick<Handlers, 'listActivity'> = {
         const items = ctx.state.activity.filter(
             (activity) =>
                 canSeeActivity(ctx.permissions, activity) &&
+                (!('fileId' in activity) || canSeeFileThread(ctx, activity.fileId)) &&
                 isAdvertised(activityCapability(activity.kind)) &&
                 (query.agentId === undefined || activity.agentId === query.agentId) &&
                 (kind === undefined ||
