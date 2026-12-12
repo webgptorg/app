@@ -39,6 +39,8 @@ export const KNOWN_CAPABILITIES = {
      * members screen.
      */
     members: { id: 'members', version: 1 },
+    /** Each signed-in member can read and change their own display name. */
+    memberProfile: { id: 'member-profile', version: 1 },
     /** API tokens for programmatic access. */
     apiTokens: { id: 'api-tokens', version: 1 },
     /** The hash-chained audit log and its verification. */
@@ -91,6 +93,8 @@ export const KNOWN_CAPABILITIES = {
      * for sending those counts in the heartbeat. Without it the UI shows no inbox and the heartbeat no `attention`.
      */
     notifications: { id: 'notifications', version: 1 },
+    /** Chatter's project-wide status, shared by the Console and Home. */
+    projectBrief: { id: 'project-brief', version: 1 },
 } as const satisfies Readonly<Record<string, CapabilityRef>>;
 
 export type KnownCapability = (typeof KNOWN_CAPABILITIES)[keyof typeof KNOWN_CAPABILITIES];

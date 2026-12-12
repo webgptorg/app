@@ -30,6 +30,7 @@ export function createTestRegistration(
         readonly linkCodeTtlMs?: number;
         readonly engineDomain?: Hostname;
         readonly memberKey?: MemberKeySource;
+        readonly accountStore?: RegisterEngineDeps['store'];
     } = {},
 ) {
     const clock = createFakeClock(REGISTRATION_START_MS);
@@ -48,6 +49,7 @@ export function createTestRegistration(
     const policy = createEngineCreationPolicy({ entitlements, metering });
     const signal = new AbortController().signal;
     const deps: RegisterEngineDeps = {
+        ...(options.accountStore === undefined ? {} : { store: options.accountStore }),
         linkCodes: options.wrapLinkCodes?.(stores.linkCodes, stores) ?? stores.linkCodes,
         engines: stores.engines,
         teams,

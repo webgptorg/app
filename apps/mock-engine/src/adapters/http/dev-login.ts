@@ -80,6 +80,8 @@ function popupConfirmedPage(): Response {
 
 function redirect(location: string, cookie?: string): Response {
     const headers = new Headers({ Location: location });
+    // Keep the redirect's wire headers stable across Node adapter versions, even with an empty body.
+    headers.set('Content-Type', 'text/plain; charset=UTF-8');
     if (cookie !== undefined) headers.set('Set-Cookie', cookie);
     return new Response(null, { status: 303, headers });
 }

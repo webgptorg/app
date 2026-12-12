@@ -36,6 +36,8 @@ function validBody(route: RouteDefinition): unknown {
             return { name: unique('Renamed') };
         case 'createChat':
             return { title: 'Matrix' };
+        case 'discussProjectBrief':
+            return { at: FUTURE };
         case 'sendChatMessage':
             return { content: 'hello' };
         case 'markChatSeen':
