@@ -3,6 +3,7 @@ import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
 import { gfm } from 'micromark-extension-gfm';
 import { ExternalLink } from '@ptbk/ui';
+import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 
 import { m } from '../../../paraglide/messages';
@@ -13,6 +14,7 @@ import { CodeBlock } from './code-block';
 /** What a node needs from its surroundings while it renders. */
 interface Context {
     readonly origin: string;
+    readonly renderText?: ((text: string) => ReactNode) | undefined;
     /** Inside a tight list, paragraphs render without a block of their own. */
     readonly tight: boolean;
     /** Inside a link: references stay text, since a chip is a control and may not sit in one. */
@@ -118,7 +120,13 @@ function renderNode(node: RootContent | Nodes, context: Context, key: number): R
             );
         }
         case 'text':
-            return context.inLink ? node.value : <ReferenceText key={key} text={node.value} />;
+            return context.inLink ? (
+                node.value
+            ) : context.renderText === undefined ? (
+                <ReferenceText key={key} text={node.value} />
+            ) : (
+                <Fragment key={key}>{context.renderText(node.value)}</Fragment>
+            );
         case 'emphasis':
             return <em key={key}>{children(node, context)}</em>;
         case 'strong':
@@ -224,15 +232,20 @@ export function parseMarkdown(source: string) {
 }
 
 /** A parsed tree; node types a newer parser might add render as their text. */
-export function MarkdownTree({ tree, origin }: { readonly tree: Nodes; readonly origin: string }) {
+interface RenderOptions {
+    readonly origin: string;
+    readonly renderText?: ((text: string) => ReactNode) | undefined;
+}
+
+export function MarkdownTree({ tree, origin, renderText }: RenderOptions & { readonly tree: Nodes }) {
     return (
         <div className="flex min-w-0 flex-col gap-3 [overflow-wrap:anywhere]">
-            {renderNode(tree, { origin, tight: false, inLink: false }, 0)}
+            {renderNode(tree, { origin, renderText, tight: false, inLink: false }, 0)}
         </div>
     );
 }
 
 /** A finished agent reply as markdown; `origin` is the engine UI's own, which links may never point back to. */
-export function Markdown({ source, origin }: { readonly source: string; readonly origin: string }) {
-    return <MarkdownTree tree={parseMarkdown(source)} origin={origin} />;
+export function Markdown({ source, origin, renderText }: RenderOptions & { readonly source: string }) {
+    return <MarkdownTree tree={parseMarkdown(source)} origin={origin} renderText={renderText} />;
 }

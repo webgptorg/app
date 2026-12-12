@@ -9,8 +9,9 @@ import type { Session } from '../sessions';
 import { ACTIVITY_HANDLERS, canSeeEvent } from './activity';
 import { verifyAuditChain } from './audit-chain';
 import { checkBook } from './book';
-import { bindChatAttachments, FILE_HANDLERS } from './files';
+import { bindChatAttachments, canSeeFileThread, FILE_HANDLERS } from './files';
 import { INTEGRATION_HANDLERS } from './integrations';
+import { PROJECT_BRIEF_HANDLERS } from './project-brief';
 import { agentRecord, fail, invalid, liveAgent, notFound, ok, page, sortBy, sortParam, time, within } from './kit';
 import type { HandlerContext, HandlerResult, Handlers } from './kit';
 import { cancelReply, retry, startTurn, streamReply } from './replies';
@@ -30,6 +31,7 @@ import {
     answeredQuestion,
     appendMessage,
     chatView,
+    canSeeThread,
     chatter,
     createThread,
     entriesOf,
@@ -40,6 +42,7 @@ import {
     respond,
     touch,
     trackRun,
+    visibleThread,
 } from './threads';
 import { TRIGGER_HANDLERS } from './triggers';
 import { WALLET_HANDLERS } from './wallet';
@@ -341,6 +344,7 @@ export const HANDLERS: Handlers = {
         const needle = query.q?.toLowerCase();
         const chats = [...ctx.state.chats.values()].filter(
             (record) =>
+                canSeeThread(ctx, record) &&
                 (query.agentId === undefined || isMember(record, { kind: 'agent', key: query.agentId })) &&
                 (needle === undefined || record.title.toLowerCase().includes(needle)),
         );
@@ -352,8 +356,8 @@ export const HANDLERS: Handlers = {
     },
     listAgentChats: ({ params, query }, ctx) => {
         if (!agentRecord(ctx, params.agentId)) return notFound('agent');
-        const chats = [...ctx.state.chats.values()].filter((record) =>
-            isMember(record, { kind: 'agent', key: params.agentId }),
+        const chats = [...ctx.state.chats.values()].filter(
+            (record) => canSeeThread(ctx, record) && isMember(record, { kind: 'agent', key: params.agentId }),
         );
         return page(
             chats.map((record) => chatView(ctx, record, ctx.member.id)),
@@ -379,11 +383,11 @@ export const HANDLERS: Handlers = {
         return ok(chatView(ctx, record, ctx.member.id));
     },
     getChat: ({ params }, ctx) => {
-        const record = ctx.state.chats.get(params.chatId);
+        const record = visibleThread(ctx, params.chatId);
         return record ? ok(chatView(ctx, record, ctx.member.id)) : notFound('chat');
     },
     listChatEntries: ({ params, query }, ctx) => {
-        const record = ctx.state.chats.get(params.chatId);
+        const record = visibleThread(ctx, params.chatId);
         if (!record) return notFound('chat');
         const position = new Map(record.entryIds.map((id, index) => [id, index]));
         return page(
@@ -393,7 +397,7 @@ export const HANDLERS: Handlers = {
         );
     },
     sendChatMessage: ({ params, body }, ctx) => {
-        const record = ctx.state.chats.get(params.chatId);
+        const record = visibleThread(ctx, params.chatId);
         if (!record) return notFound('chat');
         const keyed = requestKeyOf(ctx, record.id, body.requestKey, {
             content: body.content,
@@ -424,7 +428,7 @@ export const HANDLERS: Handlers = {
         return ok({ message });
     },
     markChatRead: ({ params }, ctx) => {
-        const record = ctx.state.chats.get(params.chatId);
+        const record = visibleThread(ctx, params.chatId);
         if (!record) return notFound('chat');
         if ((record.readUpTo.get(ctx.member.id) ?? 0) !== record.entryIds.length) {
             record.readUpTo.set(ctx.member.id, record.entryIds.length);
@@ -433,18 +437,20 @@ export const HANDLERS: Handlers = {
         return ok(chatView(ctx, record, ctx.member.id));
     },
     markChatSeen: ({ params, body }, ctx) => {
-        const record = ctx.state.chats.get(params.chatId);
+        const record = visibleThread(ctx, params.chatId);
         if (!record) return notFound('chat');
         if (markSeen(ctx, record, body.messageIds)) touch(ctx, record);
         return ok(chatView(ctx, record, ctx.member.id));
     },
     streamChatReply: ({ params, lastEventId }, ctx) => {
+        if (!visibleThread(ctx, params.chatId)) return notFound('reply');
         const message = ctx.state.messages.get(params.messageId);
         const reply = ctx.state.replies.get(params.messageId);
         if (message?.chatId !== params.chatId || !reply) return notFound('reply');
         return ok(streamReply(ctx, message.id, lastEventId));
     },
     cancelChatReply: ({ params }, ctx) => {
+        if (!visibleThread(ctx, params.chatId)) return notFound('reply');
         const message = ctx.state.messages.get(params.messageId);
         if (message?.chatId !== params.chatId || !ctx.state.replies.has(message.id)) return notFound('reply');
         if (!cancelReply(ctx, message)) return fail('reply-finished');
@@ -452,7 +458,7 @@ export const HANDLERS: Handlers = {
         return cancelled ? ok(cancelled) : notFound('reply');
     },
     retryChatReply: ({ params }, ctx) => {
-        const record = ctx.state.chats.get(params.chatId);
+        const record = visibleThread(ctx, params.chatId);
         if (!record) return notFound('chat');
         const retried = retry(ctx, record, ctx.replyScript, (agent, reply, prompt) => {
             trackRun(ctx, record, agent, reply, prompt);
@@ -610,6 +616,7 @@ export const HANDLERS: Handlers = {
     ...ACTIVITY_HANDLERS,
     ...UPDATES_HANDLERS,
     ...NOTIFICATION_HANDLERS,
+    ...PROJECT_BRIEF_HANDLERS,
     ...RUN_HANDLERS,
     ...TASK_HANDLERS,
     ...FILE_HANDLERS,
@@ -672,6 +679,17 @@ async function* streamEvents(ctx: HandlerContext, start: number): AsyncIterable<
             continue;
         }
         after = record.seq;
-        if (canSeeEvent(ctx.permissions, record.event)) yield { id: record.id, event: record.event };
+        if (!canSeeEvent(ctx.permissions, record.event)) continue;
+        const { event } = record;
+        const thread = event.type === 'chat.changed' ? ctx.state.chats.get(event.chatId) : undefined;
+        if (thread !== undefined && !canSeeThread(ctx, thread)) continue;
+        const fileId =
+            event.type === 'file.changed'
+                ? event.fileId
+                : event.type === 'activity' && 'fileId' in event.activity
+                  ? event.activity.fileId
+                  : undefined;
+        if (fileId !== undefined && !canSeeFileThread(ctx, fileId)) continue;
+        yield { id: record.id, event };
     }
 }

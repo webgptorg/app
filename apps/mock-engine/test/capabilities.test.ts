@@ -232,6 +232,14 @@ describe('capabilities through the mock HTTP server (contract)', () => {
         await okFrom('setDashboardAttention', owner.settings.setDashboardAttention({ enabled: false }, signal()));
         await okFrom('checkForUiUpdate', owner.updates.checkUi(signal()));
 
+        const savedBrief = { at: '2026-12-10T18:21:18+01:00', text: '**Ready for review.**' };
+        controller.setProjectBrief({ brief: savedBrief, generating: false });
+        const { brief } = await okFrom('getProjectBrief', owner.projectBrief.get(signal()));
+        expect(brief).toEqual(savedBrief);
+        if (brief === null) throw new Error('no saved project brief');
+        await okFrom('refreshProjectBrief', owner.projectBrief.refresh(signal()));
+        await okFrom('discussProjectBrief', owner.projectBrief.discuss({ at: brief.at }, signal()));
+
         const { members, apiTokens, audit, bookEditor, agentManagement } = KNOWN_CAPABILITIES;
         const coreFeatures = new Set<string>(
             [members, apiTokens, audit, bookEditor, agentManagement].map(({ id }) => id),
