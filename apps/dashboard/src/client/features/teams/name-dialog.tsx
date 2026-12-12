@@ -1,40 +1,49 @@
 import { Button, Dialog, Field, Input } from '@ptbk/ui';
-import { useRef, useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 
 import { m } from '../../../paraglide/messages';
-import { normalizeTeamName, teamNameSchema, type TeamName } from '../../../shared/team-name';
+import { normalizeEngineLabel } from '../../../shared/engine-label';
 
-/** Naming a new team or renaming one: one field, checked on submit and then on every change. */
-export function TeamNameDialog(props: {
+interface NameDialogProps<Name extends string> {
     readonly open: boolean;
     readonly title: string;
     readonly description?: string;
+    readonly nameLabel: string;
+    readonly nameHint?: string;
+    readonly invalidName: string;
+    readonly parseName: (normalized: string) => Name | undefined;
     readonly submitLabel: string;
     readonly initial?: string;
     /** A suggested name rather than the current one: selected, so typing replaces it and Enter keeps it. */
     readonly suggested?: boolean;
-    readonly pending: boolean;
-    readonly onSubmit: (name: TeamName) => void;
+    readonly pending?: boolean;
+    readonly onSubmit: (name: Name) => void;
     readonly onClose: () => void;
-}) {
+}
+
+/** Projects and teams have different length limits, but use the same keyboard and validation interaction. */
+export function NameDialog<Name extends string>(props: NameDialogProps<Name>) {
+    const input = useRef<HTMLInputElement>(null);
     return (
         <Dialog
             open={props.open}
             onClose={props.onClose}
             title={props.title}
             {...(props.description === undefined ? {} : { description: props.description })}
+            {...(props.suggested === true ? { initialFocusRef: input } : {})}
             size="sm"
         >
-            <NameForm {...props} />
+            <NameForm {...props} input={input} />
         </Dialog>
     );
 }
 
-function NameForm(props: Parameters<typeof TeamNameDialog>[0]) {
-    const input = useRef<HTMLInputElement>(null);
+function NameForm<Name extends string>(
+    props: NameDialogProps<Name> & { readonly input: RefObject<HTMLInputElement | null> },
+) {
     const [typed, setTyped] = useState(props.initial ?? '');
     const [submitted, setSubmitted] = useState(false);
-    const parsed = teamNameSchema.safeParse(normalizeTeamName(typed));
+    const parsed = props.parseName(normalizeEngineLabel(typed));
     return (
         <form
             noValidate
@@ -42,22 +51,22 @@ function NameForm(props: Parameters<typeof TeamNameDialog>[0]) {
             onSubmit={(event) => {
                 event.preventDefault();
                 setSubmitted(true);
-                if (parsed.success) {
-                    props.onSubmit(parsed.data);
+                if (parsed !== undefined) {
+                    props.onSubmit(parsed);
                 } else {
-                    input.current?.focus();
+                    props.input.current?.focus();
                 }
             }}
         >
             <Field
-                label={m.team_name_label()}
-                hint={m.team_name_hint()}
-                {...(submitted && !parsed.success ? { error: m.team_name_invalid() } : {})}
+                label={props.nameLabel}
+                hint={props.nameHint}
+                {...(submitted && parsed === undefined ? { error: props.invalidName } : {})}
             >
                 {(control) => (
                     <Input
                         {...control}
-                        ref={input}
+                        ref={props.input}
                         value={typed}
                         autoComplete="off"
                         onFocus={(event) => {
@@ -73,7 +82,7 @@ function NameForm(props: Parameters<typeof TeamNameDialog>[0]) {
                 <Button variant="ghost" onClick={props.onClose}>
                     {m.team_cancel()}
                 </Button>
-                <Button type="submit" variant="primary" loading={props.pending}>
+                <Button type="submit" variant="primary" loading={props.pending ?? false}>
                     {props.submitLabel}
                 </Button>
             </div>

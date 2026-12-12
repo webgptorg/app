@@ -29,6 +29,7 @@ import { isForbidden, isStepUpRequired } from '../../app/mutations';
 import { useAllows } from '../../app/registry/use-visible-features';
 import { readOneParam } from '../../app/search-filters';
 import { m } from '../../paraglide/messages';
+import { agentDescription } from './agent-description';
 import { AGENT_WIZARD_REQUIREMENT } from '../agent-wizard/agent-wizard-feature';
 import { Page } from '../shell/page';
 import { useAgentActions } from './agent-actions';
@@ -126,7 +127,7 @@ function useAgentColumns(withVisibility: boolean): DataTableColumnDef<Agent>[] {
                 enableHiding: false,
                 cell: ({ row }) => <AgentNameCell agent={row.original} />,
             }),
-            column.accessor((agent) => agent.profile.description, {
+            column.accessor(agentDescription, {
                 id: 'description',
                 header: m.agents_column_role(),
                 enableSorting: false,

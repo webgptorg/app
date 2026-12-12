@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 
 import { useEngineApi } from '../../app/engine-api-context';
 import { m } from '../../paraglide/messages';
+import { agentDescription } from '../agents/agent-description';
 import { AgentAvatar, NO_AGENT_PROFILE } from '../agents/agent-avatar';
 import { stateLabel } from '../agents/agent-badges';
 import { AgentLiveState } from '../agents/agent-live-state';
@@ -29,6 +30,7 @@ import { runStatusLabel } from '../runs/run-status';
 import { runQueryOptions } from '../runs/runs-queries';
 import { roleLabel } from '../shell/role-label';
 import { splitTaskName } from '../tasks/task-name';
+import { taskCopy, taskDisplayName } from '../tasks/task-copy';
 import { taskStateLabel, taskTone } from '../tasks/task-state';
 import { taskQueryOptions } from '../tasks/tasks-queries';
 import { lifecycleLabel, triggerKindLabel } from '../triggers/trigger-labels';
@@ -131,9 +133,7 @@ export function AgentCard({
             }
             tint={agentColor(profile.color, agentId)}
             title={agent?.name ?? name}
-            description={
-                agent === undefined || agent.profile.description === '' ? undefined : agent.profile.description
-            }
+            description={agent === undefined || agent.profile.description === '' ? undefined : agentDescription(agent)}
             facts={facts(
                 {
                     label: m.entity_fact_status(),
@@ -163,7 +163,7 @@ export function AgentCard({
 export function TaskCard({ taskId, name }: { readonly taskId: TaskId; readonly name: string }) {
     const query = useQuery(taskQueryOptions(useEngineApi(), taskId));
     const task = query.data;
-    const { readable } = splitTaskName(task?.name ?? name);
+    const { readable } = splitTaskName(task === undefined ? name : taskDisplayName(task));
     const tone = task === undefined ? null : taskTone(task.state);
     const progress = task?.progress != null && task.progress.total > 0 ? task.progress : null;
     return (
@@ -174,7 +174,7 @@ export function TaskCard({ taskId, name }: { readonly taskId: TaskId; readonly n
                 ? {}
                 : { status: { tone, label: taskStateLabel(task.state) }, ...stateTint(tone) })}
             title={readable}
-            description={task?.stateReason ?? undefined}
+            description={task?.stateReason == null ? undefined : taskCopy(task.stateReason)}
             facts={
                 task === undefined
                     ? []

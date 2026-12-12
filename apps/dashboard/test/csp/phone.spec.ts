@@ -74,8 +74,8 @@ test('sign up, subscribe, add a project and invite someone on a phone', async ({
     const sheet = await create.boundingBox();
     expect(sheet?.width).toBe(PHONE.width);
     expect(Math.round((sheet?.y ?? 0) + (sheet?.height ?? 0))).toBe(PHONE.height);
-    await create.getByLabel('Team name').fill('Acme customer support');
-    await create.getByRole('button', { name: 'Create team' }).tap();
+    await create.getByLabel('Project name').fill('Acme customer support');
+    await create.getByRole('button', { name: 'Continue' }).tap();
     await expect(page).toHaveURL(/\/engines\/new\?.*link=[a-z2-7]{26}/);
     await expectNoSidewaysScroll(page, '/engines/new');
 

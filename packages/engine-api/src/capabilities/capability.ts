@@ -17,6 +17,8 @@ export const KNOWN_CAPABILITIES = {
     /** The engine's task inventory: definitions, occurrences and relations, read-only. */
     tasks: { id: 'tasks', version: 1 },
     files: { id: 'files', version: 1 },
+    /** Attach a member's uploads to saved chat messages, even without the full Files inventory. */
+    chatAttachments: { id: 'chat-attachments', version: 1 },
     triggers: { id: 'triggers', version: 1 },
     integrations: { id: 'integrations', version: 1 },
     /** Test conversations against an unsaved book; an engine without it simply has no live test chat in the editor. */
@@ -58,6 +60,8 @@ export const KNOWN_CAPABILITIES = {
     onboarding: { id: 'onboarding', version: 1 },
     /** The engine's Wallet: saved logins without secrets, agents' login requests, one-at-a-time add and update. */
     wallet: { id: 'wallet', version: 1 },
+    /** Owner-only sign-in attachment of the live browser. General tab watching and help requests are separate. */
+    walletSignIn: { id: 'wallet-sign-in', version: 1 },
     /**
      * Live browser (draft, capabilities/live.ts): members watch the tab an agent works in, the owner takes it over or
      * signs in to a site in a fresh tab, and agents ask for help. No real environment advertises it yet.

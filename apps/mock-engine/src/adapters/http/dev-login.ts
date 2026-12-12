@@ -7,7 +7,7 @@ import type { SessionStore } from '../../domain/gateway/sessions';
 import { clearedSessionCookie, clientInfo, sessionCookie } from './gateway-middleware';
 import type { Route } from './route';
 import { defineHttpRoute } from './route';
-import { STEP_UP_PAGE_QUERY } from './passkey-routes';
+import { SIGN_IN_PAGE_QUERY, STEP_UP_PAGE_QUERY } from './passkey-routes';
 import { problemResponse } from './route-handler';
 
 export interface GatewayRouteDeps {
@@ -143,7 +143,7 @@ export function createGatewayRoutes(deps: GatewayRouteDeps): readonly Route[] {
             permission: null,
             rateLimit: 'gateway-ip',
             params: null,
-            query: z.strictObject({ next: NEXT.optional() }),
+            query: SIGN_IN_PAGE_QUERY,
             headers: null,
             body: null,
             handle: ({ query }) =>

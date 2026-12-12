@@ -7,14 +7,17 @@ import { openEnum, toTolerant } from '../tolerant';
  * control messages: JSON with a `type`, parsed strictly by the engine (anything it does not know ends the channel with
  * `protocol-error`) and tolerantly by the browser. Binary messages are media: a fixed header, then the payload.
  *
- * Nothing here carries a URL, page content beyond the frames themselves, or a credential: the channel is authenticated
- * by the gateway session cookie on the upgrade, and navigation is reported as an origin only.
+ * The gateway session cookie authenticates the upgrade. Version 2 takes an explicit navigation address from the
+ * controller, but the engine still reports navigation as an origin only, never a path, query or fragment.
  */
 
 /** Channel protocol versions, agreed in `hello` (the highest both speak), as in the tunnel handshake (ADR 0010 §2). */
-export const LIVE_CHANNEL_VERSIONS = [1] as const;
+export const LIVE_NAVIGATION_CHANNEL_VERSION = 2;
+export const LIVE_CHANNEL_VERSIONS = [LIVE_NAVIGATION_CHANNEL_VERSION, 1] as const;
+export type LiveChannelVersion = (typeof LIVE_CHANNEL_VERSIONS)[number];
 /** A text message above this many UTF-8 bytes is a protocol error. */
 export const MAX_LIVE_CONTROL_MESSAGE_BYTES = 4096;
+export const MAX_LIVE_NAVIGATION_URL_LENGTH = 2_048;
 /** A binary message, header included, never exceeds this: one tunnel `DATA` frame's worth of credit. */
 export const MAX_LIVE_MEDIA_BYTES = 64 * 1024;
 /**
@@ -30,6 +33,9 @@ export const MAX_UNACKED_FRAMES = 2;
 export const MAX_LIVE_INPUT_PER_S = 120;
 /** Tab coordinates and the viewer's size are CSS pixels; nothing larger is a real screen. */
 export const MAX_LIVE_COORDINATE = 16_384;
+/** Largest browser viewport the controller may request in version 2. */
+export const MAX_LIVE_VIEWPORT_WIDTH = 3_840;
+export const MAX_LIVE_VIEWPORT_HEIGHT = 2_400;
 export const MAX_WHEEL_DELTA = 10_000;
 
 const Uint32 = z.int().min(0).max(0xffff_ffff);
@@ -116,40 +122,57 @@ export const LiveKey = z
 export const POINTER_ACTIONS = ['move', 'down', 'up'] as const;
 export const POINTER_BUTTONS = ['none', 'left', 'middle', 'right'] as const;
 
-/** Input in tab coordinates (CSS pixels of the tab's viewport, as `state` reports it); the engine replays it. */
-export const LiveInputEvent = z.discriminatedUnion('kind', [
-    z.strictObject({
-        kind: z.literal('pointer'),
-        action: z.enum(POINTER_ACTIONS),
-        x: Coordinate,
-        y: Coordinate,
-        button: z.enum(POINTER_BUTTONS),
-        /** 2 for the second press of a double click. */
-        clicks: z.int().min(0).max(3),
-    }),
-    z.strictObject({
-        kind: z.literal('wheel'),
-        x: Coordinate,
-        y: Coordinate,
-        deltaX: z.number().min(-MAX_WHEEL_DELTA).max(MAX_WHEEL_DELTA),
-        deltaY: z.number().min(-MAX_WHEEL_DELTA).max(MAX_WHEEL_DELTA),
-    }),
-    z.strictObject({
-        kind: z.literal('key'),
-        action: z.enum(['down', 'up']),
-        key: LiveKey,
-        shift: z.boolean(),
-    }),
-]);
+const Pointer = z.strictObject({
+    kind: z.literal('pointer'),
+    action: z.enum(POINTER_ACTIONS),
+    x: Coordinate,
+    y: Coordinate,
+    button: z.enum(POINTER_BUTTONS),
+    /** 2 for the second press of a double click. */
+    clicks: z.int().min(0).max(3),
+});
+const Wheel = z.strictObject({
+    kind: z.literal('wheel'),
+    x: Coordinate,
+    y: Coordinate,
+    deltaX: z.number().min(-MAX_WHEEL_DELTA).max(MAX_WHEEL_DELTA),
+    deltaY: z.number().min(-MAX_WHEEL_DELTA).max(MAX_WHEEL_DELTA),
+});
+const Key = z.strictObject({
+    kind: z.literal('key'),
+    action: z.enum(['down', 'up']),
+    key: LiveKey,
+    shift: z.boolean(),
+});
+
+/** Input in tab coordinates, in CSS pixels. */
+export const LiveInputEvent = z.discriminatedUnion('kind', [Pointer, Wheel, Key]);
 export type LiveInputEvent = z.infer<typeof LiveInputEvent>;
+
+/** Unlike `button`, `buttons` describes the complete set of held mouse buttons during the event (DOM bitmask). */
+export const LiveInputEventV2 = z.discriminatedUnion('kind', [
+    Pointer.extend({ buttons: z.int().min(0).max(7).optional() }),
+    Wheel,
+    Key,
+]);
+export type LiveInputEventV2 = z.infer<typeof LiveInputEventV2>;
 
 const Viewport = z.strictObject({
     width: z.int().min(1).max(MAX_LIVE_COORDINATE),
     height: z.int().min(1).max(MAX_LIVE_COORDINATE),
 });
 
-/** Browser to engine. Strict: the engine refuses anything else by ending the channel with `protocol-error`. */
-export const LiveClientMessage = z.discriminatedUnion('type', [
+export const LiveNavigationCommand = z.discriminatedUnion('action', [
+    z.strictObject({
+        type: z.literal('navigate'),
+        action: z.literal('go'),
+        url: z.string().min(1).max(MAX_LIVE_NAVIGATION_URL_LENGTH),
+    }),
+    z.strictObject({ type: z.literal('navigate'), action: z.enum(['back', 'forward', 'reload']) }),
+]);
+export type LiveNavigationCommand = z.infer<typeof LiveNavigationCommand>;
+
+const commonClientMessages = [
     /** First message: every channel version the browser speaks. */
     z.strictObject({
         type: z.literal('hello'),
@@ -168,14 +191,26 @@ export const LiveClientMessage = z.discriminatedUnion('type', [
     }),
     /** The frame with this sequence number was drawn; frees one unit of `MAX_UNACKED_FRAMES` credit. */
     z.strictObject({ type: z.literal('frame-ack'), seq: Uint32 }),
-    /** Only a controller's input reaches the tab; anyone else's is answered with `input-refused`. */
-    z.strictObject({ type: z.literal('input'), event: LiveInputEvent }),
     z.strictObject({ type: z.literal('end') }),
+] as const;
+
+const clientMessagesV1 = z.discriminatedUnion('type', [
+    ...commonClientMessages,
+    z.strictObject({ type: z.literal('input'), event: LiveInputEvent }),
 ]);
+const clientMessagesV2 = z.discriminatedUnion('type', [
+    ...commonClientMessages,
+    z.strictObject({ type: z.literal('input'), frame: Uint32.min(1), event: LiveInputEventV2 }),
+    LiveNavigationCommand,
+]);
+
+/** Browser to engine. The negotiated version determines which of these strict message shapes is accepted. */
+export const LiveClientMessage = z.union([clientMessagesV1, clientMessagesV2]);
 export type LiveClientMessage = z.infer<typeof LiveClientMessage>;
 
 /** Why an input event did not reach the tab. The channel stays open. */
 export const INPUT_REFUSED_REASONS = ['not-controlling', 'blocked', 'outside-viewport'] as const;
+export const NAVIGATION_REFUSED_REASONS = ['invalid-address', 'origin-not-allowed', 'unavailable'] as const;
 
 /**
  * Why frames stopped. `origin-not-allowed`: an origin this session may not show (outside the sign-in allowlist, or a
@@ -203,6 +238,8 @@ const engineMessages = [
     z.strictObject({ type: z.literal('input-refused'), reason: z.enum(INPUT_REFUSED_REASONS) }),
     /** The last message; the engine then closes the WebSocket with 1000 (or 1008 for `protocol-error`). */
     z.strictObject({ type: z.literal('end'), reason: LiveEndReason }),
+    z.strictObject({ type: z.literal('navigation'), canGoBack: z.boolean(), canGoForward: z.boolean() }),
+    z.strictObject({ type: z.literal('navigation-refused'), reason: z.enum(NAVIGATION_REFUSED_REASONS) }),
 ] as const;
 
 /** Engine to browser, as the engine must send it. */
@@ -217,6 +254,8 @@ const tolerantEngineMessage = toTolerant(
         engineMessages[3].extend({ reason: openEnum(BLOCKED_REASONS) }),
         engineMessages[4].extend({ reason: openEnum(INPUT_REFUSED_REASONS) }),
         engineMessages[5].extend({ reason: openEnum(LIVE_END_REASONS) }),
+        engineMessages[6],
+        engineMessages[7].extend({ reason: openEnum(NAVIGATION_REFUSED_REASONS) }),
     ]),
 );
 export type ReadLiveEngineMessage = z.output<typeof tolerantEngineMessage>;
@@ -237,12 +276,13 @@ export type ParsedClientMessage =
     | { readonly kind: 'invalid'; readonly reason: 'too-large' | 'not-json' | 'schema' };
 
 /** The engine's side: strict, size-checked first. Any `invalid` ends the channel with `protocol-error`. */
-export function parseLiveClientMessage(text: string): ParsedClientMessage {
+export function parseLiveClientMessage(text: string, version?: LiveChannelVersion): ParsedClientMessage {
     if (encoder.encode(text).byteLength > MAX_LIVE_CONTROL_MESSAGE_BYTES)
         return { kind: 'invalid', reason: 'too-large' };
     const json = parseJson(text);
     if (json === undefined) return { kind: 'invalid', reason: 'not-json' };
-    const parsed = LiveClientMessage.safeParse(json);
+    const schema = version === undefined ? LiveClientMessage : version === 1 ? clientMessagesV1 : clientMessagesV2;
+    const parsed = schema.safeParse(json);
     return parsed.success ? { kind: 'ok', message: parsed.data } : { kind: 'invalid', reason: 'schema' };
 }
 
@@ -260,9 +300,8 @@ export function readLiveEngineMessage(text: string): ReadLiveEngineMessage | nul
 }
 
 /** The highest channel version both sides speak, or `null` when they share none. */
-export function agreeLiveChannelVersion(offered: readonly number[]): number | null {
-    const shared = LIVE_CHANNEL_VERSIONS.filter((version) => offered.includes(version));
-    return shared.length === 0 ? null : Math.max(...shared);
+export function agreeLiveChannelVersion(offered: readonly number[]): LiveChannelVersion | null {
+    return LIVE_CHANNEL_VERSIONS.find((version) => offered.includes(version)) ?? null;
 }
 
 /**

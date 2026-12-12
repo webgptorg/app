@@ -20,7 +20,10 @@ export interface LiveBrowserTestEngine extends InMemoryLiveEngine {
  * The in-memory engine with `browser-tab@1` and its channel bound the way the engine's gateway would bind a WebSocket.
  * Messages cross on microtasks, as they would arrive from a socket, so nothing re-enters the sender.
  */
-export function createLiveBrowserTestEngine(options: InMemoryEngineApiOptions = {}): LiveBrowserTestEngine {
+export function createLiveBrowserTestEngine({
+    channelVersion = 1,
+    ...options
+}: InMemoryEngineApiOptions & { readonly channelVersion?: 1 | 2 } = {}): LiveBrowserTestEngine {
     const engine = createInMemoryEngine({
         clock: { now: () => TEST_NOW },
         seed: {
@@ -66,8 +69,13 @@ export function createLiveBrowserTestEngine(options: InMemoryEngineApiOptions = 
         return {
             send: (text) => {
                 if (closed) return;
-                sent.push(LiveClientMessage.parse(JSON.parse(text)));
-                peer.receive(text);
+                const message = LiveClientMessage.parse(JSON.parse(text));
+                sent.push(message);
+                peer.receive(
+                    message.type === 'hello' && channelVersion === 1
+                        ? JSON.stringify({ ...message, versions: [1] })
+                        : text,
+                );
             },
             close: hangUp,
         };

@@ -395,7 +395,14 @@ function stepUpProblem({ status, code }, phase) {
     return 'error';
 }
 
+function useProjectLanguage() {
+    // The app may pass its language. This parameter affects only which existing copy is visible.
+    const locale = new URLSearchParams(location.search).get('lang');
+    if (locale === 'cs' || locale === 'en') document.documentElement.lang = locale;
+}
+
 function start() {
+    useProjectLanguage();
     drawFingerprints();
     const webauthn = globalThis.SimpleWebAuthnBrowser;
     const page = document.body.dataset.page;

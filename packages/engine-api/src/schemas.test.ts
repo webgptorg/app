@@ -932,6 +932,16 @@ describe('thread participants and entries', () => {
             true,
         );
         expect(SendMessageBody.safeParse({ content: 'Yes', role: 'user' }).success).toBe(false);
+        expect(SendMessageBody.safeParse({ content: '', fileIds: ['file-1'] }).success).toBe(true);
+        expect(SendMessageBody.safeParse({ content: '' }).success).toBe(false);
+        expect(SendMessageBody.safeParse({ content: 'Yes', fileIds: [] }).success).toBe(false);
+        expect(SendMessageBody.safeParse({ content: 'Yes', fileIds: ['file-1', 'file-1'] }).success).toBe(false);
+        expect(
+            SendMessageBody.safeParse({
+                content: 'Yes',
+                fileIds: Array.from({ length: 11 }, (_, i) => `file-${String(i)}`),
+            }).success,
+        ).toBe(false);
         expect(MarkSeenBody.safeParse({ messageIds: [] }).success).toBe(false);
         expect(MarkSeenBody.safeParse({ messageIds: Array(101).fill('c#1') }).success).toBe(false);
     });

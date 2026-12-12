@@ -47,12 +47,16 @@ const NO_QUERY = z.strictObject({});
 const PAGE_HEADERS = z.strictObject({ 'accept-language': z.string().max(1024).optional() });
 const CEREMONY_HEADERS = z.strictObject({ host: z.string().max(260), 'user-agent': z.string().max(4096).optional() });
 const NEXT = z.string().max(2048);
+/** The App carries only the presentation language onto these documents. */
+const PAGE_LANGUAGE = z.enum(['en', 'cs']).optional();
+export const SIGN_IN_PAGE_QUERY = z.strictObject({ next: NEXT.optional(), lang: PAGE_LANGUAGE });
 /**
  * The step-up page's query: where to return, and in popup mode the opener's nonce, which the page echoes back when it
  * signals the confirmation (`@ptbk/gateway-pages`).
  */
 export const STEP_UP_PAGE_QUERY = z.strictObject({
     returnTo: NEXT.optional(),
+    lang: PAGE_LANGUAGE,
     mode: z.literal('popup').optional(),
     nonce: z
         .string()
@@ -325,7 +329,7 @@ export function createPasskeyRoutes(deps: PasskeyRouteDeps): readonly Route[] {
             permission: null,
             rateLimit: 'gateway-ip',
             params: null,
-            query: z.strictObject({ next: NEXT.optional() }),
+            query: SIGN_IN_PAGE_QUERY,
             headers: PAGE_HEADERS,
             body: null,
             handle: ({ connection, headers }) => page('sign-in.html', connection, headers['accept-language']),

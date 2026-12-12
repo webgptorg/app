@@ -22,6 +22,7 @@
 @import './entity-chip/entity-chip.css';
 @import './error-state/error-state.css';
 @import './external-link/external-link.css';
+@import './feedback/feedback.css';
 @import './field/field.css';
 @import './filter-bar/filter-bar.css';
 @import './hovercard/hovercard.css';

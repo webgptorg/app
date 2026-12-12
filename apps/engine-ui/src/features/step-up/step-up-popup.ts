@@ -1,6 +1,7 @@
 import { STEP_UP_PATH } from '@ptbk/engine-api';
 
 import type { BrowserLocation } from '../../app/sign-in-redirect';
+import { gatewaySearch } from '../../app/gateway-search';
 import { safeNextPath } from '../../security/safe-url';
 
 /** The gateway's step-up page posts here when it ran as a popup (`@ptbk/gateway-pages`). */
@@ -38,7 +39,7 @@ export function createPopupNonce(random: (bytes: Uint8Array<ArrayBuffer>) => voi
 
 export function stepUpPopupUrl(location: Omit<BrowserLocation, 'assign'>, nonce: string): string {
     const returnTo = safeNextPath(`${location.pathname}${location.search}${location.hash}`, location.origin) ?? '/';
-    return `${STEP_UP_PATH}?${new URLSearchParams({ mode: 'popup', nonce, returnTo }).toString()}`;
+    return `${STEP_UP_PATH}?${gatewaySearch({ mode: 'popup', nonce, returnTo })}`;
 }
 
 function isConfirmation(data: unknown, nonce: string): boolean {

@@ -4,6 +4,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { apiRoutes, type EngineView, type LinkCodeStatusView, type TeamView } from '../../../shared/api/routes';
+import { engineLabelSchema } from '../../../shared/engine-label';
 import { expectNoAxeViolations } from '../../testing/axe';
 import {
     billingView,
@@ -216,6 +217,9 @@ describe('new engine page', () => {
             const app = renderApp({
                 path: '/engines/new?checkout=success',
                 session: OWNER,
+                sessionStorage: createMemorySessionStorage({
+                    'ptbk.link.checkout-target': JSON.stringify({ orgId: OWNER.activeOrg.id, projectName: 'Brno' }),
+                }),
                 fakeTimers: fake,
                 script: (api) => {
                     api.once(
@@ -241,12 +245,25 @@ describe('new engine page', () => {
             expect(await screen.findByText('Thank you, your trial has started.')).toBeTruthy();
             expect(screen.queryByText('Thank you. Your plan is starting; this takes a moment.')).toBeNull();
             expect(steps()).toEqual(['plan:done', 'install:current', 'connect:ahead', 'finish:ahead']);
-            expect(app.api.callsTo(apiRoutes.createLinkCode)).toHaveLength(1);
+            expect(app.api.callsTo(apiRoutes.createLinkCode)).toMatchObject([{ body: { projectName: 'Brno' } }]);
+            expect(app.sessionStorage.getItem('ptbk.link.checkout-target')).toBeNull();
             // A reload or a bookmark of this address does not thank again.
             await waitFor(() => {
                 expect(app.history.location.search).toBe(`?link=${LINK_ID}`);
             });
         });
+    });
+
+    it('shows the saved project name after reopening a link, without issuing another code', async () => {
+        const app = renderApp({
+            path: `/engines/new?link=${LINK_ID}`,
+            session: OWNER,
+            script: (api) => {
+                scriptProgress(api, [{ ...PENDING, projectName: engineLabelSchema.parse('Brno') }], []);
+            },
+        });
+        expect(await screen.findByText('Brno')).toBeTruthy();
+        expect(app.api.callsTo(apiRoutes.createLinkCode)).toEqual([]);
     });
 
     describe('with billing off', () => {

@@ -21,6 +21,8 @@ export interface MessageListProps {
     readonly virtual: boolean;
     readonly hasOlder: boolean;
     readonly loadingOlder: boolean;
+    readonly targetMessageId?: string | undefined;
+    readonly canDownloadAttachments?: boolean;
     readonly onLoadOlder: () => void;
     readonly onRetry: () => void;
     /** Answers a question with one of its offered choices; absent for members who may not write. */
@@ -54,6 +56,7 @@ export function MessageList(props: MessageListProps) {
     const me = useCurrentMember().memberId;
     const scrollRef = useRef<HTMLDivElement>(null);
     const atBottomRef = useRef(true);
+    const visitedTarget = useRef<string | undefined>(undefined);
     const [atBottom, setAtBottom] = useState(true);
     // The React Compiler cannot memoise TanStack Virtual's mutable instance; this app does not compile with it.
     // eslint-disable-next-line react-hooks/incompatible-library
@@ -86,12 +89,33 @@ export function MessageList(props: MessageListProps) {
         if (element === null) return;
         const before = previous.current;
         const height = contentHeight(element);
+        const target = props.targetMessageId;
+        if (target === undefined) visitedTarget.current = undefined;
+        const targetIndex =
+            target === undefined || visitedTarget.current === target
+                ? -1
+                : views.findIndex((view) => view.kind === 'message' && view.id === target);
         if (sending && !before.sending) {
             // The member's own message: they want to see it and its reply, wherever they had scrolled to. The scroll
             // event this causes clears "Jump to latest".
             atBottomRef.current = true;
         }
-        if (before.firstId !== undefined && firstId !== before.firstId && views.length > before.count) {
+        if (targetIndex >= 0) {
+            visitedTarget.current = target;
+            atBottomRef.current = false;
+            if (virtual) virtualizer.scrollToIndex(targetIndex, { align: 'center' });
+            else {
+                const row = Array.from(element.querySelectorAll<HTMLElement>('[data-message-id]')).find(
+                    (candidate) => candidate.dataset['messageId'] === target,
+                );
+                if (row !== undefined) {
+                    element.scrollTop +=
+                        row.getBoundingClientRect().top -
+                        element.getBoundingClientRect().top -
+                        (element.clientHeight - row.clientHeight) / 2;
+                }
+            }
+        } else if (before.firstId !== undefined && firstId !== before.firstId && views.length > before.count) {
             // Older messages arrived above: move down by what they added, so the same message stays in view.
             element.scrollTop += height - before.height;
         } else if (atBottomRef.current) {
@@ -145,6 +169,7 @@ export function MessageList(props: MessageListProps) {
                             {...turnOf(view, views[item.index - 1], me)}
                             onRetry={props.onRetry}
                             onAnswer={props.onAnswer}
+                            canDownloadAttachments={props.canDownloadAttachments}
                         />,
                     ];
           })
@@ -155,6 +180,7 @@ export function MessageList(props: MessageListProps) {
                   {...turnOf(view, views[position - 1], me)}
                   onRetry={props.onRetry}
                   onAnswer={props.onAnswer}
+                  canDownloadAttachments={props.canDownloadAttachments}
               />
           ));
 

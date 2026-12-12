@@ -27,12 +27,12 @@ The chat is the product's main surface and should feel like it. Who is speaking,
 - **References**: one shared core, a chip plus a hovercard, for `@Agent` and `{Task name}` in message text. Tasks look distinct from agents.
   - Agent hovercard: avatar, name, one-line role, what it is doing in this thread now (its working step or running task), and two actions, Open agent and Mention.
   - Task hovercard: state, agent, detail, timer and commit, with Open task.
-  - Unknown names stay plain text. Hovercards open after about 300ms or on keyboard focus.
+  - Clicking a chip opens the resolved entity if the member may read it. Unknown names stay plain text, and recognized references without an available destination are not interactive. Hovercards open after about 300ms or on keyboard focus.
 - **Mentions**:
   - `+@User` becomes an "asks you" highlight on the message, with its choices.
   - `@` in the composer autocompletes the thread's members and the project's agents.
-  - Clicking an agent chip addresses it: a "to @Name ×" chip appears in the composer, and the message goes out as `+@Name …`.
-- **Task card**: at a `linked` entry, a soft surface shows the status dot and state, the name, the agent chip, one live line (`detail`) and a timer (`startedAt`/`endedAt`). When completed, it adds the commit and Open task. It updates on `chat.changed`.
+  - Mention in the agent hovercard addresses it: a "to @Name ×" chip appears in the composer, and the message goes out as `+@Name …`.
+- **Task card**: at a `linked` entry, a soft surface shows the status dot and state, the name, the agent chip, one live line (`detail`) and a timer (`startedAt`/`endedAt`). The whole card links to the task in any state when its ID and read access are available. Its agent chip has its own link. When completed, it adds the commit. It updates on `chat.changed`.
 - **No response**, escalating quietly:
   - right after Send: "Chatter is starting…";
   - after 20s without `working` or text: "Still waiting for Chatter";

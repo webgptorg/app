@@ -14,6 +14,8 @@ import type { Ref } from 'react';
 import { bookLanguage } from '../language/book-language';
 import { useEngineBookLanguage } from '../language/use-engine-book-language';
 import { diagnosticRange } from './diagnostic-range';
+import { bookDiagnosticCopy } from '../book-diagnostic-copy';
+import { editorPhrases } from './editor-phrases';
 import { mountInShadow } from './shadow-mount';
 
 export interface BookEditorHandle {
@@ -43,7 +45,7 @@ function lintDiagnostics(state: EditorState, diagnostics: readonly Diagnostic[])
     return diagnostics.map((diagnostic) => ({
         ...diagnosticRange(state.doc, diagnostic.range),
         severity: diagnostic.severity,
-        message: diagnostic.message,
+        message: bookDiagnosticCopy(diagnostic.message),
         source: diagnostic.code,
     }));
 }
@@ -80,6 +82,7 @@ export function BookEditor({
         if (host === null) return;
         const { initialSource: doc, readOnly: startReadOnly, label: ariaLabel } = initial.current;
         const extensions: Extension[] = [
+            editorPhrases(),
             lineNumbers(),
             highlightSpecialChars(),
             history(),

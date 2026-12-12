@@ -63,6 +63,8 @@ declare module '@tanstack/react-router' {
         router: AppRouter;
     }
     interface StaticDataRouteOption {
+        /** A tool surface with its own chrome, rather than a dashboard page. */
+        readonly standalone?: boolean;
         /** The screen fits the viewport instead of scrolling the page (a chat, whose composer must stay in view). */
         readonly fillViewport?: boolean;
     }

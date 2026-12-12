@@ -18,6 +18,7 @@ import { createAppQueryClient } from '../app/query-client';
 import { createAppRouter } from '../app/router';
 import type { AppRouter } from '../app/router';
 import type { OpenLiveChannel } from '../features/browser/live-channel';
+import type { LiveBrowserWindows } from '../features/browser/live-browser-window';
 import type { FrameDrawer } from '../features/browser/live-session';
 import type { StepUpPopups } from '../features/step-up/step-up-popup';
 import { createFakeLocation } from './fake-location';
@@ -36,6 +37,7 @@ export interface RenderWithProvidersOptions {
     readonly popups?: StepUpPopups;
     /** Live browser channels, e.g. `inMemoryLiveChannels()` bound to the test's engine. */
     readonly openLiveChannel?: OpenLiveChannel;
+    readonly liveBrowserWindows?: LiveBrowserWindows;
     /** Stands in for drawing live frames, which jsdom cannot decode. */
     readonly frameDrawer?: (canvas: HTMLCanvasElement) => FrameDrawer;
     /** Defaults to `createTestEngineApi()`. */
@@ -60,6 +62,8 @@ export interface RenderWithProvidersOptions {
     readonly ticker?: ManualTicker;
     /** The reader's time zone; defaults to `TEST_TIME_ZONE`. */
     readonly timeZone?: string;
+    /** Records the tabs the app opens, e.g. the dashboard for "Report a problem". */
+    readonly openTab?: (url: string) => void;
 }
 
 /** The browser's zone in tests, fixed so times read the same on every machine. */
@@ -120,7 +124,9 @@ export function renderWithProviders(options: RenderWithProvidersOptions = {}): R
                 timeZone: options.timeZone ?? TEST_TIME_ZONE,
                 popups: options.popups,
                 openLiveChannel: options.openLiveChannel,
+                liveBrowserWindows: options.liveBrowserWindows,
                 frameDrawer: options.frameDrawer,
+                openTab: options.openTab,
             }}
             ticker={ticker}
         />,
