@@ -1,5 +1,5 @@
 import { ChatId, MessageId, Timestamp } from '@ptbk/engine-api';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { expectNoAxeViolations } from '../../testing/axe';
@@ -199,6 +199,33 @@ describe('thread view', { timeout: TIMEOUT_MS }, () => {
             expect(within(history()).getAllByText('Only once')).toHaveLength(1);
         });
         expect(within(history()).queryByText('Couldn’t check whether this arrived')).toBeNull();
+    });
+
+    it('sends a dropped file once and links to the saved attachment in the thread', async () => {
+        const { engine } = ownChatEngine();
+        const upload = vi.spyOn(engine.client.files, 'upload');
+        engine.spies.sendMessage.mockImplementationOnce(async (chatId, body, signal) => {
+            await engine.real.sendMessage(chatId, body, signal);
+            throw new TypeError('connection lost');
+        });
+        const app = await renderThread(engine);
+        const file = new File(['report bytes'], 'quarterly.report');
+        fireEvent.drop(composer(), { dataTransfer: { files: [file], types: ['Files'] } });
+        expect(screen.getByText(file.name)).toBeTruthy();
+        expect(upload).not.toHaveBeenCalled();
+        await app.user.click(screen.getByRole('button', { name: 'Send' }));
+        await app.user.click(await screen.findByRole('button', { name: 'Check again' }));
+
+        const link = await within(history()).findByRole('link', { name: `Download ${file.name}` });
+        expect(upload).toHaveBeenCalledOnce();
+        expect(upload).toHaveBeenCalledWith({ file, name: file.name, purpose: 'attachment' }, expect.anything());
+        const [first, second] = engine.spies.sendMessage.mock.calls.map(([, body]) => body);
+        const fileId = first?.fileIds?.[0];
+        expect(fileId).toBeDefined();
+        expect(first?.content).toBe('');
+        expect(second).toEqual(first);
+        expect(link.getAttribute('download')).toBe(file.name);
+        expect(link.getAttribute('href')).toMatch(/\/files\/[^/]+\/content$/u);
     });
 
     it('stops a reply in progress from the composer', async () => {

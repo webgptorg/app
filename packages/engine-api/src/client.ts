@@ -259,7 +259,11 @@ export interface EngineApiClient {
         openSignIn(body: Body<'openBrowserSignIn'>, signal: AbortSignal): Result<'openBrowserSignIn'>;
         listTabs(query: Query<'listBrowserTabs'>, signal: AbortSignal): Result<'listBrowserTabs'>;
         watch(tabId: Param<'watchBrowserTab', 'tabId'>, signal: AbortSignal): Result<'watchBrowserTab'>;
-        control(tabId: Param<'controlBrowserTab', 'tabId'>, signal: AbortSignal): Result<'controlBrowserTab'>;
+        control(
+            tabId: Param<'controlBrowserTab', 'tabId'>,
+            signal: AbortSignal,
+            query?: Query<'controlBrowserTab'>,
+        ): Result<'controlBrowserTab'>;
         getSession(
             sessionId: Param<'getBrowserSession', 'sessionId'>,
             signal: AbortSignal,
@@ -576,7 +580,8 @@ export function createEngineApiClient(transport: EngineApiTransport): EngineApiC
             openSignIn: (body, signal) => call(R.openBrowserSignIn, { body }, signal),
             listTabs: (query, signal) => call(R.listBrowserTabs, { query }, signal),
             watch: (tabId, signal) => call(R.watchBrowserTab, { params: { tabId } }, signal),
-            control: (tabId, signal) => call(R.controlBrowserTab, { params: { tabId } }, signal),
+            control: (tabId, signal, query) =>
+                call(R.controlBrowserTab, { params: { tabId }, ...(query === undefined ? {} : { query }) }, signal),
             getSession: (sessionId, signal) => call(R.getBrowserSession, { params: { sessionId } }, signal),
             takeControl: (sessionId, signal) => call(R.takeBrowserControl, { params: { sessionId } }, signal),
             handBack: (sessionId, signal) => call(R.handBackBrowserTab, { params: { sessionId } }, signal),

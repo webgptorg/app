@@ -1,4 +1,4 @@
-import type { BrowserTabId, ChatId, EngineApiClient, RunId } from '@ptbk/engine-api';
+import type { BrowserHelpRequestId, BrowserTabId, ChatId, EngineApiClient, RunId, TaskId } from '@ptbk/engine-api';
 import { KNOWN_CAPABILITIES } from '@ptbk/engine-api';
 import { queryOptions, useQuery } from '@tanstack/react-query';
 
@@ -11,11 +11,13 @@ export const browserKeys = {
     tabs: () => [...browserKeys.all, 'tabs'] as const,
     tabList: (filter: BrowserTabFilter) => [...browserKeys.tabs(), filter] as const,
     help: () => [...browserKeys.all, 'help'] as const,
+    helpRequest: (requestId: BrowserHelpRequestId) => [...browserKeys.help(), requestId] as const,
 };
 
 export interface BrowserTabFilter {
     readonly chatId?: ChatId;
     readonly runId?: RunId;
+    readonly taskId?: TaskId;
 }
 
 /** Only `browser-tab@1` engines have these routes, and only members who may watch see anything of them. */
@@ -47,6 +49,19 @@ export function useOpenHelpRequests() {
     const allowed = useAllows(WATCH_REQUIREMENT);
     const query = useQuery({ ...openHelpRequestsQueryOptions(useEngineApi()), enabled: allowed });
     return allowed ? query.data : [];
+}
+
+/** The current state for a timeline pointer, including after the request leaves the open list. */
+export function useBrowserHelpRequest(requestId: BrowserHelpRequestId) {
+    const engineApi = useEngineApi();
+    return useQuery({
+        queryKey: browserKeys.helpRequest(requestId),
+        queryFn: async ({ signal }) => {
+            const result = await engineApi.browser.getHelpRequest(requestId, signal);
+            if (result.kind === 'problem' && result.problem.status === 404) return null;
+            return unwrap(result);
+        },
+    });
 }
 
 export function useBrowserTabs(filter: BrowserTabFilter) {

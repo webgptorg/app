@@ -247,12 +247,20 @@ describe('Combobox', () => {
         expect(document.activeElement).toBe(trigger);
     });
 
-    it('closes on a click outside or a scroll of the page, but not a scroll of its own list', async () => {
+    it('ignores a queued scroll that did not move its anchor, but closes when the page moves it', async () => {
         const onBlur = vi.fn();
         const { trigger, user } = setup({ onBlur });
+        let top = 140;
+        vi.spyOn(trigger, 'getBoundingClientRect').mockImplementation(() => new DOMRect(30, top, 180, 36));
         await user.click(trigger);
         fireEvent.scroll(screen.getByRole('listbox'));
         expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+        // The browser can dispatch the scroll it used to bring the trigger into view after the click opened it.
+        fireEvent.scroll(window);
+        expect(trigger.getAttribute('aria-expanded')).toBe('true');
+
+        top -= 13;
         fireEvent.scroll(window);
         expect(trigger.getAttribute('aria-expanded')).toBe('false');
 

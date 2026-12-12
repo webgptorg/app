@@ -35,7 +35,17 @@ const MAIN_ID = 'main-content';
  * on wide screens and becomes a drawer below 768 px. An engine that is only being set up gets the setup frame instead.
  */
 export function AppShell() {
-    return useSetupOnly() ? <SetupShell /> : <FullShell />;
+    const setupOnly = useSetupOnly();
+    const standalone = useMatches({ select: (matches) => matches.some((match) => match.staticData.standalone) });
+    if (!setupOnly && standalone) {
+        return (
+            <>
+                <FeatureEventSync />
+                <Outlet />
+            </>
+        );
+    }
+    return setupOnly ? <SetupShell /> : <FullShell />;
 }
 
 /**

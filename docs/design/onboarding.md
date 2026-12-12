@@ -190,7 +190,9 @@ The fingerprint and engine ID let a careful owner check, before creating the pas
 
 ### Step 7. First run in the engine UI (our bundle)
 
-After setup the gateway signs the owner in on the engine origin. An engine advertising `onboarding@1` supplies the current prompt and state: brief and optional `files@1` attachments, available harnesses and their native sign-in, preparation, proposed project name/folder and final confirmation. The UI renders these prompts rather than inventing a provider list or requiring a provider API key. Native subscription sign-in and its terminal fallback stay available where supported. Every answer carries the current `promptId`; stale answers are refused.
+After setup the gateway signs the owner in on the engine origin. An engine advertising `onboarding@1` supplies the current prompt and state: brief and optional `files@1` attachments (including clipboard paste and drag-and-drop on the brief field), available harnesses and their native sign-in, preparation, proposed project name/folder and final confirmation. The UI renders these prompts rather than inventing a provider list or requiring a provider API key. Native subscription sign-in and its terminal fallback stay available where supported. Every answer carries the current `promptId`; stale answers are refused.
+
+When a brief accepts attachments, paste clipboard files into the text field or drop files onto it. Both work like the existing file picker: uploaded files appear below the brief and can be removed before continuing. Pasting plain text still edits the brief.
 
 On sign-in and API-key prompts, actions the engine offers without a link sit next to the main action. If the engine offers “Skip this tool”, it skips only the current tool and keeps setup open.
 

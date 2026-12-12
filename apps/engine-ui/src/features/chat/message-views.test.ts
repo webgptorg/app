@@ -155,6 +155,8 @@ const shape = (views: readonly ThreadView[]) =>
                 return `steps ${view.authorName} ${view.status} ${String(view.steps.length)}`;
             case 'task':
                 return `task ${view.name} ${view.task?.state ?? '?'}`;
+            case 'browser-help':
+                return `browser help ${view.requestId}`;
             case 'event':
                 return `event ${view.text}`;
             case 'day':

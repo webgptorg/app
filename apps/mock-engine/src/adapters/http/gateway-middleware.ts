@@ -114,5 +114,7 @@ export function authenticate(sessions: SessionStore, request: GatewayRequest): G
         };
     }
     headers.set('Location', signInLocation(request.target));
+    // Keep the redirect's wire headers stable across Node adapter versions, even with an empty body.
+    headers.set('Content-Type', 'text/plain; charset=UTF-8');
     return { kind: 'refused', response: new Response(null, { status: 303, headers }) };
 }
