@@ -5,9 +5,12 @@ import {
     Hostname,
     REGISTER_PATH,
     REGISTER_RESPONSE_MAX_BYTES,
+    UNLINK_RESPONSE_MAX_BYTES,
+    UNLINK_SIGNATURE_HEADER,
     defaultHostname,
     heartbeatPath,
     signRegistration,
+    unlinkPath,
 } from '@ptbk/protocol';
 import { describe, expect, it } from 'vitest';
 
@@ -136,7 +139,11 @@ describe('createFetchDashboardApi: register', () => {
             await signedRequest(engine, LINK_CODE),
             SIGNAL,
         );
-        expect(call).toEqual({ kind: 'problem', status: 409, problem: { code: 'engine-exists', serverTime: null } });
+        expect(call).toEqual({
+            kind: 'problem',
+            status: 409,
+            problem: { code: 'engine-exists', serverTime: null, reason: null },
+        });
     });
 
     it.each([
@@ -242,7 +249,16 @@ describe('createFetchDashboardApi: heartbeat', () => {
         expect(await api.heartbeat(ENGINE_ID, BODY, SIGNATURE, SIGNAL)).toEqual({
             kind: 'refused',
             status: 401,
-            problem: { code: 'stale-timestamp', serverTime },
+            problem: { code: 'stale-timestamp', serverTime, reason: null },
+        });
+    });
+
+    it.each(['removed', 'suspended'] as const)('reads reason %s from engine-suspended', async (reason) => {
+        const api = apiWith(answering(() => problem(403, 'engine-suspended', { reason })));
+        expect(await api.heartbeat(ENGINE_ID, BODY, SIGNATURE, SIGNAL)).toEqual({
+            kind: 'refused',
+            status: 403,
+            problem: { code: 'engine-suspended', serverTime: null, reason },
         });
     });
 
@@ -251,7 +267,7 @@ describe('createFetchDashboardApi: heartbeat', () => {
         expect(await api.heartbeat(ENGINE_ID, BODY, SIGNATURE, SIGNAL)).toEqual({
             kind: 'refused',
             status: 401,
-            problem: { code: 'stale-timestamp', serverTime: null },
+            problem: { code: 'stale-timestamp', serverTime: null, reason: null },
         });
     });
 
@@ -288,9 +304,68 @@ describe('createFetchDashboardApi: heartbeat', () => {
         expect(await api.heartbeat(engine.engineId, BODY, SIGNATURE, SIGNAL)).toEqual({
             kind: 'refused',
             status: 401,
-            problem: { code: 'bad-signature', serverTime: null },
+            problem: { code: 'bad-signature', serverTime: null, reason: null },
         });
         expect(dashboard.heartbeats.map((received) => received.verification.kind)).toEqual(['bad-signature']);
         expect(dashboard.heartbeats[0]?.rawBody).toEqual(BODY);
+    });
+});
+
+describe('createFetchDashboardApi: unlink', () => {
+    const ENGINE_ID = 'abcdefghijklmnopqrstuvwxyz' as EngineId;
+
+    it('posts the exact raw bytes with the signature header to unlinkPath', async () => {
+        let seen: Request | null = null;
+        const api = apiWith((input, init) => {
+            seen = new Request(input, init);
+            return Promise.resolve(json({ v: 1, removed: true, later: 'ignored' }));
+        });
+        expect(await api.unlink(ENGINE_ID, BODY, SIGNATURE, SIGNAL)).toEqual({ kind: 'removed', status: 200 });
+        const request = seen as unknown as Request;
+        expect(new URL(request.url).pathname).toBe(unlinkPath(ENGINE_ID));
+        expect(request.method).toBe('POST');
+        expect(request.headers.get(UNLINK_SIGNATURE_HEADER)).toBe(SIGNATURE);
+        expect(new Uint8Array(await request.arrayBuffer())).toEqual(BODY);
+    });
+
+    it.each([
+        ['a body that is not an unlink response', () => json({ v: 1, removed: false })],
+        [
+            'an answer over the size cap',
+            () => json({ v: 1, removed: true, pad: 'x'.repeat(UNLINK_RESPONSE_MAX_BYTES) }),
+        ],
+    ])('refuses %s', async (_name, response) => {
+        expect(await apiWith(answering(response)).unlink(ENGINE_ID, BODY, SIGNATURE, SIGNAL)).toEqual({
+            kind: 'invalid-response',
+            status: 200,
+        });
+    });
+
+    it('reads a problem with serverTime, and an unreadable error as unavailable', async () => {
+        const serverTime = '2026-12-02T10:00:00Z';
+        expect(
+            await apiWith(answering(() => problem(401, 'stale-timestamp', { serverTime }))).unlink(
+                ENGINE_ID,
+                BODY,
+                SIGNATURE,
+                SIGNAL,
+            ),
+        ).toEqual({ kind: 'problem', status: 401, problem: { code: 'stale-timestamp', serverTime, reason: null } });
+        expect(
+            await apiWith(answering(() => new Response('busy', { status: 503 }))).unlink(
+                ENGINE_ID,
+                BODY,
+                SIGNATURE,
+                SIGNAL,
+            ),
+        ).toEqual({ kind: 'unavailable', status: 503 });
+        expect(
+            await apiWith(() => Promise.reject(new TypeError('fetch failed'))).unlink(
+                ENGINE_ID,
+                BODY,
+                SIGNATURE,
+                SIGNAL,
+            ),
+        ).toEqual({ kind: 'unavailable', status: null });
     });
 });

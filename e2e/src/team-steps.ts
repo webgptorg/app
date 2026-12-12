@@ -160,8 +160,9 @@ export async function linkTeamEngine(
 
     await page.goto(`${DASHBOARD_ORIGIN}/engines`);
     await page.getByRole('button', { name: 'New project' }).click();
-    await page.getByLabel('Project name').fill(team);
-    await page.getByRole('button', { name: 'Create and link a project' }).click();
+    const create = page.getByRole('dialog', { name: 'New project' });
+    await create.getByLabel('Project name').fill(team);
+    await create.getByRole('button', { name: 'Continue' }).click();
     await expect(page).toHaveURL(/\/engines\/new\?.*link=[a-z2-7]{26}/);
     const linkCode = devInstallLinkCode((await page.getByRole('tabpanel').locator('code').textContent()) ?? '');
 
@@ -226,13 +227,13 @@ export async function inviteToOrganization(page: Page, email: string): Promise<v
     await expect(page.getByText('Invitations sent: 1')).toBeVisible();
 }
 
-/** The admin opens the team's page and invites `email` with "Invite to this project", as an org member. */
+/** The admin opens the team's page and invites `email` with "Invite people", as an org member. */
 export async function inviteToEngine(page: Page, team: string, email: string): Promise<void> {
     await page.goto(`${DASHBOARD_ORIGIN}/engines`);
     await page.getByRole('link', { name: team, exact: true }).click();
     await expect(page.getByRole('heading', { name: team, level: 1 })).toBeVisible();
-    await page.getByRole('button', { name: 'Invite to this project' }).click();
-    const dialog = page.getByRole('dialog', { name: `Invite people to ${team}` });
+    await page.getByRole('button', { name: 'Invite people' }).click();
+    const dialog = page.getByRole('dialog', { name: `Invite people to the ${team} team` });
     await dialog.getByLabel('Email addresses').fill(email);
     await expect(dialog.getByRole('checkbox', { name: team })).toBeChecked();
     await dialog.getByRole('button', { name: 'Send invitations' }).click();

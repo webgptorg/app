@@ -60,7 +60,9 @@ import type { Logger } from '../domain/logger';
 import type { Random } from '../domain/random';
 import { createWindowRateLimiter } from '../domain/rate-limit/rate-limiter';
 import type { RateLimiter, WindowRateLimiter } from '../domain/rate-limit/rate-limiter';
-import type { Registration, RegistrationStore } from '../domain/registration/registration';
+import type { Registration, RegistrationStore, Removal } from '../domain/registration/registration';
+import { removalOf } from '../domain/registration/unlink';
+import { isoSeconds } from '../domain/heartbeat/build-heartbeat';
 import type { AcmeChallenges } from '../domain/tls/acme-challenges';
 import { createAcmeChallenges } from '../domain/tls/acme-challenges';
 import type { CertificateSource, ManagedCertificateSource } from '../domain/tls/certificate-source';
@@ -91,8 +93,8 @@ import type { MockEngineConfig } from './config';
 import { engineStatus } from './engine-status';
 import { establishRegistration } from './establish-registration';
 import type { Say } from './operator-lines';
-import { WAITING } from './operator-lines';
-import { ENGINE_COMMAND, retrySentence } from './registration-messages';
+import { FAILED, WAITING } from './operator-lines';
+import { ENGINE_COMMAND, SUSPENDED_SENTENCE, removedSentence, retrySentence } from './registration-messages';
 import { localClockTime, openSetupLink, setupLinkLines } from './setup-link-command';
 import type { StartupProgress } from './startup-progress';
 import { HANDOFF_SETUP_LINE, NO_OWNER_LINE, createStartupProgress } from './startup-progress';
@@ -189,6 +191,8 @@ export interface MockEngine {
     readonly control: ControlServer | null;
     /** Null in the M1 dev mode (no `PTBK_DASHBOARD_URL`), and until `connect` links an engine started without one. */
     readonly registration: Registration | null;
+    /** Set once the dashboard removed this identity (ADR 0028): the engine then dials no relay and sends no beat. */
+    readonly removal: Removal | null;
     /** Null in the M1 dev mode. */
     readonly heartbeat: HeartbeatLoop | null;
     /** Null without `PTBK_UI_RELEASE_URL`: then the app's routes answer 503. */
@@ -309,8 +313,10 @@ export async function startMockEngine(config: MockEngineConfig, deps: MockEngine
     const handedOver: {
         current: { readonly commitment: OwnerSetupCommitment; readonly registeredAtMs: number } | null;
     } = { current: null };
+    // A removed identity never registers or connects again, whatever link code the environment still holds.
+    const removalAtStart = dashboard === null ? null : await removalOf(dashboard.deps.registrations, identity);
     let registration =
-        dashboard === null
+        dashboard === null || removalAtStart !== null
             ? null
             : await establishRegistration({
                   dashboard: dashboard.config,
@@ -330,7 +336,8 @@ export async function startMockEngine(config: MockEngineConfig, deps: MockEngine
                       handedOver.current = { commitment, registeredAtMs };
                   },
               });
-    const linkedAtStart = dashboard === null || registration !== null;
+    let removal = removalAtStart;
+    const linkedAtStart = removal === null && (dashboard === null || registration !== null);
     const faults = createFaultSettings(config.faults);
     // The session store needs the runtime, and the runtime's cores ask the store; neither asks before startup ends.
     let sessionStore: SessionStore | null = null;
@@ -450,11 +457,29 @@ export async function startMockEngine(config: MockEngineConfig, deps: MockEngine
                   startedAtMs,
                   onStatus: (status) => {
                       runtime.setHeartbeat(status);
+                      if (status.lastAnswer?.kind === 'accepted') suspended = false;
                   },
                   teams: joinGateway,
                   // Only once a browser can use the address, so the pairing tab never lands on a certificate error.
                   ownerHandoff: () => setupSecrets.handoffLive() && addressGapsNow().length === 0,
                   attention: () => runtime.controller().attention(),
+                  onSuspended: (reason) => {
+                      if (reason === 'suspended') {
+                          if (!suspended) deps.say?.(`${FAILED} ${SUSPENDED_SENTENCE}`);
+                          if (!suspended) logger.warn('engine.suspended', {});
+                          suspended = true;
+                          return;
+                      }
+                      if (registration === null) return;
+                      const { engineId, dashboardUrl } = registration;
+                      enterRemoved({ engineId, dashboardUrl, removedAt: isoSeconds(deps.clock.nowMs()) }, true).catch(
+                          (error: unknown) => {
+                              logger.error('removal.failed', {
+                                  problem: error instanceof Error ? error.name : 'unknown',
+                              });
+                          },
+                      );
+                  },
               });
     const rateLimiter = deps.rateLimiter ?? createWindowRateLimiter({ clock: deps.clock });
     runtime.onReset(() => {
@@ -498,6 +523,7 @@ export async function startMockEngine(config: MockEngineConfig, deps: MockEngine
               });
     let links: readonly RelayLink[] = [];
     let certificateNotAfter: string | null = null;
+    let suspended = false;
     // The pairing tab opens the setup page itself; a second page racing it on the same desktop would only confuse.
     mayOpenFirstLink = (): boolean => (deps.firstSetupLink?.mayOpen ?? false) && !setupSecrets.handoffLive();
     const addressGapsNow = (): AddressGap[] =>
@@ -551,7 +577,7 @@ export async function startMockEngine(config: MockEngineConfig, deps: MockEngine
     let heartbeatStarted = false;
     let cancelHeartbeatFallback: (() => void) | null = null;
     const startHeartbeat = (): void => {
-        if (heartbeatStarted || heartbeat === null || dashboard === null) return;
+        if (heartbeatStarted || heartbeat === null || dashboard === null || removal !== null) return;
         heartbeatStarted = true;
         cancelHeartbeatFallback?.();
         heartbeat.start();
@@ -603,6 +629,33 @@ export async function startMockEngine(config: MockEngineConfig, deps: MockEngine
         dial(relaysToDial(config, linked));
     }
 
+    function announceRemoval(removed: Removal): void {
+        logger.warn('engine.removed', {
+            dashboard: new URL(removed.dashboardUrl).host,
+            removedAt: removed.removedAt,
+        });
+        deps.say?.(`${FAILED} ${removedSentence(removed)}`);
+    }
+
+    /**
+     * ADR 0028, decision 2: once removed, the engine closes its tunnels and stops its heartbeats until the operator
+     * links the server again under a new identity. Data, keys and passkeys stay; nothing else changes.
+     */
+    async function enterRemoved(removed: Removal, persist: boolean): Promise<void> {
+        if (removal !== null) return;
+        removal = removed;
+        cancelHeartbeatFallback?.();
+        const stopping = Promise.all([heartbeat?.stop(), ...links.map((link) => link.stop())]);
+        links = [];
+        runtime.setMode('local');
+        announceRemoval(removed);
+        try {
+            if (persist) await dashboardDeps(deps).registrations.saveRemoval(removed);
+        } finally {
+            await stopping;
+        }
+    }
+
     let linking: Promise<LinkAnswer> | null = null;
     async function linkStored(linked: NonNullable<typeof dashboard>): Promise<LinkAnswer> {
         let stored: Registration | null;
@@ -642,8 +695,11 @@ export async function startMockEngine(config: MockEngineConfig, deps: MockEngine
                 ownerSetUp: ownerSetUpNow(),
                 heartbeat: heartbeat?.status() ?? null,
                 addressGaps: addressGapsNow(),
+                removal,
+                suspended,
             }),
         async link({ callerShowsSetupLink }) {
+            if (removal !== null) return { outcome: 'removed' };
             if (dashboard === null || registration !== null) return { outcome: 'already-linked' };
             // Claimed before the relays are dialled, so it is settled by the time the address first works.
             if (callerShowsSetupLink) connectShowsSetupLink = true;
@@ -669,6 +725,12 @@ export async function startMockEngine(config: MockEngineConfig, deps: MockEngine
             };
         },
         resetOwner: () => passkeyGateway.resetOwner(),
+        async removal() {
+            if (dashboard === null) return { removed: false };
+            const stored = await removalOf(dashboard.deps.registrations, identity);
+            if (stored !== null) await enterRemoved(stored, false);
+            return { removed: removal !== null };
+        },
     };
     /** The engine's own terminal gets the first link, issued like `setup-link`'s and never logged. */
     async function showFirstSetupLink(): Promise<void> {
@@ -714,7 +776,9 @@ export async function startMockEngine(config: MockEngineConfig, deps: MockEngine
         scenario: config.scenario,
         seed: config.seed,
     });
-    if (linkedAtStart) {
+    if (removal !== null) {
+        announceRemoval(removal);
+    } else if (linkedAtStart) {
         if (registration !== null) progress.linked(true);
         goOnline(registration);
     } else {
@@ -735,6 +799,9 @@ export async function startMockEngine(config: MockEngineConfig, deps: MockEngine
         control,
         get registration() {
             return registration;
+        },
+        get removal() {
+            return removal;
         },
         heartbeat,
         ui,

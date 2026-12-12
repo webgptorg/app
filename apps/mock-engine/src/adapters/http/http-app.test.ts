@@ -245,6 +245,22 @@ describe.each([
         expect(stepUp.sort()).toEqual(devLogin ? ['GET', 'POST'] : ['GET']);
     });
 
+    it('accepts the App language on sign-in and step-up document requests', () => {
+        const pages = [
+            [SIGN_IN_PATH, { next: '/wallet' }],
+            [STEP_UP_PATH, { returnTo: '/wallet' }],
+            [STEP_UP_PATH, { returnTo: '/wallet', mode: 'popup', nonce: '0123456789abcdef' }],
+        ] as const;
+        for (const [path, query] of pages) {
+            const route = routes.find((candidate) => candidate.method === 'GET' && candidate.path === path);
+            if (route === undefined) throw new Error(`Missing page ${path}`);
+            for (const lang of ['en', 'cs']) {
+                expect(route.query.safeParse({ ...query, lang }).success, path).toBe(true);
+            }
+            expect(route.query.safeParse({ ...query, lang: 'unknown' }).success, path).toBe(false);
+        }
+    });
+
     it('serves exactly the engine API route table under the API prefix, and the live channel', () => {
         const api = routes.filter((route) => route.transport === 'http' && route.path.startsWith('/api/'));
         expect(api.map((route) => [route.method, route.path, route.permission, route.auth])).toEqual(

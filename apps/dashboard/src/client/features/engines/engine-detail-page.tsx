@@ -33,7 +33,7 @@ import { EngineOpenLink } from './engine-open-link';
 import { EngineReachability } from './engine-reachability';
 import { EngineStatusPill } from './engine-status-pill';
 import { LastSeen, useNowFor } from './engine-values';
-import { EngineActionMenu } from './revoke-engine';
+import { EngineActionMenu } from './remove-engine';
 import { useEngineTeam } from './use-engine-name';
 
 // Loaded on first use: the dialog's form would otherwise put the engine page over its bundle budget, for an action
@@ -41,7 +41,7 @@ import { useEngineTeam } from './use-engine-name';
 const InviteDialog = lazy(async () => ({ default: (await import('../teams/invite-dialog')).InviteDialog }));
 
 const READ_PERMISSION = 'engine.read';
-const REVOKE_PERMISSION = 'engine.revoke';
+const REMOVE_PERMISSION = 'engine.remove';
 const INVITE_PERMISSION = 'org.members.manage';
 
 /**
@@ -115,7 +115,7 @@ function OfflineHint({ engine }: { readonly engine: EngineView }) {
 function StatusNotice(props: { readonly engine: EngineView }) {
     const { engine } = props;
     if (engine.suspendedBy === 'owner') {
-        return <Banner tone="danger">{m.engine_revoked_body()}</Banner>;
+        return <Banner tone="info">{m.engine_removed_body()}</Banner>;
     }
     if (engine.status === 'suspended') {
         return (
@@ -166,7 +166,7 @@ function SummaryLine(props: { readonly engine: EngineView }) {
  */
 function EngineDetail(props: {
     readonly engine: EngineView;
-    readonly canRevoke: boolean;
+    readonly canRemove: boolean;
     readonly canRename: boolean;
     readonly canInvite: boolean;
 }) {
@@ -176,7 +176,7 @@ function EngineDetail(props: {
     const name = givenName ?? engineLabel(engine);
     const [inviting, setInviting] = useState(false);
     const [invitedOnce, setInvitedOnce] = useState(false);
-    // People join an engine through its team; a suspended or revoked engine has nobody left to approve them.
+    // People join an engine through its team; a suspended or removed engine has nobody left to approve them.
     const inviteTeam = props.canInvite && engine.status !== 'suspended' ? team : undefined;
     return (
         <Page
@@ -197,7 +197,7 @@ function EngineDetail(props: {
                         <Button
                             variant="secondary"
                             size="md"
-                            // One name at every width; a phone shows only its first word, so the actions keep one row.
+                            // Keep the text short so the row of actions still fits on a phone.
                             aria-label={m.invite_to_engine()}
                             onClick={() => {
                                 setInviting(true);
@@ -205,8 +205,7 @@ function EngineDetail(props: {
                             }}
                         >
                             <UserPlus aria-hidden className="size-4" />
-                            <span className="sm:hidden">{m.invite_to_engine_short()}</span>
-                            <span className="max-sm:hidden">{m.invite_to_engine()}</span>
+                            {m.invite_to_engine_short()}
                         </Button>
                     )}
                     {engine.status === 'suspended' ? null : team?.isMember === true ? (
@@ -220,7 +219,7 @@ function EngineDetail(props: {
                             wording={engine.status === 'setup-pending' ? 'setup' : 'engine'}
                         />
                     )}
-                    {props.canRevoke && engine.status !== 'suspended' ? (
+                    {props.canRemove && engine.status !== 'suspended' ? (
                         <EngineActionMenu engine={engine} name={name} />
                     ) : null}
                 </>
@@ -304,7 +303,7 @@ function EngineDetail(props: {
                     <InviteDialog
                         open={inviting}
                         teamIds={[inviteTeam.teamId]}
-                        engineName={name}
+                        teamName={inviteTeam.name}
                         onClose={() => {
                             setInviting(false);
                         }}
@@ -353,7 +352,7 @@ export function EngineDetailPage(props: { readonly engineId: string | null }) {
         content = (
             <EngineDetail
                 engine={engine.data}
-                canRevoke={permissions.includes(REVOKE_PERMISSION)}
+                canRemove={permissions.includes(REMOVE_PERMISSION)}
                 canRename={canRename(permissions)}
                 canInvite={permissions.includes(INVITE_PERMISSION)}
             />

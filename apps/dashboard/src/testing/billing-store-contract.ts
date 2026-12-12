@@ -197,5 +197,19 @@ export function describeBillingStoreContract(name: string, makeFixture: () => Bi
                 updatedAt: NOW + 4,
             });
         });
+
+        it('lists every organization’s current subscription once', async () => {
+            const [first, second, without] = await Promise.all([fixture.addOrg(), fixture.addOrg(), fixture.addOrg()]);
+            const replaced = subscriptionRecord(first, { status: 'canceled' });
+            await store.recordEvent(event(), replaced);
+            const current = subscriptionRecord(first, { updatedAt: NOW + 1 });
+            await store.recordEvent(event(), current);
+            const other = subscriptionRecord(second, { status: 'past_due' });
+            await store.recordEvent(event(), other);
+            const ours = (await store.listSubscriptions()).filter((row) =>
+                [first, second, without].includes(row.orgId),
+            );
+            expect(ours).toEqual([current, other].sort((a, b) => (a.orgId < b.orgId ? -1 : 1)));
+        });
     });
 }

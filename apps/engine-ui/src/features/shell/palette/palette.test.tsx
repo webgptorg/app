@@ -423,7 +423,7 @@ describe('command palette', { timeout: TIMEOUT_MS }, () => {
         await user.type(await searchBox(), 'log out');
         await user.click(await screen.findByRole('option', { name: 'Sign out' }));
         await waitFor(() => {
-            expect(location.assign).toHaveBeenCalledWith(SIGN_IN_PATH);
+            expect(location.assign).toHaveBeenCalledWith(`${SIGN_IN_PATH}?lang=en`);
         });
         expect(fetch).toHaveBeenCalledWith(SIGN_OUT_PATH, expect.objectContaining({ method: 'POST' }));
     });
@@ -458,8 +458,83 @@ describe('command palette', { timeout: TIMEOUT_MS }, () => {
         expect(await screen.findByRole('heading', { name: 'Wallet', level: 1 })).toBeDefined();
         expect(screen.queryByRole('dialog', { name: 'Add login' })).toBeNull();
     });
+
+    it('finds saved Wallet logins and focuses the selected row without opening an edit form', async () => {
+        const engine = searchableWallet(allBut('wallet.manage'));
+        const getWallet = vi.spyOn(engine.client.wallet, 'get');
+        const { user, router, storage } = renderWithProviders({ path: '/settings', engineApi: engine.client });
+        await user.click(await screen.findByRole('button', { name: 'Search and commands' }));
+        const box = await searchBox();
+        expect(getWallet).not.toHaveBeenCalled();
+
+        await user.type(box, 'ucto LUCIE@');
+        const group = await screen.findByRole('group', { name: 'Wallet' });
+        const login = within(group).getByRole('option', { name: /Účto.*archive\.example.*lucie@example\.com/ });
+        expect(getWallet).toHaveBeenCalledTimes(1);
+        await user.click(login);
+
+        const logins = await screen.findByRole('region', { name: 'Saved logins' });
+        await waitFor(() => {
+            expect(document.activeElement).toBe(within(logins).getByRole('listitem'));
+        });
+        expect(router.state.location.href).toBe('/wallet#wallet-login-archive');
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(readRecentPicks(storage, MemberId.parse(OWNER_ID))).toEqual([]);
+    });
+
+    it('does not request Wallet data from search without wallet.read', async () => {
+        const engine = searchableWallet(allBut('wallet.read'));
+        const getWallet = vi.spyOn(engine.client.wallet, 'get');
+        const agentSearch = vi.spyOn(engine.client.agents, 'list');
+        const { user } = renderWithProviders({ path: '/settings', engineApi: engine.client });
+        await user.click(await screen.findByRole('button', { name: 'Search and commands' }));
+        await user.type(await searchBox(), 'archive.example');
+        await waitFor(() => {
+            expect(agentSearch).toHaveBeenCalledWith(
+                expect.objectContaining({ q: 'archive.example' }),
+                expect.anything(),
+            );
+        });
+        expect(getWallet).not.toHaveBeenCalled();
+        expect(screen.queryByRole('group', { name: 'Wallet' })).toBeNull();
+    });
+
+    it('does not offer saved logins when the Wallet is locked', async () => {
+        const engine = searchableWallet();
+        engine.controller.setWalletState('locked');
+        const getWallet = vi.spyOn(engine.client.wallet, 'get');
+        const { user } = renderWithProviders({ path: '/settings', engineApi: engine.client });
+        await user.click(await screen.findByRole('button', { name: 'Search and commands' }));
+        await user.type(await searchBox(), 'archive.example');
+        await waitFor(() => {
+            expect(getWallet).toHaveBeenCalled();
+            expect(screen.queryByRole('group', { name: 'Wallet' })).toBeNull();
+        });
+    });
 });
 
 function walletPaletteEngine(permissions?: readonly Permission[]) {
     return createSecurityEngine(permissions === undefined ? {} : { permissions }).client;
+}
+
+function searchableWallet(permissions: readonly Permission[] = PERMISSIONS) {
+    return createSecurityEngine({
+        permissions,
+        seed: {
+            wallet: {
+                records: [
+                    {
+                        id: 'login-archive',
+                        label: 'Účto',
+                        origin: 'https://archive.example',
+                        username: 'lucie@example.com',
+                        fields: [],
+                        updatedAt: '2026-09-30T10:00:00Z',
+                        lastUse: null,
+                        verification: null,
+                    },
+                ],
+            },
+        },
+    });
 }

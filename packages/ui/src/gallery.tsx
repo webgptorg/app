@@ -6,6 +6,7 @@ import { hovercardGallery } from './components/hovercard/hovercard.gallery';
 import { emptyValueGallery } from './components/empty-value/empty-value.gallery';
 import { technicalDetailsGallery } from './components/technical-details/technical-details.gallery';
 import { iconButtonGallery } from './components/icon-button/icon-button.gallery';
+import { feedbackGallery } from './components/feedback/feedback.gallery';
 import { fieldGallery } from './components/field/field.gallery';
 import { inputGallery } from './components/input/input.gallery';
 import { textareaGallery } from './components/textarea/textarea.gallery';
@@ -80,6 +81,7 @@ export const GALLERY_ENTRIES: readonly GalleryEntry[] = [
     entityChipGallery,
     errorStateGallery,
     externalLinkGallery,
+    feedbackGallery,
     fieldGallery,
     filterBarGallery,
     formsGallery,

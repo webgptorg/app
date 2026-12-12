@@ -4,6 +4,7 @@ import { useId } from 'react';
 
 import { cx } from '../../app/cx';
 import { m } from '../../paraglide/messages';
+import { bookDiagnosticCopy } from './book-diagnostic-copy';
 
 export interface ProblemsListProps {
     readonly diagnostics: readonly Diagnostic[];
@@ -70,7 +71,9 @@ export function ProblemsList(props: ProblemsListProps) {
                                     <span className="shrink-0 text-text-muted tabular-nums">
                                         {m.book_problem_line({ line: diagnostic.range.startLine })}
                                     </span>
-                                    <span className="min-w-0 break-words">{diagnostic.message}</span>
+                                    <span className="min-w-0 break-words">
+                                        {bookDiagnosticCopy(diagnostic.message)}
+                                    </span>
                                 </button>
                             </li>
                         );

@@ -1,3 +1,4 @@
+import type { FeedbackTexts } from '../components/feedback/feedback-dialog';
 import type { UiMessages } from '../i18n/ui-messages';
 
 /** English stand-ins for tests; apps supply real ones from their catalogues. */
@@ -73,4 +74,23 @@ export const TEST_MESSAGES: UiMessages = {
     engineUnknown: () => 'Status unknown',
     language: () => 'Language',
     languageCurrent: ({ language }) => `Language: ${language}`,
+};
+
+/** The reporter's words in English, for tests and the gallery; apps pass their own catalogue's. */
+export const TEST_FEEDBACK_TEXTS: FeedbackTexts = {
+    message: 'What happened?',
+    addScreenshot: 'Add a screenshot of this tab',
+    retakeScreenshot: 'Take the screenshot again',
+    removeScreenshot: 'Remove the screenshot',
+    screenshot: 'Screenshot to send',
+    screenshotHelp:
+        'Drag across the picture to black out what nobody should see, or to highlight a part. This is exactly what will be sent.',
+    tool: 'Drawing tool',
+    redact: 'Black out',
+    highlight: 'Highlight',
+    undo: 'Undo',
+    clear: 'Clear marks',
+    captureDeclined: "No screenshot: sharing this tab wasn't allowed. You can send the report without one.",
+    captureFailed: "The screenshot couldn't be taken. You can send the report without one.",
+    sendFailed: 'Not sent. Try again in a moment.',
 };

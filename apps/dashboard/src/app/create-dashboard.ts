@@ -21,7 +21,9 @@ import {
     createD1PlatformEngineStore,
 } from '../adapters/db/d1-registration-store';
 import { createD1MeteringStore } from '../adapters/db/d1-metering-store';
+import { createD1OrganizationDirectoryStore } from '../adapters/db/d1-organization-directory-store';
 import { createD1NotificationStore } from '../adapters/db/d1-notification-store';
+import { createD1UnlinkNonceStore } from '../adapters/db/d1-unlink-nonce-store';
 import { createD1RecipientDirectory } from '../adapters/db/d1-recipient-directory';
 import { createD1UsageStore } from '../adapters/db/d1-usage-store';
 import { createHmacUnsubscribeTokens } from '../adapters/notifications/hmac-unsubscribe-tokens';
@@ -40,15 +42,12 @@ import { systemTimer } from '../adapters/system-timer';
 import { createSimpleWebAuthnRelyingParty } from '../adapters/webauthn/simple-webauthn-relying-party';
 import { createAuthorizer } from '../domain/authz/authorizer';
 import type { BillingEvent, BillingProvider } from '../domain/billing/billing-provider';
-import { createBillingService, type BillingService } from '../domain/billing/billing-service';
-import {
-    createFixedEntitlements,
-    createSubscriptionEntitlements,
-    type Entitlements,
-} from '../domain/billing/entitlements';
+import { createBillingService } from '../domain/billing/billing-service';
+import { createFixedEntitlements, createSubscriptionEntitlements } from '../domain/billing/entitlements';
 import { DASHBOARD_POLICY } from '../domain/authz/policy';
 import { createNotifications } from '../domain/notifications/notifications';
 import { createAdvisoryEntitlements } from '../domain/licensing/advisory-entitlements';
+import { ADVISORY_ORG_PLANS, createFixedOrgPlans, createSubscriptionOrgPlans } from '../domain/billing/org-plans';
 import type { Logger } from '../domain/ports/logger';
 import type { DashboardMetrics } from '../domain/monitoring/dashboard-metrics';
 import { ConfigError, parseConfig, type DashboardConfig, type LicensesConfig } from './config';
@@ -169,12 +168,16 @@ function billingWiring(
     dev: DevAdapters,
     db: ReturnType<typeof createDatabase>,
     logger: Logger,
-): { readonly billing: BillingService | null; readonly entitlements: Entitlements } | null {
+): Pick<DashboardDeps, 'billing' | 'entitlements' | 'orgPlans'> | null {
     if (config.billing.adapter === 'website') {
-        return { billing: null, entitlements: createAdvisoryEntitlements() };
+        return { billing: null, entitlements: createAdvisoryEntitlements(), orgPlans: ADVISORY_ORG_PLANS };
     }
     if (config.billing.adapter === 'off') {
-        return { billing: null, entitlements: createFixedEntitlements(config.billing.grant) };
+        return {
+            billing: null,
+            entitlements: createFixedEntitlements(config.billing.grant),
+            orgPlans: createFixedOrgPlans(config.billing.grant),
+        };
     }
     const catalogue = config.billing.plans;
     const store = createD1BillingStore(db);
@@ -186,7 +189,11 @@ function billingWiring(
         return null;
     }
     const billing = createBillingService({ store, provider, catalogue, clock: systemClock, logger });
-    return { billing, entitlements: createSubscriptionEntitlements({ store, catalogue }) };
+    return {
+        billing,
+        entitlements: createSubscriptionEntitlements({ store, catalogue }),
+        orgPlans: createSubscriptionOrgPlans({ store, catalogue }),
+    };
 }
 
 /** The composition root. Called per request: building it is cheap; state that must outlive a request is in `devAdapters`. */
@@ -228,6 +235,7 @@ export function createDashboard(
                   identities: createWebsiteIdentityExchange(websiteApi(config.licenses)),
               };
     const notificationStore = createD1NotificationStore(db);
+    const recipients = createD1RecipientDirectory(db);
     const deps: DashboardDeps = {
         config,
         clock: systemClock,
@@ -253,14 +261,16 @@ export function createDashboard(
         teams: createD1TeamStore(db),
         notifications: createNotifications({
             store: notificationStore,
-            directory: createD1RecipientDirectory(db),
+            directory: recipients,
             clock: systemClock,
             random: cryptoRandom,
         }),
+        recipients,
         notificationStore,
         unsubscribeTokens: createHmacUnsubscribeTokens(config.rateLimitHmacKey),
         memberKey: memberKeySource(config.memberKeySeed),
         platformEngines: createD1PlatformEngineStore(db),
+        unlinkNonces: createD1UnlinkNonceStore(db),
         relayTokens: createD1RelayTokenStore(db),
         registry: createD1RegistryReader(db),
         engineHostnames: customHostnames,
@@ -271,6 +281,7 @@ export function createDashboard(
         relayPresence: createD1RelayPresenceStore(db),
         usage: createUsageRecorder({ store: createD1UsageStore(db), clock: systemClock, random: cryptoRandom, logger }),
         metering: createD1MeteringStore(db),
+        organizationDirectory: createD1OrganizationDirectoryStore(db),
         licensing,
         relyingParty: createSimpleWebAuthnRelyingParty({ origin: config.dashboardOrigin, rpName: RP_NAME }),
         rateLimiter: rateLimiter(env, config, dev),

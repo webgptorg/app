@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { createFakeRecipientDirectory } from '../../testing/fake-recipient-directory';
 import { createMemoryAuthStore } from '../../testing/memory-auth-store';
 import { createMemoryNotificationStore } from '../../testing/memory-notification-store';
 import { createMemoryRegistrationStores } from '../../testing/memory-registration-store';
@@ -22,12 +23,24 @@ describe('the bell', () => {
         const seen = await createTestEngine();
         const hidden = await createTestEngine();
         const revoked = await createTestEngine();
+        const unlinked = await createTestEngine();
         registration.state.engines.set(seen.engineId, engineRecord(seen, orgId));
+        registration.state.engines.set(
+            unlinked.engineId,
+            engineRecord(unlinked, orgId, { status: 'suspended', statusReason: 'removed' }),
+        );
         registration.state.engines.set(hidden.engineId, engineRecord(hidden, orgId));
         registration.state.engines.set(
             revoked.engineId,
             engineRecord(revoked, orgId, { status: 'suspended', statusReason: 'x' }),
         );
+        const directory = createFakeRecipientDirectory();
+        directory.setProject(orgId, revoked.engineId, {
+            label: 'Old box',
+            hostname: 'old.engines.ptbk.test',
+            active: false,
+            removedBy: 'owner@example.test',
+        });
         const teamId = 'teamteamteamteamteamteamte' as never;
         teams.state.teams.set(teamId, {
             id: teamId,
@@ -64,11 +77,13 @@ describe('the bell', () => {
                 seenRow,
                 row({ engineId: hidden.engineId, kind: 'agent-waiting', variant: null }),
                 row({ engineId: revoked.engineId, kind: 'agent-waiting', variant: null }),
+                row({ engineId: revoked.engineId, kind: 'project-removed', variant: 'removed', updatedAt: 0 }),
+                row({ engineId: unlinked.engineId, kind: 'project-removed', variant: 'unlinked', updatedAt: 0 }),
                 row({ orgId: otherOrg }),
             ].map((r) => ({ op: 'insert', row: r }) as const),
         );
         const inbox = await readInbox(
-            { store, engines: registration.engines, teams, clock: { nowMs: () => 0 } },
+            { store, engines: registration.engines, teams, clock: { nowMs: () => 0 }, directory },
             { orgId, userId: member.userId, orgRole: 'member' },
         );
         expect(inbox).toEqual({
@@ -100,7 +115,8 @@ describe('the bell', () => {
             ],
             otherOrgsWithUnseen: [otherOrg],
         });
-        // An owner sees every project, also one whose team is gone, which then goes by its short ID.
+        // An owner sees every project, also one whose team is gone, which then goes by its short ID, and the news of a
+        // removal, with who removed it as far as the directory knows.
         const bare = 'bareteambareteambareteamba' as never;
         teams.state.teams.set(bare, {
             id: bare,
@@ -110,14 +126,22 @@ describe('the bell', () => {
             deletedAt: null,
         });
         const asOwner = await readInbox(
-            { store, engines: registration.engines, teams, clock: { nowMs: () => 0 } },
+            { store, engines: registration.engines, teams, clock: { nowMs: () => 0 }, directory },
             { orgId, userId: member.userId, orgRole: 'owner' },
         );
-        expect(asOwner.items.map((item) => item.project?.label ?? null)).toEqual([
+        expect(asOwner.items.slice(0, 3).map((item) => item.project?.label ?? null)).toEqual([
             null,
             'Client A',
             `${hidden.engineId.slice(0, 8)}…`,
         ]);
+        const removals = asOwner.items.filter((item) => item.kind === 'project-removed').map((item) => item.project);
+        expect(removals).toHaveLength(2);
+        expect(removals).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ engineId: revoked.engineId, removedBy: 'owner@example.test' }),
+                expect.objectContaining({ engineId: unlinked.engineId, removedBy: null }),
+            ]),
+        );
     });
 });
 

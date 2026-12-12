@@ -3,7 +3,7 @@ import type { OnboardingActivity, Permission } from '@ptbk/engine-api';
 import type { EngineApiClient, OnboardingAnswer, OnboardingPrompt, ReadOnboardingState } from '@ptbk/engine-api';
 import { createInMemoryEngine } from '@ptbk/engine-api/in-memory';
 import type { QueryClient } from '@tanstack/react-query';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { renderWithProviders } from '../../testing/render-with-providers';
@@ -234,6 +234,7 @@ describe('onboarding prompt kinds', { timeout: TIMEOUT_MS }, () => {
             DONE,
         ]);
         const upload = vi.spyOn(client.files, 'upload');
+        const remove = vi.spyOn(client.files, 'delete');
         const { user, container } = renderWithProviders({ path: '/onboarding', engineApi: client });
         await screen.findByText('Any files?');
         expect(screen.getByRole('button', { name: 'Continue' }).hasAttribute('disabled')).toBe(true);
@@ -253,14 +254,17 @@ describe('onboarding prompt kinds', { timeout: TIMEOUT_MS }, () => {
             expect.anything(),
         );
         await user.click(screen.getByRole('button', { name: 'Remove plan.txt' }));
+        await waitFor(() => {
+            expect(remove).toHaveBeenCalledOnce();
+        });
         await user.click(screen.getByRole('button', { name: 'Continue' }));
         await screen.findByRole('heading', { level: 1, name: 'Your project is set up' });
         expect(answers).toHaveLength(1);
         expect(answers[0]?.kind === 'upload' && answers[0].fileIds).toHaveLength(1);
     });
 
-    it('takes files with the intent when the engine allows them', async () => {
-        const { client } = scripted([
+    it('pastes an image and drops a binary file into the brief, without changing ordinary text pasting', async () => {
+        const { client, answers } = scripted([
             pending({
                 ...base,
                 id: 'p1',
@@ -272,9 +276,55 @@ describe('onboarding prompt kinds', { timeout: TIMEOUT_MS }, () => {
                 initial: '',
                 attachments: true,
             }),
+            DONE,
         ]);
-        renderWithProviders({ path: '/onboarding', engineApi: client });
-        expect(await screen.findByRole('button', { name: 'Add files' })).toBeDefined();
+        const firstUpload = Promise.withResolvers<null>();
+        const originalUpload = client.files.upload.bind(client.files);
+        const uploadedIds: string[] = [];
+        const upload = vi.spyOn(client.files, 'upload').mockImplementation(async (...args) => {
+            await firstUpload.promise;
+            const response = await originalUpload(...args);
+            if (response.kind === 'ok') uploadedIds.push(response.data.id);
+            return response;
+        });
+        const { user } = renderWithProviders({ path: '/onboarding', engineApi: client });
+        const brief = await screen.findByRole('textbox', { name: 'What are you working on?' });
+        await user.click(brief);
+        await user.paste('Plans for the bakery');
+        expect(upload).not.toHaveBeenCalled();
+
+        const image = new File(['pixels'], 'screenshot.png', { type: 'image/png' });
+        const binary = new File([new Uint8Array([0, 255])], 'data.bin');
+        expect(fireEvent.paste(brief, { clipboardData: { files: [image] } })).toBe(false);
+        const dataTransfer = { files: [binary], types: ['Files'], dropEffect: 'none' };
+        expect(fireEvent.dragOver(brief, { dataTransfer })).toBe(false);
+        expect(fireEvent.drop(brief, { dataTransfer })).toBe(false);
+        expect(screen.getByRole('button', { name: 'Continue' }).hasAttribute('disabled')).toBe(true);
+        await user.keyboard('{Control>}{Enter}{/Control}');
+        expect(answers).toHaveLength(0);
+        firstUpload.resolve(null);
+        await waitFor(() => {
+            expect(screen.getByRole('list', { name: 'Added files' }).children).toHaveLength(2);
+        });
+        expect(upload).toHaveBeenNthCalledWith(
+            1,
+            { file: image, name: image.name, purpose: 'upload' },
+            expect.anything(),
+        );
+        expect(upload).toHaveBeenNthCalledWith(
+            2,
+            { file: binary, name: binary.name, purpose: 'upload' },
+            expect.anything(),
+        );
+        await user.click(screen.getByRole('button', { name: 'Continue' }));
+        await screen.findByRole('heading', { level: 1, name: 'Your project is set up' });
+        expect(answers).toEqual([
+            {
+                kind: 'text',
+                text: 'Plans for the bakery',
+                fileIds: uploadedIds,
+            },
+        ]);
     });
 
     it('shows the engine at work while it has no prompt', async () => {
@@ -486,6 +536,39 @@ describe('onboarding input kinds after pairing', { timeout: TIMEOUT_MS }, () => 
         expect(bodies).toEqual([{ promptId: 'l1', action: 'alternative', alternativeId: 'api-key' }]);
     });
 
+    it('can skip just the current tool with an empty key field and keep going with setup', async () => {
+        const { client, bodies } = scripted([
+            pending(
+                {
+                    ...secretPrompt('qwen-key'),
+                    error: 'The provider could not verify the key.',
+                    alternatives: [{ id: 'skip-harness', label: 'Skip Qwen Code', description: null, href: null }],
+                },
+                { canDefer: false },
+            ),
+            pending(
+                {
+                    ...base,
+                    id: 'review-tools',
+                    kind: 'confirm',
+                    title: 'Review your project',
+                    question: 'Continue with Codex?',
+                    confirmLabel: 'Continue',
+                    declineLabel: 'Back to name',
+                },
+                { canDefer: false },
+            ),
+        ]);
+        const { user } = renderWithProviders({ path: '/onboarding', engineApi: client });
+        const skip = await screen.findByRole('button', { name: 'Skip Qwen Code' });
+        expect(skip.closest('ul')).toBeNull();
+        await user.click(skip);
+
+        expect(await screen.findByRole('heading', { name: 'Review your project' })).toBeDefined();
+        expect(screen.getByText('Continue with Codex?')).toBeDefined();
+        expect(bodies).toEqual([{ promptId: 'qwen-key', action: 'alternative', alternativeId: 'skip-harness' }]);
+    });
+
     it('lists the engine’s work while it sets up, and keeps a failure in view above the next prompt', async () => {
         const activity: OnboardingActivity[] = [
             { id: 'a1', label: 'Install OpenAI Codex', status: 'done', detail: null },
@@ -543,7 +626,7 @@ describe('onboarding input kinds after pairing', { timeout: TIMEOUT_MS }, () => 
             ),
         ]);
         renderWithProviders({ path: '/onboarding', engineApi: client });
-        expect(await screen.findByText(/Your answers are saved/)).toBeDefined();
+        expect(await screen.findByText(/Completed steps are saved/)).toBeDefined();
         expect(screen.queryByRole('button', { name: 'Skip for now' })).toBeNull();
     });
 

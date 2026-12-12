@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 
 import type { OpenLiveChannel } from '../features/browser/live-channel';
 import type { FrameDrawer } from '../features/browser/live-session';
+import type { LiveBrowserWindows } from '../features/browser/live-browser-window';
 import type { StepUpPopups } from '../features/step-up/step-up-popup';
 import type { VoiceMedia } from '../features/voice/voice-media';
 import type { BrowserLocation } from './sign-in-redirect';
@@ -23,10 +24,16 @@ export interface AppBrowser {
     readonly popups?: StepUpPopups | undefined;
     /** Live browser channels; without it, a WebSocket to `location.origin` (tests bind the in-memory engine). */
     readonly openLiveChannel?: OpenLiveChannel | undefined;
+    /** Dedicated engine-origin windows for the live browser. */
+    readonly liveBrowserWindows?: LiveBrowserWindows | undefined;
+    /** Window capability used only when the lazily loaded live browser requests it. */
+    readonly windowScope?: Window | undefined;
     /** How live frames reach the page; without it, `createImageBitmap` onto the viewer's canvas. */
     readonly frameDrawer?: ((canvas: HTMLCanvasElement) => FrameDrawer) | undefined;
     /** Microphone, recorder and audio output for voice; without it, the window's own. */
     readonly voiceMedia?: VoiceMedia | undefined;
+    /** Opens a URL in a new tab with no opener and no referrer; without it, `window.open`. */
+    readonly openTab?: ((url: string) => void) | undefined;
 }
 
 const BrowserContext = createContext<AppBrowser | null>(null);

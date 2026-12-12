@@ -11,6 +11,7 @@ import { BrowserProvider } from './core/browser';
 import type { AppBrowser } from './core/browser';
 import { ThemeProvider } from './core/theme';
 import { createFragmentTokens } from './features/auth/fragment-token';
+import { createFeedbackInbox } from './features/feedback/feedback-inbox';
 import { createSessionEndedHandler } from './features/session/end-session';
 import { StepUpProvider } from './features/step-up/step-up';
 import { LocaleProvider } from './i18n/locale';
@@ -38,7 +39,12 @@ function createAppState(props: AppProps) {
         return created.router;
     });
     const router = createAppRouter(
-        { queryClient, apiClient: props.apiClient, fragmentTokens: createFragmentTokens() },
+        {
+            queryClient,
+            apiClient: props.apiClient,
+            fragmentTokens: createFragmentTokens(),
+            feedbackInbox: createFeedbackInbox(props.browser.sessionStorage),
+        },
         {
             matchMedia: props.browser.matchMedia,
             ...(props.history === undefined ? {} : { history: props.history }),

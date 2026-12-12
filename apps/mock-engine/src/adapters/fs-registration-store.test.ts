@@ -2,11 +2,16 @@ import { chmod, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { EngineId, Hostname } from '@ptbk/protocol';
+import { EngineId, Hostname, Timestamp } from '@ptbk/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import type { Registration } from '../domain/registration/registration';
-import { REGISTRATION_FILE, RegistrationStoreError, createFsRegistrationStore } from './fs-registration-store';
+import type { Registration, Removal } from '../domain/registration/registration';
+import {
+    REGISTRATION_FILE,
+    REMOVAL_FILE,
+    RegistrationStoreError,
+    createFsRegistrationStore,
+} from './fs-registration-store';
 import { createMemoryRegistrationStore } from '../testing/memory-registration-store';
 
 const ENGINE_ID = EngineId.parse('abcdefghijklmnopqrstuvwxyz');
@@ -16,6 +21,11 @@ const REGISTRATION: Registration = {
     hostname: Hostname.parse(`${ENGINE_ID}.engines.ptbk.test`),
     relays: [Hostname.parse('relay-a.ptbk.test'), Hostname.parse('relay-b.ptbk.test')],
     memberKey: null,
+};
+const REMOVAL: Removal = {
+    engineId: ENGINE_ID,
+    dashboardUrl: 'https://dashboard.ptbk.test',
+    removedAt: Timestamp.parse('2026-12-02T10:00:00Z'),
 };
 const SECRET_MARKER = 'do-not-echo-this-content';
 
@@ -138,7 +148,61 @@ describe('createFsRegistrationStore', () => {
     });
 });
 
+describe('the removal record', () => {
+    it('is null until saved, then loads again from a new store as a 0600 file', async () => {
+        const dir = await dataDir();
+        expect(await createFsRegistrationStore(dir).loadRemoval()).toBeNull();
+        await createFsRegistrationStore(dir).saveRemoval(REMOVAL);
+        expect(await createFsRegistrationStore(dir).loadRemoval()).toEqual(REMOVAL);
+        expect((await stat(join(dir, REMOVAL_FILE))).mode & 0o777).toBe(0o600);
+    });
+
+    it('is forgotten with the registration', async () => {
+        const dir = await dataDir();
+        const store = createFsRegistrationStore(dir);
+        await store.save(REGISTRATION);
+        await store.saveRemoval(REMOVAL);
+        await store.forget();
+        expect(await store.load()).toBeNull();
+        expect(await store.loadRemoval()).toBeNull();
+        expect(await readdir(dir)).toEqual([]);
+        await store.forget();
+    });
+
+    it.each([
+        ['an unknown field', JSON.stringify({ v: 1, ...REMOVAL, note: SECRET_MARKER })],
+        ['invalid JSON', `{ ${SECRET_MARKER}`],
+        ['a missing date', JSON.stringify({ v: 1, ...REMOVAL, removedAt: undefined })],
+    ])('refuses a file with %s, without quoting it', async (_name, content) => {
+        const dir = await dataDir();
+        await writeFile(join(dir, REMOVAL_FILE), content, { mode: 0o600 });
+        const error = await createFsRegistrationStore(dir)
+            .loadRemoval()
+            .catch((caught: unknown) => caught);
+        expect(error).toBeInstanceOf(RegistrationStoreError);
+        expect((error as Error).message).toContain('is not a valid removal record');
+        expect((error as Error).message).not.toContain(SECRET_MARKER);
+    });
+
+    it('refuses a file group or others can read', async () => {
+        const dir = await dataDir();
+        await writeFile(join(dir, REMOVAL_FILE), JSON.stringify({ v: 1, ...REMOVAL }));
+        await chmod(join(dir, REMOVAL_FILE), 0o644);
+        await expect(createFsRegistrationStore(dir).loadRemoval()).rejects.toThrow('mode 0644');
+    });
+});
+
 describe('createMemoryRegistrationStore', () => {
+    it('keeps the removal until forgotten', async () => {
+        const store = createMemoryRegistrationStore(REGISTRATION, REMOVAL);
+        expect(await store.loadRemoval()).toBe(REMOVAL);
+        await store.forget();
+        expect(await store.loadRemoval()).toBeNull();
+        expect(await store.load()).toBeNull();
+        await store.saveRemoval(REMOVAL);
+        expect(await store.loadRemoval()).toBe(REMOVAL);
+    });
+
     it('keeps the saved registration until cleared', async () => {
         const store = createMemoryRegistrationStore();
         expect(await store.load()).toBeNull();

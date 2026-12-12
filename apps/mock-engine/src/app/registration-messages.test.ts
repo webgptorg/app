@@ -3,7 +3,14 @@ import { describe, expect, it } from 'vitest';
 
 import type { RegistrationOutcome, RegistrationRejection, UnavailableReason } from '../domain/registration/register';
 import { EXIT_CODE } from './exit-codes';
-import { formatDelay, registrationExitCode, registrationSentence, retrySentence } from './registration-messages';
+import {
+    SUSPENDED_SENTENCE,
+    formatDelay,
+    registrationExitCode,
+    registrationSentence,
+    removedSentence,
+    retrySentence,
+} from './registration-messages';
 
 const REJECTIONS = Object.values(REGISTRATION_ERROR_CODE).filter(
     (code): code is RegistrationRejection => code !== 'rate-limited',
@@ -47,6 +54,22 @@ describe('registrationSentence', () => {
         }
         expect(registrationSentence({ kind: 'rejected', reason: 'invalid-link-code' })).toContain(
             '`mock-engine connect --link <new code>`',
+        );
+    });
+});
+
+describe('removal and suspension (ADR 0028)', () => {
+    it('tells a removed identity apart from a suspended one', () => {
+        expect(registrationSentence({ kind: 'rejected', reason: 'engine-suspended', removed: true })).toContain(
+            'was removed and cannot be linked again. Run `mock-engine connect --link <code>` again',
+        );
+        expect(registrationSentence({ kind: 'rejected', reason: 'engine-suspended' })).toBe(SUSPENDED_SENTENCE);
+        expect(SUSPENDED_SENTENCE).toBe('Suspended by Promptbook; contact support.');
+    });
+
+    it('says where and when it was removed, that the data stays, and the next steps', () => {
+        expect(removedSentence({ dashboardUrl: 'https://app.ptbk.io', removedAt: '2026-12-02T10:00:00Z' })).toBe(
+            'Removed from app.ptbk.io on 2026-12-02. Your data is still on this server. Link again: `mock-engine connect --link <code>` (a new identity and address). Uninstall: stop the engine; its data stays in PTBK_DATA_DIR.',
         );
     });
 });

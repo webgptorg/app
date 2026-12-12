@@ -2,7 +2,12 @@ import type { EngineId, Hostname } from '@ptbk/protocol';
 
 import { projectName } from '../../shared/engine-label';
 import type { NotificationChannel, RecipientRole } from '../../shared/notifications/notification-kind';
-import { effectiveChannel, NOTIFICATION_KIND_IDS, type NotificationKind } from '../../shared/notifications/registry';
+import {
+    anyKind,
+    effectiveChannel,
+    NOTIFICATION_KIND_IDS,
+    type NotificationKind,
+} from '../../shared/notifications/registry';
 import type { NotificationId, OrgId } from '../ids';
 import type { Clock } from '../ports/clock';
 import type { EngineStore } from '../registration/engine-store';
@@ -10,6 +15,7 @@ import type { OrgRole } from '../roles';
 import type { TeamStore } from '../teams/team-store';
 import { visibleEngineIds, type TeamActor } from '../teams/teams';
 import type { NotificationStore } from './notification-store';
+import type { RecipientDirectory } from './recipient-directory';
 import type { UnsubscribeClaims } from './unsubscribe-tokens';
 
 export interface InboxDeps {
@@ -17,7 +23,11 @@ export interface InboxDeps {
     readonly engines: Pick<EngineStore, 'listForOrg'>;
     readonly teams: TeamStore;
     readonly clock: Clock;
+    /** Who removed a removed project, for the line that says so (ADR 0028). */
+    readonly directory: Pick<RecipientDirectory, 'place'>;
 }
+
+const PLACE_TIMEOUT_MS = 10_000;
 
 /** The bell holds at most this many; older rows stay open and come back as newer ones close. */
 export const INBOX_LIMIT = 50;
@@ -34,6 +44,8 @@ export interface InboxItem {
         readonly engineId: EngineId;
         readonly label: string;
         readonly hostname: Hostname;
+        /** Only on a removed project's own notice: who removed it in the dashboard, if a person did. */
+        readonly removedBy?: string | null;
     } | null;
 }
 
@@ -45,7 +57,8 @@ export interface Inbox {
 
 /**
  * The actor's open notifications in their active organization, for projects they still see. A row about a project
- * they lost, or one revoked since, waits unseen for its close or the cleanup, rather than naming what they cannot open.
+ * they lost, or one suspended or removed since, waits unseen for its close or the cleanup, rather than naming what they
+ * cannot open; only the news of a removal itself is shown.
  */
 export async function readInbox(deps: InboxDeps, actor: TeamActor): Promise<Inbox> {
     const [rows, unseen, engines, teams, visible] = await Promise.all([
@@ -55,32 +68,47 @@ export async function readInbox(deps: InboxDeps, actor: TeamActor): Promise<Inbo
         deps.teams.list(actor.orgId),
         visibleEngineIds(deps, actor),
     ]);
+    // A team lends its name to its only project; one of several projects goes by its own (ADR 0026).
     const teamNames = new Map(
-        teams.flatMap((team) => team.engineIds.map((engineId) => [engineId, team.name] as const)),
+        teams.flatMap((team) =>
+            team.engineIds.length === 1 ? team.engineIds.map((id) => [id, team.name] as const) : [],
+        ),
     );
-    const byId = new Map(
-        engines.filter((engine) => engine.status === 'active').map((engine) => [engine.engineId, engine]),
+    const byId = new Map(engines.map((engine) => [engine.engineId, engine]));
+    const items = await Promise.all(
+        rows.map(async (row): Promise<InboxItem | null> => {
+            if (row.engineId === null) {
+                return { ...toItem(row), project: null };
+            }
+            const engine = byId.get(row.engineId);
+            const outlives = anyKind(row.kind).outlivesProject === true;
+            if (
+                engine === undefined ||
+                (engine.status !== 'active' && !outlives) ||
+                (visible !== null && !visible.has(row.engineId))
+            ) {
+                return null;
+            }
+            const project = {
+                engineId: engine.engineId,
+                label: projectName({ ...engine, teamName: teamNames.get(engine.engineId) ?? null }),
+                hostname: engine.hostname,
+            };
+            if (!outlives) {
+                return { ...toItem(row), project };
+            }
+            const place = await deps.directory.place(
+                actor.orgId,
+                engine.engineId,
+                AbortSignal.timeout(PLACE_TIMEOUT_MS),
+            );
+            return { ...toItem(row), project: { ...project, removedBy: place?.project?.removedBy ?? null } };
+        }),
     );
-    const items = rows.flatMap((row): InboxItem[] => {
-        if (row.engineId === null) {
-            return [{ ...toItem(row), project: null }];
-        }
-        const engine = byId.get(row.engineId);
-        if (engine === undefined || (visible !== null && !visible.has(row.engineId))) {
-            return [];
-        }
-        return [
-            {
-                ...toItem(row),
-                project: {
-                    engineId: engine.engineId,
-                    label: projectName({ ...engine, teamName: teamNames.get(engine.engineId) ?? null }),
-                    hostname: engine.hostname,
-                },
-            },
-        ];
-    });
-    return { items, otherOrgsWithUnseen: unseen.filter((orgId) => orgId !== actor.orgId) };
+    return {
+        items: items.filter((item) => item !== null),
+        otherOrgsWithUnseen: unseen.filter((orgId) => orgId !== actor.orgId),
+    };
 }
 
 function toItem(row: {

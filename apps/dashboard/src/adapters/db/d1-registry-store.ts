@@ -1,12 +1,12 @@
 import { Ed25519PublicKey, type EngineId } from '@ptbk/protocol';
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull, notExists, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { relayTokenIdSchema } from '../../domain/ids';
 import type { RegistryReader } from '../../domain/registry/registry-reader';
 import type { RelayTokenStore } from '../../domain/registry/relay-token-store';
 import type { Database } from './client';
-import { engines, relayTokens } from './schema';
+import { engines, engineTombstones, relayTokens } from './schema';
 
 const engineStatusSchema = z.enum(['active', 'suspended']);
 
@@ -33,14 +33,27 @@ export function createD1RelayTokenStore(db: Database): RelayTokenStore {
     };
 }
 
-/** Selects the key and status only: the organization column never leaves the database on this path. */
+/**
+ * Selects the key and status only: the organization column never leaves the database on this path. A tombstoned engine
+ * is not there at all (ADR 0028), so neither it nor any custom hostname of it is ever routed again.
+ */
 export function createD1RegistryReader(db: Database): RegistryReader {
     return {
         async findEngine(engineId: EngineId) {
             const row = await db
                 .select({ publicKey: engines.publicKey, status: engines.status })
                 .from(engines)
-                .where(eq(engines.engineId, engineId))
+                .where(
+                    and(
+                        eq(engines.engineId, engineId),
+                        notExists(
+                            db
+                                .select({ one: sql`1` })
+                                .from(engineTombstones)
+                                .where(eq(engineTombstones.engineId, engines.engineId)),
+                        ),
+                    ),
+                )
                 .get();
             return row === undefined
                 ? null

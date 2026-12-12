@@ -21,6 +21,6 @@ export function walletQueryOptions(engineApi: EngineApiClient) {
     });
 }
 
-export function useWallet() {
-    return useQuery(walletQueryOptions(useEngineApi()));
+export function useWallet(enabled = true) {
+    return useQuery({ ...walletQueryOptions(useEngineApi()), enabled });
 }

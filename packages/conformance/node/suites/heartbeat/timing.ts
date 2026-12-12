@@ -3,7 +3,7 @@ import { ENGINE_API_ROUTES } from '@ptbk/engine-api';
 import { Findings } from '../../../src/index';
 import { createWorld } from '../../../src/suites/engine-api/world';
 import type { DashboardAnswer, ReceivedHeartbeat } from '../../fakes/dashboard';
-import { problemAnswer, startRegisteredEngine } from '../../fakes/dashboard';
+import { problemAnswer, startRegisteredEngine, suspendedAnswer } from '../../fakes/dashboard';
 import type { EngineApiEndpoint, PlatformCheck, PlatformExpectations } from '../../harness/platform';
 import { startTunnelRelay } from '../../tunnel/tunnel-relay';
 import { attemptWait, quietly, startLinkedEngine } from '../support';
@@ -75,10 +75,14 @@ export const cadenceInterval: PlatformCheck = {
     },
 };
 
-/** What the dashboard answers to the beats in order; heartbeat.md: log these and keep sending on the interval. */
+/**
+ * What the dashboard answers to the beats in order; heartbeat.md: log these and keep sending on the interval. A
+ * suspension, with `reason: suspended` or none from an older dashboard, is not a removal (ADR 0028).
+ */
 const ERROR_LABELS = [
     '429 rate-limited',
     '403 engine-suspended',
+    '403 engine-suspended with reason suspended',
     '404 not-found',
     '401 bad-signature',
     '401 stale-timestamp',
@@ -86,6 +90,7 @@ const ERROR_LABELS = [
 const ERROR_ANSWERS: readonly ((now: Date) => DashboardAnswer)[] = [
     () => problemAnswer(429, 'rate-limited'),
     () => problemAnswer(403, 'engine-suspended'),
+    () => suspendedAnswer('suspended'),
     () => problemAnswer(404, 'not-found'),
     () => problemAnswer(401, 'bad-signature'),
     (now) => problemAnswer(401, 'stale-timestamp', { serverTime: now.toISOString().replace(/\.\d{3}Z$/, 'Z') }),
@@ -94,7 +99,7 @@ const ERROR_ANSWERS: readonly ((now: Date) => DashboardAnswer)[] = [
 export const errorsKeepSending: PlatformCheck = {
     id: 'heartbeat.errors.keeps-sending',
     suite: SUITE,
-    title: 'After 429, 403 engine-suspended, 404, 401 bad-signature and 401 stale-timestamp the engine keeps beating on the interval',
+    title: 'After 429, 403 engine-suspended (no reason, or reason suspended), 404, 401 bad-signature and 401 stale-timestamp the engine keeps beating on the interval',
     timeoutMs: timeoutFor(ERROR_ANSWERS.length + 1),
     async run(ctx) {
         let received = 0;

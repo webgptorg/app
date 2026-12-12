@@ -10,6 +10,7 @@ import { ButtonLink } from '../../app/link';
 import { AGENT_TABS } from '../../app/registry/feature';
 import type { AgentTabEntry } from '../../app/registry/feature';
 import { m } from '../../paraglide/messages';
+import { agentDescription } from './agent-description';
 import { useDocumentTitle } from '../shell/document-title';
 import { Breadcrumbs, Crumb } from '../shell/page';
 import { NARROW_QUERY, useMediaQuery } from '../shell/use-media-query';
@@ -143,7 +144,7 @@ export function AgentDetailFrame() {
                             </div>
                             {compact || agent.profile.description === '' ? null : (
                                 <p className="line-clamp-2 max-w-prose text-sm break-words text-text-muted">
-                                    {agent.profile.description}
+                                    {agentDescription(agent)}
                                 </p>
                             )}
                         </div>

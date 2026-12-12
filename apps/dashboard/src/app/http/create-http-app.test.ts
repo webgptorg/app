@@ -15,6 +15,8 @@ import { TEST_INSTALL_VARS } from '../../testing/install-fixtures';
 import { createFakeDnsResolver } from '../../testing/fake-dns-resolver';
 import { createMemoryAuthStore } from '../../testing/memory-auth-store';
 import { createMemoryCustomHostnameStore } from '../../testing/memory-custom-hostname-store';
+import { createFakeRecipientDirectory } from '../../testing/fake-recipient-directory';
+import { createMemoryUnlinkNonceStore } from '../../testing/memory-unlink-nonce-store';
 import { createMemoryNotificationStore } from '../../testing/memory-notification-store';
 import { createMemoryTeamStore } from '../../testing/memory-team-store';
 import { createMemoryRegistrationStores } from '../../testing/memory-registration-store';
@@ -25,6 +27,8 @@ import { DEV_RATE_LIMIT_HMAC_KEY, parseConfig } from '../config';
 import { authLinks } from '../deps';
 import { createMemoryDashboardMetrics } from '../../adapters/monitoring/memory-dashboard-metrics';
 import { createHttpApp } from './create-http-app';
+import { ADVISORY_ORG_PLANS } from '../../domain/billing/org-plans';
+import { createMemoryOrganizationDirectoryStore } from '../../testing/memory-organization-directory-store';
 
 const clock = { nowMs: () => 0 };
 
@@ -78,9 +82,18 @@ function app(options: {
         devOutbox: null,
         billing,
         entitlements,
+        orgPlans: ADVISORY_ORG_PLANS,
+        organizationDirectory: createMemoryOrganizationDirectoryStore({
+            orgs: () => [],
+            users: () => [],
+            memberships: () => [],
+            activeDays: () => [],
+            meterDays: () => [],
+        }),
         ...registration,
         teams: createMemoryTeamStore({ auth: auth.state, registration: registration.state }),
         memberKey: () => Promise.resolve(null),
+        unlinkNonces: createMemoryUnlinkNonceStore(),
         relayTokens: createMemoryRelayTokenStore(),
         registry: { findEngine: () => Promise.resolve(null) },
         engineHostnames: createMemoryEngineHostnameStore(),
@@ -107,6 +120,7 @@ function app(options: {
         }),
         notifications: { notify: () => Promise.resolve(), syncAttention: () => Promise.resolve() },
         notificationStore: createMemoryNotificationStore(),
+        recipients: createFakeRecipientDirectory(),
         unsubscribeTokens: { sign: () => Promise.resolve('t'), verify: () => Promise.resolve(null) },
         licensing: null,
         assets: { fetch: assets } as unknown as Fetcher,

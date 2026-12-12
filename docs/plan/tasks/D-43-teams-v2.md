@@ -2,7 +2,8 @@
 
 - **Lane:** D · **Module:** `apps/dashboard` · **Milestone:** M5
 - **Depends on:** D-13, D-14, D-40, D-41
-- **Status:** in progress (feat/d-43-teams-v2-api)
+- **Status:** done (#420)
+- **Follow-up:** once production runs #417, a small contract PR drops `team_members.access`; it waits for the production environment.
 - **Spec:** ADR [0026](../../adr/0026-teams-v2.md) (decisions, permission table, data model, threat analysis); [teams spec](../../spec/teams.md); ADRs [0006](../../adr/0006-organizations-and-roles.md), [0018](../../adr/0018-teams-and-member-access.md), [0025](../../adr/0025-metering-and-subscriptions.md), [0027](../../adr/0027-notifications.md), [0028](../../adr/0028-clean-removal.md); [docs/design/ui.md](../../design/ui.md)
 
 ## Goal
@@ -124,6 +125,8 @@ One expand migration from `drizzle-kit generate`, one data migration from `drizz
 - [ ] **Status** line above set to `done (#<PR>)`.
 
 ## Risks and open points
+
+- The contract step (drop `team_members.access`) waits until production runs #417; it is a follow-up PR under this task.
 
 - The `removed` ack keeping the person in the team (above) departs from teams v1. It follows from access becoming per project; Seb confirms or overrules.
 - The team view's `engineId` becomes `engineIds`. The SPA and the Worker ship together; a tab still open on the old SPA fails once on Open and reloads.

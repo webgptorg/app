@@ -44,12 +44,17 @@ export function createMemoryRelayTokenStore(): MemoryRelayTokenStore {
     };
 }
 
-/** The registry's view of the engines another store holds, as the D1 reader reads the same table. */
-export function createMemoryRegistryReader(engines: Pick<EngineStore, 'findForRegistration'>): RegistryReader {
+/** The registry's view of the engines another store holds, as the D1 reader reads the same tables. */
+export function createMemoryRegistryReader(
+    engines: Pick<EngineStore, 'findForRegistration' | 'isTombstoned'>,
+): RegistryReader {
     return {
         async findEngine(engineId) {
             const engine = await engines.findForRegistration(engineId);
-            return engine === null ? null : { publicKey: engine.publicKey, status: engine.status };
+            if (engine === null || (await engines.isTombstoned(engineId))) {
+                return null;
+            }
+            return { publicKey: engine.publicKey, status: engine.status };
         },
     };
 }

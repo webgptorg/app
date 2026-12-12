@@ -1,4 +1,4 @@
-import type { HeartbeatAttention, SetupState, Timestamp } from '@ptbk/protocol';
+import type { HeartbeatAttention, SetupState, SuspensionReason, Timestamp } from '@ptbk/protocol';
 import {
     EngineVersion,
     HEARTBEAT_MAX_BODY_BYTES,
@@ -38,6 +38,7 @@ interface SetupOptions {
     readonly setup?: () => SetupState | null;
     readonly ownerHandoff?: () => boolean;
     readonly attention?: () => readonly HeartbeatAttention[] | null;
+    readonly onSuspended?: (reason: SuspensionReason) => void;
 }
 
 async function setup(options: SetupOptions = {}) {
@@ -83,6 +84,7 @@ async function setup(options: SetupOptions = {}) {
         ...(options.teams === undefined ? {} : { teams: options.teams }),
         ...(options.ownerHandoff === undefined ? {} : { ownerHandoff: options.ownerHandoff }),
         ...(options.attention === undefined ? {} : { attention: options.attention }),
+        ...(options.onSuspended === undefined ? {} : { onSuspended: options.onSuspended }),
     });
     return { clock, logger, identity, fake, loop, statuses, memorySeqs };
 }
@@ -316,13 +318,14 @@ describe('createHeartbeatLoop', () => {
         const started = await setup({
             api: (fake) => ({
                 register: (request, signal) => fake.api.register(request, signal),
+                unlink: (...args) => fake.api.unlink(...args),
                 heartbeat(engineId, rawBody, signature, signal) {
                     calls++;
                     if (calls === 1) {
                         return Promise.resolve({
                             kind: 'refused',
                             status: 401,
-                            problem: { code: 'stale-timestamp', serverTime },
+                            problem: { code: 'stale-timestamp', serverTime, reason: null },
                         });
                     }
                     if (calls === 2) return Promise.resolve({ kind: 'refused', status: 429, problem: null });
@@ -371,6 +374,65 @@ describe('createHeartbeatLoop', () => {
             { level: 'warn', event: 'heartbeat.refused', fields: { status: 403 } },
         ]);
         expect(started.loop.status().clockSkew).toBeNull();
+        await started.loop.stop();
+    });
+
+    it('stops for good after engine-suspended with reason removed', async () => {
+        const reasons: SuspensionReason[] = [];
+        let calls = 0;
+        const started = await setup({
+            onSuspended: (reason) => reasons.push(reason),
+            api: (fake) => ({
+                ...fake.api,
+                heartbeat(...args) {
+                    calls++;
+                    return fake.api.heartbeat(...args);
+                },
+            }),
+        });
+        started.loop.start();
+        await received(started, 1);
+        started.fake.remove(started.identity.engineId);
+        started.clock.advance(60_000);
+        await until(() => reasons.length > 0);
+        expect(reasons).toEqual(['removed']);
+        started.loop.beatNow();
+        started.loop.start();
+        started.clock.advance(180_000);
+        await flush(10);
+        expect(calls).toBe(2);
+        await started.loop.stop();
+        started.loop.start();
+        await flush(10);
+        expect(calls).toBe(2);
+    });
+
+    it.each([
+        ['suspended', 'suspended' as const],
+        ['no reason, as from an older dashboard', null],
+    ])('keeps beating after engine-suspended with %s', async (_name, reason) => {
+        const reasons: SuspensionReason[] = [];
+        let calls = 0;
+        const started = await setup({
+            onSuspended: (reason) => reasons.push(reason),
+            api: (fake) => ({
+                ...fake.api,
+                heartbeat() {
+                    calls++;
+                    return Promise.resolve({
+                        kind: 'refused',
+                        status: 403,
+                        problem: { code: 'engine-suspended', serverTime: null, reason },
+                    });
+                },
+            }),
+        });
+        started.loop.start();
+        await until(() => reasons.length === 1);
+        started.clock.advance(60_000);
+        await until(() => reasons.length === 2);
+        expect(reasons).toEqual(['suspended', 'suspended']);
+        expect(calls).toBe(2);
         await started.loop.stop();
     });
 
@@ -423,6 +485,7 @@ describe('createHeartbeatLoop', () => {
         const started = await setup({
             api: (fake) => ({
                 register: (request, signal) => fake.api.register(request, signal),
+                unlink: (...args) => fake.api.unlink(...args),
                 heartbeat(_engineId, _rawBody, _signature, signal) {
                     calls++;
                     return new Promise((resolve, reject) => {
@@ -534,6 +597,7 @@ describe('createHeartbeatLoop', () => {
         const started = await setup({
             api: (fake) => ({
                 register: (request, signal) => fake.api.register(request, signal),
+                unlink: (...args) => fake.api.unlink(...args),
                 async heartbeat(engineId, rawBody, signature, signal) {
                     calls++;
                     if (calls === 1) await release.promise;

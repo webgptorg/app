@@ -58,6 +58,8 @@ export function createMemoryBillingStore(deps: {
             return Promise.resolve(entry === undefined ? null : (entry[0] as OrgId));
         },
         findSubscription: (orgId) => Promise.resolve(state.subscriptions.get(orgId) ?? null),
+        listSubscriptions: () =>
+            Promise.resolve([...state.subscriptions.values()].sort((a, b) => (a.orgId < b.orgId ? -1 : 1))),
         findTrialStartedAt: (orgId) => Promise.resolve(state.trialStartedAt.get(orgId) ?? null),
         hasEvent: (eventId) => Promise.resolve(state.events.has(eventId)),
         recordEvent(event, subscription) {

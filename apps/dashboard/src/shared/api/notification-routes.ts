@@ -23,7 +23,15 @@ export const notificationViewSchema = z.strictObject({
     openedAt: timestampSchema,
     updatedAt: timestampSchema,
     seen: z.boolean(),
-    project: z.strictObject({ engineId: EngineId, label: z.string().min(1).max(80), hostname: Hostname }).nullable(),
+    project: z
+        .strictObject({
+            engineId: EngineId,
+            label: z.string().min(1).max(80),
+            hostname: Hostname,
+            /** A removed project's own notice only: the address of whoever removed it in the dashboard. */
+            removedBy: z.string().max(320).nullable().optional(),
+        })
+        .nullable(),
 });
 export type NotificationView = z.infer<typeof notificationViewSchema>;
 

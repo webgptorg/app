@@ -87,7 +87,14 @@ export function sentence(text: string, locale: 'en' | 'cs'): string {
 export function placeOf(row: NotificationView, orgName: string | null): NotificationPlace {
     return {
         orgName,
-        project: row.project === null ? null : { label: row.project.label, hostname: row.project.hostname },
+        project:
+            row.project === null
+                ? null
+                : {
+                      label: row.project.label,
+                      hostname: row.project.hostname,
+                      removedBy: row.project.removedBy ?? null,
+                  },
     };
 }
 

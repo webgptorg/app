@@ -114,7 +114,7 @@ const Attention = z
     .array(HeartbeatAttention)
     .max(MAX_HEARTBEAT_ATTENTION)
     .refine((entries) => new Set(entries.map(attentionKey)).size === entries.length, {
-        message: 'one entry per person and kind',
+        error: 'one entry per person and kind',
     });
 
 /**

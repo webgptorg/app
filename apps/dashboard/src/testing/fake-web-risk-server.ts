@@ -115,7 +115,7 @@ export function createFakeWebRiskServer(options: {
             server.requests.push({ method, url: input, headers });
             const override = server.override?.(method, url) ?? null;
             if (override !== null) return override;
-            if (url.origin !== 'https://webrisk.googleapis.com' || init.redirect !== 'error') {
+            if (url.origin !== 'https://webrisk.googleapis.com' || init.redirect !== 'manual') {
                 return new Response('unexpected request', { status: 400 });
             }
             if (headers['x-goog-api-key'] !== options.apiKey) {

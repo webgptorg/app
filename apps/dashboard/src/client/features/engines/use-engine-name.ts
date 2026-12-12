@@ -8,8 +8,8 @@ import { teamsQuery } from '../teams/team-queries';
 const TEAM_READ = 'team.read';
 
 /**
- * The engine's team, and the name someone gave it: screens call a team an engine (ADR 0018), so that name is the
- * engine's. A team made for an engine nobody named carries its hostname or ID, which is no name.
+ * The project's team, and the name it lends the project: a team with one project names it, as teams v1 did. A team
+ * made for a project nobody named carries its hostname or ID, which is no name; a team of several names none.
  */
 export function useEngineTeam(
     engineId: string,
@@ -22,6 +22,7 @@ export function useEngineTeam(
     const session = useSession();
     const teams = useQuery({ ...teamsQuery(api), enabled: session.activeOrg.permissions.includes(TEAM_READ) });
     const team = teams.data?.find((candidate) => candidate.engineIds.some((id) => id === engineId));
-    const isGiven = team !== undefined && team.name !== hostname && team.name !== engineId;
+    const isGiven =
+        team !== undefined && team.engineIds.length === 1 && team.name !== hostname && team.name !== engineId;
     return { team, givenName: isGiven ? team.name : null };
 }

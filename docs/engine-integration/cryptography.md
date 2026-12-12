@@ -18,7 +18,7 @@ Spec: [Interfaces (draft)](../spec/zero-trust-spec.md#interfaces-draft), "Signat
   - one byte with the length of the context, then the context in ASCII,
   - then for each part: its length as a 4-byte big-endian integer, then its bytes.
 - String parts are UTF-8. Binary values (nonces, digests, public keys) go in as raw bytes, never as their base64url text.
-- The contexts are a closed list, `SIGNING_CONTEXT`: `ptbk-tunnel-v1`, `ptbk-hostname-v1`, `ptbk-register-v1` and `ptbk-heartbeat-v1`. A new purpose gets a new context; a changed input gets a new version. `signingInput` throws on any other context, because that is a bug.
+- The contexts are a closed list, `SIGNING_CONTEXT`: `ptbk-tunnel-v1`, `ptbk-hostname-v1`, `ptbk-register-v1`, `ptbk-heartbeat-v1` and `ptbk-unlink-v1`. A new purpose gets a new context; a changed input gets a new version. `signingInput` throws on any other context, because that is a bug.
 - Docs, including this guide and the spec, write `"ptbk-x-v1" | a | b` as notation. It always means this encoding, never a `|`-joined string.
 
 **DSSE for release documents**

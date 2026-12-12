@@ -16,9 +16,11 @@ export async function loadChat(context: RouterContext, rawChatId: string): Promi
         notFound({ throw: true });
         return;
     }
-    void preloadMarkdown();
     try {
         await Promise.all([
+            // Replies drawn plain until the renderer arrives are taller; swapped under a thread that sticks to the
+            // bottom, they moved every message on screen. Without it, the same text still renders plain.
+            preloadMarkdown().catch(() => undefined),
             context.queryClient.query(chatQueryOptions(context.engineApi, chatId)),
             // A failure here shows inside the panel, with its own retry.
             context.queryClient

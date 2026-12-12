@@ -19,7 +19,7 @@ const ENGINE_DOMAIN = 'engines.ptbk.test';
 
 // The built app with the dev config: the `none` plan cannot link engines, the fake Checkout's `standard` plan (with its
 // trial) can.
-test('link an engine, see it online, open its page and revoke it, under the production CSP', async ({
+test('link an engine, see it online, open its page and remove it, under the production CSP', async ({
     page,
     authenticators,
     browserReport,
@@ -142,19 +142,18 @@ test('link an engine, see it online, open its page and revoke it, under the prod
     await checkScreen('/engines/$engineId');
 
     await page.getByRole('button', { name: /^Actions for project/ }).click();
-    await page.getByRole('menuitem', { name: 'Revoke project' }).click();
-    const dialog = page.getByRole('dialog', { name: `Revoke project ${engineId.slice(0, 8)}…?` });
-    // axe measures colours as rendered, so the dialog's opening animation has to be over; and it is checked before
-    // typing, since enabling the confirm button starts a colour transition too.
+    await page.getByRole('menuitem', { name: 'Remove project' }).click();
+    const dialog = page.getByRole('dialog', { name: `Remove project ${engineId.slice(0, 8)}…?` });
+    // axe measures colours as rendered, so the dialog's opening animation has to be over.
     await dialog.evaluate((element) =>
         Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)),
     );
-    await checkScreen('/engines/$engineId revoke dialog');
-    await dialog.getByRole('textbox').fill(engineId.slice(0, 8));
+    await expect(dialog.getByText('ptbk uninstall', { exact: true })).toBeVisible();
+    await checkScreen('/engines/$engineId remove dialog');
     // A sign-up is no step-up, so the confirm button runs the passkey check itself, without a second dialog.
-    await dialog.getByRole('button', { name: 'Revoke with passkey' }).click();
+    await dialog.getByRole('button', { name: 'Remove with passkey' }).click();
     await expect(page.getByRole('dialog', { name: 'Confirm it is you' })).toHaveCount(0);
-    await expect(page.getByText(/You revoked this project/)).toBeVisible();
+    await expect(page.getByText(/You removed this project/)).toBeVisible();
     await expect(page.getByRole('link', { name: /^Open project/ })).toHaveCount(0);
 
     expectNoBrowserErrors(browserReport());

@@ -25,7 +25,7 @@ import { EngineOpenLink } from './engine-open-link';
 import { engineLabel, shortEngineId } from '../../../shared/engine-label';
 import { useSession } from '../session/use-session';
 import { canRename, EngineNameField } from './engine-name';
-import { linkCodeQuery } from './link-queries';
+import { linkCodeQuery, useLinkTeam } from './link-queries';
 import { handOffOwnerSetup, holdsOwnerSetupSecret, ownerHandoffHostname } from './owner-handoff';
 import { useEngineTeam } from './use-engine-name';
 
@@ -72,7 +72,8 @@ export interface ObservedLink {
  */
 export function useObservedLink(linkCodeId: string | undefined): ObservedLink | undefined {
     const api = useApiClient();
-    const code = useQuery({ ...linkCodeQuery(api, linkCodeId ?? ''), enabled: false }).data;
+    const teamId = useLinkTeam();
+    const code = useQuery({ ...linkCodeQuery(api, linkCodeId ?? '', teamId), enabled: false }).data;
     const engineId = linkCodeId !== undefined && code?.status === 'linked' ? code.engineId : '';
     const engine = useQuery({ ...engineQuery(api, engineId), enabled: false }).data;
     if (linkCodeId === undefined || code === undefined) {
@@ -389,8 +390,9 @@ export function LinkProgress(props: {
     readonly renewing: boolean;
 }) {
     const api = useApiClient();
+    const teamId = useLinkTeam();
     const code = useQuery({
-        ...linkCodeQuery(api, props.linkCodeId),
+        ...linkCodeQuery(api, props.linkCodeId, teamId),
         refetchInterval: (query) => (query.state.data?.status === 'pending' ? LINK_POLL_MS : false),
         refetchIntervalInBackground: false,
     });

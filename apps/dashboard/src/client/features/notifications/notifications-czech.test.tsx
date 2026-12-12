@@ -43,7 +43,7 @@ describe('notifications for a Czech browser', () => {
         });
         await app.user.click(await screen.findByRole('button', { name: 'Upozornění, 2 nová' }));
         const panel = within(screen.getByRole('dialog', { name: 'Upozornění' }));
-        const lines = panel.getAllByRole('listitem').map((item) => item.textContent);
+        const lines = (await panel.findAllByRole('listitem')).map((item) => item.textContent);
         expect(lines).toEqual([
             expect.stringContaining('V projektu Sales bot na vás čekají 3 agenti'),
             expect.stringContaining('Sales bot je znovu online'),

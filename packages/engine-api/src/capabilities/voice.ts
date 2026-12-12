@@ -82,7 +82,7 @@ export const SpeakMessageBody = z.strictObject({
         .array(SpeechFormat)
         .min(1)
         .max(SPEECH_FORMATS.length)
-        .refine((formats) => new Set(formats).size === formats.length, { message: 'Each format may appear once' }),
+        .refine((formats) => new Set(formats).size === formats.length, { error: 'Each format may appear once' }),
 });
 export type SpeakMessageBody = z.infer<typeof SpeakMessageBody>;
 

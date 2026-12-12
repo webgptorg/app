@@ -30,9 +30,9 @@ export const TestChatBody = z.strictObject({
         .array(TestChatTurn)
         .min(1)
         .max(MAX_TEST_CHAT_MESSAGES)
-        .refine((turns) => turns.at(-1)?.role === 'user', { message: 'The last message must be the member’s' })
+        .refine((turns) => turns.at(-1)?.role === 'user', { error: 'The last message must be the member’s' })
         .refine((turns) => transcriptLength(turns) <= MAX_TEST_CHAT_TRANSCRIPT_LENGTH, {
-            message: `The messages may hold at most ${String(MAX_TEST_CHAT_TRANSCRIPT_LENGTH)} characters together`,
+            error: `The messages may hold at most ${String(MAX_TEST_CHAT_TRANSCRIPT_LENGTH)} characters together`,
         }),
 });
 export type TestChatBody = z.infer<typeof TestChatBody>;

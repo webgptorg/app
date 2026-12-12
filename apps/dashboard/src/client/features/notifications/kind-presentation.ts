@@ -7,6 +7,7 @@ import {
     Gauge,
     Inbox,
     KeyRound,
+    Trash2,
     TriangleAlert,
     UserCheck,
     UserCog,
@@ -72,6 +73,11 @@ export const KIND_PRESENTATION: Readonly<Record<NotificationKind, KindPresentati
         topic: 'billing',
         description: () => m.notification_plan_limit_description(),
         look: () => ({ tone: 'danger', icon: Gauge }),
+    },
+    'project-removed': {
+        topic: 'project-status',
+        description: () => m.notification_project_removed_description(),
+        look: () => ({ tone: 'neutral', icon: Trash2 }),
     },
     'agent-waiting': {
         topic: 'inside',

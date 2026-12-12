@@ -62,7 +62,9 @@ export function registrationSentence(outcome: RegistrationOutcome): string {
                 case 'engine-exists':
                     return 'This engine is already linked to another Promptbook organisation. Sign in to that account, or give this engine a new identity by starting it with an empty PTBK_DATA_DIR.';
                 case 'engine-suspended':
-                    return 'This engine identity was revoked or suspended and cannot be linked again. Give it a new identity by starting it with an empty PTBK_DATA_DIR.';
+                    return outcome.removed === true
+                        ? `This engine identity was removed and cannot be linked again. Run \`${ENGINE_COMMAND} connect --link <code>\` again: it links this server under a new identity and address, and its data stays.`
+                        : SUSPENDED_SENTENCE;
                 case 'engine-limit':
                 case 'not-entitled':
                     return 'Your Promptbook plan does not allow another engine. Check Billing at app.ptbk.io.';
@@ -70,6 +72,17 @@ export function registrationSentence(outcome: RegistrationOutcome): string {
                     return ANSWER_REFUSED;
             }
     }
+}
+
+/** ADR 0028's message for a platform suspension, which may be lifted: the engine keeps its interval. */
+export const SUSPENDED_SENTENCE = 'Suspended by Promptbook; contact support.';
+
+/**
+ * ADR 0028's message once the engine knows it was removed. The real engine names `ptbk link` and `ptbk uninstall`; the
+ * mock links again with `connect`, which makes a new identity, and has nothing to uninstall but its process.
+ */
+export function removedSentence(removal: { readonly dashboardUrl: string; readonly removedAt: string }): string {
+    return `Removed from ${new URL(removal.dashboardUrl).host} on ${removal.removedAt.slice(0, 10)}. Your data is still on this server. Link again: \`${ENGINE_COMMAND} connect --link <code>\` (a new identity and address). Uninstall: stop the engine; its data stays in PTBK_DATA_DIR.`;
 }
 
 export function formatDelay(ms: number): string {

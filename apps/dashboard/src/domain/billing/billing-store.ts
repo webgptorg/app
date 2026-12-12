@@ -41,6 +41,8 @@ export interface BillingStore {
     /** Webhooks only: which organization a provider customer belongs to. */
     findOrgByCustomer(customerId: string): Promise<OrgId | null>;
     findSubscription(orgId: OrgId): Promise<SubscriptionRecord | null>;
+    /** Every organization's subscription, for the staff console's plans (D-44); one row per organization. */
+    listSubscriptions(): Promise<readonly SubscriptionRecord[]>;
     /** When the organization's first trial began; null while it never had one, so Checkout may still offer it. */
     findTrialStartedAt(orgId: OrgId): Promise<number | null>;
     hasEvent(eventId: string): Promise<boolean>;

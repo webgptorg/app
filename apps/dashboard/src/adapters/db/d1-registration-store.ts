@@ -20,6 +20,7 @@ import {
     lte,
     ne,
     notExists,
+    notInArray,
     or,
     sql,
     type SQL,
@@ -31,8 +32,11 @@ import type { AdminAuditEntry } from '../../domain/auth/records';
 import type { PlatformEngineStore } from '../../domain/engines/platform-engine-store';
 import { linkCodeIdSchema, orgIdSchema, type OrgId } from '../../domain/ids';
 import {
-    OWNER_REVOKED,
+    isRemovedReason,
+    LEGACY_OWNER_REVOKED,
     PLATFORM_SUSPENDED,
+    REMOVED,
+    REMOVED_REASONS,
     type EngineRecord,
     type EngineStore,
 } from '../../domain/registration/engine-store';
@@ -40,7 +44,7 @@ import type { LinkCodeStore } from '../../domain/registration/link-code-store';
 import { engineLabelSchema } from '../../shared/engine-label';
 import { LINK_CODE_LIMITS } from '../../shared/link-code-limits';
 import type { Database } from './client';
-import { adminAuditLog, engines, linkCodes, orgAuditLog } from './schema';
+import { adminAuditLog, engines, engineTombstones, linkCodes, orgAuditLog } from './schema';
 
 const engineStatusSchema = z.enum(['active', 'suspended']);
 
@@ -67,6 +71,10 @@ function redeemable(codeHash: string, orgId: OrgId, now: number) {
         isNull(linkCodes.usedAt),
         gt(linkCodes.expiresAt, now),
     );
+}
+
+function linkProjectName(value: string | null) {
+    return value === null ? {} : { projectName: engineLabelSchema.parse(value) };
 }
 
 /** The row the first statement of a redemption batch has just written; the second only runs on top of it. */
@@ -98,8 +106,8 @@ export function createD1LinkCodeStore(db: Database): LinkCodeStore {
             // One transaction decides which quota refused the code and writes only when both have room.
             const statements = [
                 sql`SELECT 1 WHERE ${active} >= ${LINK_CODE_LIMITS.active}`,
-                sql`INSERT INTO ${linkCodes} (id, code_hash, org_id, created_by_user_id, created_at, expires_at, owner_setup_commitment)
-                    SELECT ${record.id}, ${record.codeHash}, ${orgId}, ${record.createdByUserId}, ${createdAt}, ${record.expiresAt}, ${record.ownerSetupCommitment}
+                sql`INSERT INTO ${linkCodes} (id, code_hash, org_id, created_by_user_id, created_at, expires_at, owner_setup_commitment, project_name)
+                    SELECT ${record.id}, ${record.codeHash}, ${orgId}, ${record.createdByUserId}, ${createdAt}, ${record.expiresAt}, ${record.ownerSetupCommitment}, ${record.projectName ?? null}
                     WHERE ${active} < ${LINK_CODE_LIMITS.active} AND ${recent} < ${LINK_CODE_LIMITS.perHour}`,
             ].map((statement) => {
                 const query = dialect.sqlToQuery(statement);
@@ -112,7 +120,12 @@ export function createD1LinkCodeStore(db: Database): LinkCodeStore {
 
         async listPending(orgId, now) {
             const rows = await db
-                .select({ id: linkCodes.id, createdAt: linkCodes.createdAt, expiresAt: linkCodes.expiresAt })
+                .select({
+                    id: linkCodes.id,
+                    createdAt: linkCodes.createdAt,
+                    expiresAt: linkCodes.expiresAt,
+                    projectName: linkCodes.projectName,
+                })
                 .from(linkCodes)
                 .where(
                     and(
@@ -128,6 +141,7 @@ export function createD1LinkCodeStore(db: Database): LinkCodeStore {
                 id: linkCodeIdSchema.parse(row.id),
                 createdAt: row.createdAt,
                 expiresAt: row.expiresAt,
+                ...linkProjectName(row.projectName),
             }));
         },
 
@@ -158,7 +172,11 @@ export function createD1LinkCodeStore(db: Database): LinkCodeStore {
 
         async findState(orgId, id, now) {
             const row = await db
-                .select({ expiresAt: linkCodes.expiresAt, engineId: linkCodes.engineId })
+                .select({
+                    expiresAt: linkCodes.expiresAt,
+                    engineId: linkCodes.engineId,
+                    projectName: linkCodes.projectName,
+                })
                 .from(linkCodes)
                 .where(and(eq(linkCodes.id, id), eq(linkCodes.orgId, orgId)))
                 .get();
@@ -168,12 +186,19 @@ export function createD1LinkCodeStore(db: Database): LinkCodeStore {
             if (row.engineId !== null) {
                 return { kind: 'linked', engineId: EngineId.parse(row.engineId) };
             }
-            return now < row.expiresAt ? { kind: 'pending', expiresAt: row.expiresAt } : { kind: 'expired' };
+            const name = linkProjectName(row.projectName);
+            return now < row.expiresAt
+                ? { kind: 'pending', expiresAt: row.expiresAt, ...name }
+                : { kind: 'expired', ...name };
         },
 
         async findRedeemable(codeHash, now) {
             const row = await db
-                .select({ orgId: linkCodes.orgId, ownerSetupCommitment: linkCodes.ownerSetupCommitment })
+                .select({
+                    orgId: linkCodes.orgId,
+                    ownerSetupCommitment: linkCodes.ownerSetupCommitment,
+                    projectName: linkCodes.projectName,
+                })
                 .from(linkCodes)
                 .where(and(eq(linkCodes.codeHash, codeHash), isNull(linkCodes.usedAt), gt(linkCodes.expiresAt, now)))
                 .get();
@@ -181,6 +206,7 @@ export function createD1LinkCodeStore(db: Database): LinkCodeStore {
                 ? null
                 : {
                       orgId: orgIdSchema.parse(row.orgId),
+                      ...linkProjectName(row.projectName),
                       ownerSetupCommitment:
                           row.ownerSetupCommitment === null
                               ? null
@@ -278,7 +304,7 @@ export function createD1LinkCodeStore(db: Database): LinkCodeStore {
     };
 }
 
-const REVOKE_ACTION = 'engine.revoke';
+const REMOVE_ACTION = 'engine.remove';
 const RENAME_ACTION = 'engine.rename';
 
 /** Every organization-facing query filters by `org_id`; `findForRegistration` is the documented exception. */
@@ -288,8 +314,35 @@ export function createD1EngineStore(db: Database): EngineStore {
         const row = await db.select().from(engines).where(inOrg(orgId, engineId)).get();
         return row === undefined ? null : toEngine(row);
     };
+    // Tombstone first, while the row still reads as legacy; both statements match nothing for any other engine.
+    const settleLegacyRemoval = async (engineId: EngineId): Promise<void> => {
+        const legacy = and(
+            eq(engines.engineId, engineId),
+            eq(engines.status, 'suspended'),
+            eq(engines.statusReason, LEGACY_OWNER_REVOKED),
+        );
+        await db.batch([
+            db
+                .insert(engineTombstones)
+                .select((qb) =>
+                    qb
+                        .select({
+                            engineId: engines.engineId,
+                            publicKey: engines.publicKey,
+                            hostname: engines.hostname,
+                            removedAt: engines.updatedAt,
+                        })
+                        .from(engines)
+                        .where(legacy),
+                )
+                .onConflictDoNothing(),
+            db.update(engines).set({ statusReason: REMOVED }).where(legacy),
+        ]);
+    };
 
     return {
+        settleLegacyRemoval,
+
         async countActive(orgId) {
             const row = await db
                 .select({ total: count() })
@@ -311,62 +364,64 @@ export function createD1EngineStore(db: Database): EngineStore {
 
         findInOrg,
 
-        // One batch (a transaction): the conditional update, then the audit insert, which only runs for a revoked
-        // engine that has no revocation entry yet. Revocation is permanent, so there is at most one per engine, and a
-        // concurrent second revoke can neither change the row again nor log twice.
-        async revoke(orgId, engineId, audit) {
-            const [revoked] = await db.batch([
-                db
-                    .update(engines)
-                    .set({ status: 'suspended', statusReason: OWNER_REVOKED, updatedAt: audit.at })
-                    .where(
-                        and(
-                            inOrg(orgId, engineId),
-                            or(
-                                ne(engines.status, 'suspended'),
-                                isNull(engines.statusReason),
-                                ne(engines.statusReason, OWNER_REVOKED),
-                            ),
-                        ),
-                    )
-                    .returning({ engineId: engines.engineId }),
+        // One batch (a transaction): the audit entry and the tombstone, then the update, all under the same condition
+        // read before the update, so they are written exactly when the engine was not removed yet. A concurrent second
+        // removal runs after the first and finds it removed.
+        async remove(orgId, engineId, removal) {
+            const notRemoved = and(
+                inOrg(orgId, engineId),
+                or(
+                    ne(engines.status, 'suspended'),
+                    isNull(engines.statusReason),
+                    notInArray(engines.statusReason, [...REMOVED_REASONS]),
+                ),
+            );
+            const { actor } = removal;
+            const [, , removed] = await db.batch([
                 db.insert(orgAuditLog).select((qb) =>
                     qb
                         // Every column of `org_audit_log`, in table order.
                         .select({
-                            id: sql`${audit.id}`.as('id'),
+                            id: sql`${removal.id}`.as('id'),
                             orgId: engines.orgId,
-                            actorUserId: sql`${audit.actorUserId}`.as('actor_user_id'),
-                            action: sql`${REVOKE_ACTION}`.as('action'),
+                            actorUserId: sql`${actor.kind === 'user' ? actor.userId : engineId}`.as('actor_user_id'),
+                            action: sql`${REMOVE_ACTION}`.as('action'),
                             targetType: sql`'engine'`.as('target_type'),
                             targetId: engines.engineId,
-                            createdAt: sql`${audit.at}`.as('created_at'),
+                            createdAt: sql`${removal.at}`.as('created_at'),
+                            actorKind: sql`${actor.kind}`.as('actor_kind'),
                         })
                         .from(engines)
-                        .where(
-                            and(
-                                inOrg(orgId, engineId),
-                                eq(engines.statusReason, OWNER_REVOKED),
-                                notExists(
-                                    db
-                                        .select({ one: sql`1` })
-                                        .from(orgAuditLog)
-                                        .where(
-                                            and(
-                                                eq(orgAuditLog.orgId, orgId),
-                                                eq(orgAuditLog.action, REVOKE_ACTION),
-                                                eq(orgAuditLog.targetId, engineId),
-                                            ),
-                                        ),
-                                ),
-                            ),
-                        ),
+                        .where(notRemoved),
                 ),
+                db
+                    .insert(engineTombstones)
+                    .select((qb) =>
+                        qb
+                            .select({
+                                engineId: engines.engineId,
+                                publicKey: engines.publicKey,
+                                hostname: engines.hostname,
+                                removedAt: sql`${removal.at}`.as('removed_at'),
+                            })
+                            .from(engines)
+                            .where(notRemoved),
+                    )
+                    .onConflictDoNothing(),
+                db
+                    .update(engines)
+                    .set({ status: 'suspended', statusReason: REMOVED, updatedAt: removal.at })
+                    .where(notRemoved)
+                    .returning({ engineId: engines.engineId }),
             ]);
-            if (revoked.length === 1) {
-                return 'revoked';
+            if (removed.length === 1) {
+                return 'removed';
             }
-            return (await findInOrg(orgId, engineId)) === null ? 'not-found' : 'already-revoked';
+            if ((await findInOrg(orgId, engineId)) === null) {
+                return 'not-found';
+            }
+            await settleLegacyRemoval(engineId);
+            return 'already-removed';
         },
 
         // One batch: the audit insert, then the update, under the same condition, so an entry is written exactly when
@@ -385,6 +440,7 @@ export function createD1EngineStore(db: Database): EngineStore {
                             targetType: sql`'engine'`.as('target_type'),
                             targetId: engines.engineId,
                             createdAt: sql`${audit.at}`.as('created_at'),
+                            actorKind: sql`'user'`.as('actor_kind'),
                         })
                         .from(engines)
                         .where(differs),
@@ -404,6 +460,15 @@ export function createD1EngineStore(db: Database): EngineStore {
         async findForRegistration(engineId) {
             const row = await db.select().from(engines).where(eq(engines.engineId, engineId)).get();
             return row === undefined ? null : toEngine(row);
+        },
+
+        async isTombstoned(engineId) {
+            const row = await db
+                .select({ one: sql`1` })
+                .from(engineTombstones)
+                .where(eq(engineTombstones.engineId, engineId))
+                .get();
+            return row !== undefined;
         },
     };
 }
@@ -475,9 +540,7 @@ export function createD1PlatformEngineStore(db: Database): PlatformEngineStore {
             if (engine === null) {
                 return 'not-found';
             }
-            return engine.status === 'suspended' && engine.statusReason === OWNER_REVOKED
-                ? 'owner-revoked'
-                : 'not-suspended';
+            return engine.status === 'suspended' && isRemovedReason(engine.statusReason) ? 'removed' : 'not-suspended';
         },
     };
 }

@@ -8,23 +8,25 @@ import {
     type OwnerSetupCommitment,
     type RegisterEngineRequest,
     type RegisterEngineResponse,
+    type SuspensionReason,
 } from '@ptbk/protocol';
 
 import { sha256Hex } from '../auth/secrets';
 import type { Clock } from '../ports/clock';
 import type { Logger } from '../ports/logger';
 import type { EngineCreationPolicy } from './engine-creation-policy';
-import type { EngineStore } from './engine-store';
+import { LEGACY_OWNER_REVOKED, suspensionReason, type EngineStore } from './engine-store';
 import type { LinkCodeStore } from './link-code-store';
 import { newTeamId, type OrgId } from '../ids';
 import type { Random } from '../ports/random';
 import type { MemberKeySource } from '../teams/member-key';
 import type { TeamStore } from '../teams/team-store';
+import type { EngineLabel } from '../../shared/engine-label';
 import { teamNameSchema } from '../../shared/team-name';
 
 export interface RegisterEngineDeps {
     readonly linkCodes: Pick<LinkCodeStore, 'findRedeemable' | 'redeemForNewEngine' | 'redeemForExistingEngine'>;
-    readonly engines: Pick<EngineStore, 'findForRegistration'>;
+    readonly engines: Pick<EngineStore, 'findForRegistration' | 'isTombstoned' | 'settleLegacyRemoval'>;
     /** Every engine belongs to a team (ADR 0018); a new one joins the team its link code named. */
     readonly teams: Pick<TeamStore, 'bindNewEngine'>;
     readonly random: Random;
@@ -49,8 +51,8 @@ export type RegisterOutcome =
     /** One outcome for an unknown, expired and used code, so registration is no oracle for codes. */
     | { readonly kind: 'invalid-link-code' }
     | { readonly kind: 'bad-signature' }
-    /** Suspended by a platform admin or revoked by its owner. */
-    | { readonly kind: 'engine-suspended' }
+    /** Removed (ADR 0028), in this or any organization, or suspended by a platform admin; `reason` says which. */
+    | { readonly kind: 'engine-suspended'; readonly reason: SuspensionReason }
     /** The key's engine ID belongs to another organization; the code stays unused. */
     | { readonly kind: 'engine-exists' }
     | { readonly kind: 'not-entitled' }
@@ -90,10 +92,18 @@ async function attempt(
         return { kind: 'invalid-link-code' };
     }
     const { orgId, ownerSetupCommitment } = redeemable;
+    // A removed identity never comes back, whichever organization asks and even once its own is gone (ADR 0028).
+    if (await deps.engines.isTombstoned(engineId)) {
+        return { kind: 'engine-suspended', reason: 'removed' };
+    }
     const existing = await deps.engines.findForRegistration(engineId);
     if (existing !== null) {
-        if (existing.status === 'suspended') {
-            return { kind: 'engine-suspended' };
+        const reason = suspensionReason(existing);
+        if (reason !== null) {
+            if (existing.statusReason === LEGACY_OWNER_REVOKED) {
+                await deps.engines.settleLegacyRemoval(engineId);
+            }
+            return { kind: 'engine-suspended', reason };
         }
         if (existing.orgId !== orgId) {
             return { kind: 'engine-exists' };
@@ -111,7 +121,7 @@ async function attempt(
             return 'conflict';
         }
         // An engine registered before teams, or whose binding was cut short, gets its team now.
-        await bindTeam(deps, engineId, existing.hostname, now);
+        await bindTeam(deps, engineId, existing.hostname, existing.label, now);
         return registered(deps, { engineId, hostname: existing.hostname, orgId }, ownerSetupCommitment, true);
     }
     const decision = await deps.policy.checkRegistration(orgId, signal);
@@ -119,6 +129,7 @@ async function attempt(
         return { kind: decision.reason };
     }
     const hostname = defaultHostname(engineId, deps.engineDomain);
+    const label = redeemable.projectName ?? null;
     const created = await deps.linkCodes.redeemForNewEngine(
         codeHash,
         {
@@ -132,23 +143,29 @@ async function attempt(
             statusReason: null,
             createdAt: now,
             updatedAt: now,
-            label: null,
+            label,
         },
         decision.maxActiveEngines,
     );
     if (created === 'conflict') {
         return 'conflict';
     }
-    await bindTeam(deps, engineId, hostname, now);
+    await bindTeam(deps, engineId, hostname, label, now);
     return registered(deps, { engineId, hostname, orgId }, ownerSetupCommitment, false);
 }
 
-/** A team named after the engine's hostname, for an engine whose link code named none. */
-function bindTeam(deps: RegisterEngineDeps, engineId: EngineId, hostname: Hostname, now: number): Promise<void> {
+/** An engine whose code named no team gets its own, only after it has registered. */
+function bindTeam(
+    deps: RegisterEngineDeps,
+    engineId: EngineId,
+    hostname: Hostname,
+    label: EngineLabel | null,
+    now: number,
+): Promise<void> {
     return deps.teams.bindNewEngine(engineId, {
         teamId: newTeamId(deps.random),
         // A hostname under a long engine domain may not fit a team name; the engine ID always does.
-        name: teamNameSchema.safeParse(hostname).data ?? teamNameSchema.parse(engineId),
+        name: teamNameSchema.safeParse(label ?? hostname).data ?? teamNameSchema.parse(engineId),
         at: now,
     });
 }

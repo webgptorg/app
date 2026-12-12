@@ -1,6 +1,7 @@
 import { SIGN_IN_PATH } from '@ptbk/engine-api';
 
 import { safeNextPath } from '../security/safe-url';
+import { gatewaySearch } from './gateway-search';
 
 export interface BrowserLocation {
     readonly origin: string;
@@ -12,7 +13,7 @@ export interface BrowserLocation {
 
 export function signInUrl(location: Omit<BrowserLocation, 'assign'>): string {
     const next = safeNextPath(`${location.pathname}${location.search}${location.hash}`, location.origin) ?? '/';
-    return `${SIGN_IN_PATH}?${new URLSearchParams({ next }).toString()}`;
+    return `${SIGN_IN_PATH}?${gatewaySearch({ next })}`;
 }
 
 /**

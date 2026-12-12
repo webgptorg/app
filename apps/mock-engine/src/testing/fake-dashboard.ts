@@ -8,30 +8,42 @@ import type {
     OwnerSetupCommitment,
     RegisterEngineResponse,
     RegistrationErrorCode,
+    UnlinkVerification,
 } from '@ptbk/protocol';
 import {
     HEARTBEAT_SIGNATURE_HEADER,
     REGISTER_PATH,
     RegisterEngineRequest,
     Timestamp,
+    UNLINK_NONCE_LIFETIME_MS,
+    UNLINK_SIGNATURE_HEADER,
     defaultHostname,
     deriveEngineId,
     ed25519PublicKeyToBytes,
     generateLinkCode,
     heartbeatPath,
+    unlinkPath,
     verifyHeartbeat,
     verifyRegistration,
+    verifyUnlink,
 } from '@ptbk/protocol';
 
 import type { Clock } from '../domain/clock';
-import type { DashboardApi, HeartbeatCall, RegisterCall } from '../domain/dashboard/dashboard-api';
+import type {
+    DashboardApi,
+    DashboardProblem,
+    HeartbeatCall,
+    RegisterCall,
+    UnlinkCall,
+} from '../domain/dashboard/dashboard-api';
 import { createSeededRandom } from './seeded-random';
 
 /**
- * A stand-in for D-03 and D-05 (not built yet): it checks every registration with C-03's `verifyRegistration` and
- * every heartbeat with C-03's `verifyHeartbeat`, so a signing bug in the mock fails the test. Behaviour follows the
- * C-03 and D-03 briefs: one `invalid-link-code` for unknown and used codes, idempotent re-registration of a key in the
- * same organisation, `engine-exists` across organisations, `engine-suspended`, a per-organisation engine limit.
+ * A stand-in for D-03 and D-05: it checks every registration with C-03's `verifyRegistration`, every heartbeat with
+ * C-03's `verifyHeartbeat` and every unlink with `verifyUnlink` and a nonce set (ADR 0028), so a signing bug in the
+ * mock fails the test. Behaviour follows the C-03 and D-03 briefs: one `invalid-link-code` for unknown and used codes,
+ * idempotent re-registration of a key in the same organisation, `engine-exists` across organisations,
+ * `engine-suspended` with its `reason`, a per-organisation engine limit.
  */
 export interface FakeDashboard {
     /** The dashboard in memory, as the domain sees it through the port. */
@@ -40,12 +52,17 @@ export interface FakeDashboard {
     readonly fetch: typeof fetch;
     /** With a commitment, the registration that redeems the code hands it over, as a pairing tab's would (ADR 0023). */
     issueLinkCode(org: string, ownerSetupCommitment?: OwnerSetupCommitment): LinkCode;
+    /** A platform suspension: `reason: suspended`. */
     suspend(engineId: EngineId): void;
+    /** Removed in the dashboard, for good: `reason: removed`. */
+    remove(engineId: EngineId): void;
     setEngineLimit(org: string, limit: number): void;
     /** Every registration request as received, after the strict schema. */
     readonly registerRequests: readonly RegisterEngineRequest[];
     /** Every heartbeat as received, with the dashboard's verdict. */
     readonly heartbeats: readonly ReceivedHeartbeat[];
+    /** Every unlink of a registered engine as received, with the reference verdict and the status answered. */
+    readonly unlinks: readonly ReceivedUnlink[];
     /** The registry row for an engine: organisation, version and mode as last registered. */
     engine(engineId: EngineId): StoredEngine | undefined;
     /** Replaces the next answers to registration (one per call; `null` answers normally). */
@@ -65,12 +82,22 @@ export interface ReceivedHeartbeat {
     readonly verification: HeartbeatVerification;
 }
 
+export interface ReceivedUnlink {
+    readonly engineId: EngineId;
+    readonly rawBody: Bytes;
+    readonly signature: string | null;
+    readonly verification: UnlinkVerification;
+    readonly status: number;
+}
+
 export interface StoredEngine {
     readonly org: string;
     readonly publicKey: Bytes;
     readonly engineVersion: string;
     readonly mode: string;
     readonly suspended: boolean;
+    /** Removed for good; a removed engine is suspended too. */
+    readonly removed: boolean;
 }
 
 /** A raw answer: status and JSON body (or text, to send something that is not JSON). */
@@ -87,6 +114,8 @@ export interface FakeDashboardOptions {
     readonly clockOffsetMs?: number;
     /** The member key's public half to send at registration; without it, like a dashboard without teams. */
     readonly memberKey?: Ed25519PublicKey;
+    /** The dashboard's own origin, which an unlink is signed for. Default `https://dashboard.ptbk.test`. */
+    readonly origin?: string;
 }
 
 const PROBLEM_STATUS: Readonly<Record<RegistrationErrorCode, number>> = {
@@ -99,9 +128,23 @@ const PROBLEM_STATUS: Readonly<Record<RegistrationErrorCode, number>> = {
     'rate-limited': 429,
 };
 
+const DEFAULT_ORIGIN = 'https://dashboard.ptbk.test';
+
 function problem(status: number, code: string, extra: Record<string, unknown> = {}): RegisterAnswer {
     return { status, body: { type: 'about:blank', title: code, status, code, ...extra } };
 }
+
+function suspendedProblem(engine: StoredEngine): RegisterAnswer {
+    return problem(403, 'engine-suspended', { reason: engine.removed ? 'removed' : 'suspended' });
+}
+
+const UNLINK_ANSWER: Readonly<Record<Exclude<UnlinkVerification['kind'], 'stale-ts' | 'accepted'>, [number, string]>> =
+    {
+        'bad-signature-header': [401, 'bad-signature'],
+        'bad-signature': [401, 'bad-signature'],
+        'invalid-body': [400, 'invalid-body'],
+        'engine-mismatch': [400, 'invalid-body'],
+    };
 
 const HEARTBEAT_ANSWER: Readonly<Record<Exclude<HeartbeatVerification['kind'], 'stale-ts'>, [number, string]>> = {
     accepted: [204, ''],
@@ -139,7 +182,7 @@ export function createFakeDashboard(options: FakeDashboardOptions): FakeDashboar
         const engineId = await deriveEngineId(publicKey);
         const existing = engines.get(engineId);
         if (existing !== undefined && existing.org !== code.org) return problem(409, 'engine-exists');
-        if (existing?.suspended === true) return problem(403, 'engine-suspended');
+        if (existing?.suspended === true) return suspendedProblem(existing);
         const inOrg = [...engines.values()].filter((engine) => engine.org === code.org).length;
         if (existing === undefined && inOrg >= (limits.get(code.org) ?? Infinity)) {
             return problem(PROBLEM_STATUS['engine-limit'], 'engine-limit');
@@ -151,6 +194,7 @@ export function createFakeDashboard(options: FakeDashboardOptions): FakeDashboar
             engineVersion: request.engineVersion,
             mode: request.mode,
             suspended: false,
+            removed: false,
         });
         const response: RegisterEngineResponse = {
             engineId,
@@ -170,7 +214,7 @@ export function createFakeDashboard(options: FakeDashboardOptions): FakeDashboar
     async function heartbeat(engineId: EngineId, rawBody: Bytes, signature: string | null): Promise<RegisterAnswer> {
         const engine = engines.get(engineId);
         if (engine === undefined) return problem(404, 'not-found');
-        if (engine.suspended) return problem(403, 'engine-suspended');
+        if (engine.suspended) return suspendedProblem(engine);
         const verification = await verifyHeartbeat({
             rawBody,
             signatureHeader: signature,
@@ -194,6 +238,59 @@ export function createFakeDashboard(options: FakeDashboardOptions): FakeDashboar
         return problem(status, code);
     }
 
+    // Seen nonces per engine with when they were seen, kept as long as the dashboard keeps them.
+    const nonces = new Map<string, number>();
+    const unlinks: ReceivedUnlink[] = [];
+
+    async function unlink(engineId: EngineId, rawBody: Bytes, signature: string | null): Promise<RegisterAnswer> {
+        const engine = engines.get(engineId);
+        if (engine === undefined) return problem(404, 'not-found');
+        const now = serverNow();
+        const verification = await verifyUnlink({
+            rawBody,
+            signatureHeader: signature,
+            engineId,
+            publicKey: engine.publicKey,
+            origin: options.origin ?? DEFAULT_ORIGIN,
+            now,
+        });
+        const answer = unlinkAnswer(engineId, engine, verification, Date.parse(now));
+        unlinks.push({ engineId, rawBody: rawBody.slice(), signature, verification, status: answer.status });
+        return answer;
+    }
+
+    function unlinkAnswer(
+        engineId: EngineId,
+        engine: StoredEngine,
+        verification: UnlinkVerification,
+        nowMs: number,
+    ): RegisterAnswer {
+        switch (verification.kind) {
+            case 'accepted': {
+                for (const [seen, at] of nonces) if (nowMs - at > UNLINK_NONCE_LIFETIME_MS) nonces.delete(seen);
+                const key = `${engineId}:${verification.request.nonce}`;
+                if (nonces.has(key)) return problem(409, 'replayed-nonce');
+                nonces.set(key, nowMs);
+                engines.set(engineId, { ...engine, suspended: true, removed: true });
+                return { status: 200, body: { v: 1, removed: true } };
+            }
+            case 'stale-ts':
+                return problem(401, 'stale-timestamp', { serverTime: verification.serverTime });
+            case 'bad-signature-header':
+            case 'bad-signature':
+            case 'invalid-body':
+            case 'engine-mismatch': {
+                const [status, code] = UNLINK_ANSWER[verification.kind];
+                return problem(status, code);
+            }
+        }
+    }
+
+    function problemOf(body: unknown): DashboardProblem {
+        const { code, serverTime, reason } = body as { code: string; serverTime?: Timestamp; reason?: 'removed' };
+        return { code, serverTime: serverTime ?? null, reason: reason ?? null };
+    }
+
     const api: DashboardApi = {
         async register(request): Promise<RegisterCall> {
             if (fake.unreachable) return { kind: 'unavailable', status: null };
@@ -201,8 +298,7 @@ export function createFakeDashboard(options: FakeDashboardOptions): FakeDashboar
             if (answer.status >= 200 && answer.status < 300) {
                 return { kind: 'ok', response: answer.body as RegisterEngineResponse };
             }
-            const { code } = answer.body as { code: string };
-            return { kind: 'problem', status: answer.status, problem: { code, serverTime: null } };
+            return { kind: 'problem', status: answer.status, problem: problemOf(answer.body) };
         },
         async heartbeat(engineId, rawBody, signature): Promise<HeartbeatCall> {
             if (fake.unreachable) return { kind: 'unavailable' };
@@ -211,12 +307,13 @@ export function createFakeDashboard(options: FakeDashboardOptions): FakeDashboar
                 const body = answer.body as { readonly revocations?: readonly string[] } | null;
                 return { kind: 'accepted', status: answer.status, revocations: body?.revocations ?? [] };
             }
-            const body = answer.body as { code: string; serverTime?: Timestamp };
-            return {
-                kind: 'refused',
-                status: answer.status,
-                problem: { code: body.code, serverTime: body.serverTime ?? null },
-            };
+            return { kind: 'refused', status: answer.status, problem: problemOf(answer.body) };
+        },
+        async unlink(engineId, rawBody, signature): Promise<UnlinkCall> {
+            if (fake.unreachable) return { kind: 'unavailable', status: null };
+            const answer = await unlink(engineId, rawBody, signature);
+            if (answer.status === 200) return { kind: 'removed', status: 200 };
+            return { kind: 'problem', status: answer.status, problem: problemOf(answer.body) };
         },
     };
 
@@ -235,11 +332,14 @@ export function createFakeDashboard(options: FakeDashboardOptions): FakeDashboar
             }
             answer = await register(json);
         } else {
-            const engineId = [...engines.keys()].find((id) => heartbeatPath(id) === path);
-            answer =
-                request.method === 'POST' && engineId !== undefined
-                    ? await heartbeat(engineId, raw, request.headers.get(HEARTBEAT_SIGNATURE_HEADER))
-                    : problem(404, 'not-found');
+            const beating = [...engines.keys()].find((id) => heartbeatPath(id) === path);
+            const unlinking = [...engines.keys()].find((id) => unlinkPath(id) === path);
+            if (request.method !== 'POST') answer = problem(404, 'not-found');
+            else if (beating !== undefined) {
+                answer = await heartbeat(beating, raw, request.headers.get(HEARTBEAT_SIGNATURE_HEADER));
+            } else if (unlinking !== undefined) {
+                answer = await unlink(unlinking, raw, request.headers.get(UNLINK_SIGNATURE_HEADER));
+            } else answer = problem(404, 'not-found');
         }
         if (answer.body === null) return new Response(null, { status: answer.status });
         const isProblem = answer.status >= 400;
@@ -261,11 +361,16 @@ export function createFakeDashboard(options: FakeDashboardOptions): FakeDashboar
             const engine = engines.get(engineId);
             if (engine !== undefined) engines.set(engineId, { ...engine, suspended: true });
         },
+        remove(engineId) {
+            const engine = engines.get(engineId);
+            if (engine !== undefined) engines.set(engineId, { ...engine, suspended: true, removed: true });
+        },
         setEngineLimit(org, limit) {
             limits.set(org, limit);
         },
         registerRequests,
         heartbeats,
+        unlinks,
         engine: (engineId) => engines.get(engineId),
         overrideRegister(answer) {
             registerOverride = answer;

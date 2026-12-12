@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { cx } from '../../app/cx';
 import { ButtonLink, Link } from '../../app/link';
 import { m } from '../../paraglide/messages';
+import { agentDescription } from './agent-description';
 import { agentColor } from '../chat/references/agent-color';
 import { StepLine } from '../chat/references/agent-hovercard';
 import { formatClock, useElapsedMs } from '../chat/references/elapsed';
@@ -205,7 +206,7 @@ export function AgentPanel({ agent, activity, onClose }: AgentPanelProps) {
                             <AgentStatusPill agentId={agent.id} activity={activity} />
                         </div>
                         {agent.profile.description === '' ? null : (
-                            <p className="text-sm break-words text-text-muted">{agent.profile.description}</p>
+                            <p className="text-sm break-words text-text-muted">{agentDescription(agent)}</p>
                         )}
                     </div>
                     <IconButton

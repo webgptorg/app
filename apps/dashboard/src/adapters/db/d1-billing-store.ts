@@ -67,6 +67,11 @@ export function createD1BillingStore(db: Database): BillingStore {
             return row === undefined ? null : toSubscription(row);
         },
 
+        async listSubscriptions() {
+            const rows = await db.select().from(subscriptions).orderBy(subscriptions.orgId).all();
+            return rows.map(toSubscription);
+        },
+
         async findTrialStartedAt(orgId) {
             const row = await db
                 .select({ trialStartedAt: organizations.trialStartedAt })

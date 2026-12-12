@@ -10,6 +10,7 @@ import type {
     OwnerSetupCommitment,
     RegisterEngineResponse,
     Signer,
+    UnlinkVerification,
 } from '@ptbk/protocol';
 import {
     EngineId as EngineIdSchema,
@@ -18,6 +19,9 @@ import {
     REGISTER_REQUEST_MAX_BYTES,
     RegisterEngineRequest,
     Timestamp,
+    UNLINK_NONCE_LIFETIME_MS,
+    UNLINK_SIGNATURE_HEADER,
+    UnlinkRequest,
     createWebCryptoSigner,
     ed25519PublicKeyFromBytes,
     generateEd25519KeyPair,
@@ -27,6 +31,7 @@ import {
     generateLinkCode,
     verifyHeartbeat,
     verifyRegistration,
+    verifyUnlink,
 } from '@ptbk/protocol';
 
 import type { EngineProcess } from '../harness/engine-process';
@@ -45,6 +50,7 @@ export const UNREACHABLE_RELAYS: readonly Hostname[] = ['relay-a.conformance.inv
 /** Bodies are kept up to this size, so an oversized request is recorded and still answered. */
 const MAX_RECORDED_BODY_BYTES = 64 * 1024;
 const HEARTBEAT_PATH = /^\/v1\/engines\/([^/]+)\/heartbeat$/;
+const UNLINK_PATH = /^\/v1\/engines\/([^/]+)\/unlink$/;
 
 /** An answer to send instead of the dashboard's own. */
 export interface DashboardAnswer {
@@ -79,10 +85,25 @@ export interface ReceivedHeartbeat {
     readonly answer: DashboardAnswer;
 }
 
+export interface ReceivedUnlink {
+    readonly at: number;
+    /** The engine ID in the path, as sent (unparsed). */
+    readonly pathEngineId: string;
+    readonly rawBody: Buffer;
+    readonly signatureHeader: string | null;
+    /** `verifyUnlink`'s verdict against the dashboard's own origin, or null for an engine it never registered. */
+    readonly verification: UnlinkVerification | null;
+    /** The body's nonce when it parsed as a strict `UnlinkRequest`, whatever the verdict. */
+    readonly nonce: string | null;
+    readonly answer: DashboardAnswer;
+}
+
 interface StoredEngine {
     readonly org: string;
     readonly publicKey: Bytes;
     suspended: boolean;
+    /** Removed for good (ADR 0028); a removed engine is suspended too, and answers say `reason: removed`. */
+    removed: boolean;
     lastSeq: number | null;
 }
 
@@ -92,6 +113,8 @@ export interface FakeDashboardOptions {
     /** Scripted answers: return one to send it instead of the dashboard's own, or undefined to answer normally. */
     readonly onRegister?: (registration: Omit<ReceivedRegistration, 'answer'>) => DashboardAnswer | undefined;
     readonly onHeartbeat?: (heartbeat: Omit<ReceivedHeartbeat, 'answer'>) => DashboardAnswer | undefined;
+    /** A scripted answer skips the dashboard's own nonce bookkeeping and removal. */
+    readonly onUnlink?: (unlink: Omit<ReceivedUnlink, 'answer'>) => DashboardAnswer | undefined;
     /**
      * Changes the body of a successful registration answer, after the dashboard has stored the engine: extra fields,
      * another identity, padding. The engine is registered either way, as with a dashboard that answers wrongly.
@@ -105,12 +128,16 @@ export interface FakeDashboard {
     readonly url: string;
     readonly registrations: readonly ReceivedRegistration[];
     readonly heartbeats: readonly ReceivedHeartbeat[];
+    readonly unlinks: readonly ReceivedUnlink[];
     /**
      * A new one-time link code for `org` (default `org-conformance`). With `ownerSetupCommitment`, the registration
      * that redeems it carries that commitment once, as a pairing tab that drew a setup secret would (ADR 0023).
      */
     issueLinkCode(org?: string, ownerSetupCommitment?: OwnerSetupCommitment): LinkCode;
+    /** A platform suspension: refusals say `reason: suspended`. */
     suspend(engineId: EngineId): void;
+    /** Removed in the dashboard, for good: refusals say `reason: removed`. */
+    remove(engineId: EngineId): void;
     /** Signs access tickets and member revocations; its public half goes out as `memberKey` at registration. */
     readonly memberSigner: Signer;
     /** Sends a signed revocation in the reply to every accepted v2 heartbeat of that engine until one acks `id`. */
@@ -121,6 +148,11 @@ export interface FakeDashboard {
 }
 
 /** A problem+json answer, as the dashboard sends them. */
+/** `403 engine-suspended` with the ADR 0028 reason. */
+export function suspendedAnswer(reason: 'removed' | 'suspended'): DashboardAnswer {
+    return problemAnswer(403, 'engine-suspended', { reason });
+}
+
 export function problemAnswer(status: number, code: string, extra: Readonly<Record<string, string>> = {}) {
     return {
         status,
@@ -139,9 +171,10 @@ export class WaitTimeout extends Error {
 }
 
 /**
- * The dashboard's engine-facing API (D-03, D-05) on loopback HTTPS, checking every request with C-03's own verify
+ * The dashboard's engine-facing API (D-03, D-05, D-45) on loopback HTTPS, checking every request with C-03's own verify
  * functions over the exact bytes. By default it answers as the real dashboard does: link codes consumed once,
- * idempotent re-registration in the same organisation, `engine-exists` across organisations, `engine-suspended`.
+ * idempotent re-registration in the same organisation, `engine-exists` across organisations, `engine-suspended` with
+ * its `reason`, and the unlink checked with `verifyUnlink` against its own origin and a nonce store (ADR 0028).
  */
 export async function startFakeDashboard(
     ctx: PlatformCheckContext,
@@ -188,13 +221,14 @@ export async function startFakeDashboard(
         if (org === undefined || consumed.has(request.linkCode)) return problemAnswer(401, 'invalid-link-code');
         const existing = engines.get(engineId);
         if (existing !== undefined && existing.org !== org) return problemAnswer(409, 'engine-exists');
-        if (existing?.suspended === true) return problemAnswer(403, 'engine-suspended');
+        if (existing?.suspended === true) return suspendedAnswer(existing.removed ? 'removed' : 'suspended');
         consumed.add(request.linkCode);
         if (existing === undefined) {
             engines.set(engineId, {
                 org,
                 publicKey: ed25519PublicKeyToBytes(request.enginePublicKey),
                 suspended: false,
+                removed: false,
                 lastSeq: null,
             });
         }
@@ -247,7 +281,7 @@ export async function startFakeDashboard(
         engineId: EngineId | null,
     ): DashboardAnswer {
         if (engine === undefined || verification === null) return problemAnswer(404, 'not-found');
-        if (engine.suspended) return problemAnswer(403, 'engine-suspended');
+        if (engine.suspended) return suspendedAnswer(engine.removed ? 'removed' : 'suspended');
         switch (verification.kind) {
             case 'accepted': {
                 // A v1 engine handles no revocations, so it gets the old empty answer.
@@ -268,15 +302,75 @@ export async function startFakeDashboard(
         }
     }
 
+    /** Seen nonces, per engine, with when they were seen: the reference for `replayed-nonce`. */
+    const nonces = new Map<string, number>();
+    const unlinks: ReceivedUnlink[] = [];
+
+    async function unlink(at: number, incoming: IncomingMessage, rawBody: Buffer, pathEngineId: string) {
+        const header = incoming.headers[UNLINK_SIGNATURE_HEADER.toLowerCase()];
+        const signatureHeader = typeof header === 'string' ? header : null;
+        const parsedId = EngineIdSchema.safeParse(pathEngineId);
+        const engine = parsedId.success ? engines.get(parsedId.data) : undefined;
+        const verification =
+            engine === undefined || !parsedId.success
+                ? null
+                : await verifyUnlink({
+                      rawBody: new Uint8Array(rawBody),
+                      signatureHeader,
+                      engineId: parsedId.data,
+                      publicKey: engine.publicKey,
+                      origin: new URL(url).origin,
+                      now: Timestamp.parse(new Date(at).toISOString().replace(/\.\d{3}Z$/, 'Z')),
+                  });
+        const received = { at, pathEngineId, rawBody, signatureHeader, verification, nonce: nonceOf(rawBody) };
+        const answer =
+            options.onUnlink?.(received) ??
+            defaultUnlinkAnswer(at, engine, verification, parsedId.success ? parsedId.data : null);
+        unlinks.push({ ...received, answer });
+        return answer;
+    }
+
+    /** The dashboard's own checks, in ADR 0028's order, with the nonce last and only for a request that verified. */
+    function defaultUnlinkAnswer(
+        at: number,
+        engine: StoredEngine | undefined,
+        verification: UnlinkVerification | null,
+        engineId: EngineId | null,
+    ): DashboardAnswer {
+        if (engine === undefined || verification === null || engineId === null) return problemAnswer(404, 'not-found');
+        switch (verification.kind) {
+            case 'accepted': {
+                for (const [seen, seenAt] of nonces) if (at - seenAt > UNLINK_NONCE_LIFETIME_MS) nonces.delete(seen);
+                const key = `${engineId}:${verification.request.nonce}`;
+                if (nonces.has(key)) return problemAnswer(409, 'replayed-nonce');
+                nonces.set(key, at);
+                engine.suspended = true;
+                engine.removed = true;
+                return jsonAnswer(200, { v: 1, removed: true });
+            }
+            case 'bad-signature-header':
+            case 'bad-signature':
+                return problemAnswer(401, 'bad-signature');
+            case 'invalid-body':
+            case 'engine-mismatch':
+                return problemAnswer(400, 'invalid-body');
+            case 'stale-ts':
+                return problemAnswer(401, 'stale-timestamp', { serverTime: verification.serverTime });
+        }
+    }
+
     async function handle(incoming: IncomingMessage, outgoing: ServerResponse): Promise<void> {
         const at = Date.now();
         const rawBody = await readBody(incoming);
         const path = new URL(incoming.url ?? '/', 'https://dashboard.invalid').pathname;
         const beat = HEARTBEAT_PATH.exec(path);
+        const unlinking = UNLINK_PATH.exec(path);
         let answer: DashboardAnswer;
         if (incoming.method === 'POST' && path === REGISTER_PATH) answer = await register(at, incoming, rawBody);
         else if (incoming.method === 'POST' && beat?.[1] !== undefined)
             answer = await heartbeat(at, incoming, rawBody, beat[1]);
+        else if (incoming.method === 'POST' && unlinking?.[1] !== undefined)
+            answer = await unlink(at, incoming, rawBody, unlinking[1]);
         else answer = problemAnswer(404, 'not-found');
         outgoing.writeHead(
             answer.status,
@@ -308,6 +402,7 @@ export async function startFakeDashboard(
         url,
         registrations,
         heartbeats,
+        unlinks,
         issueLinkCode(org = 'org-conformance', ownerSetupCommitment) {
             const code = generateLinkCode(ctx.random);
             linkCodes.set(code, org);
@@ -317,6 +412,12 @@ export async function startFakeDashboard(
         suspend(engineId) {
             const engine = engines.get(engineId);
             if (engine !== undefined) engine.suspended = true;
+        },
+        remove(engineId) {
+            const engine = engines.get(engineId);
+            if (engine === undefined) return;
+            engine.suspended = true;
+            engine.removed = true;
         },
         memberSigner,
         queueRevocation(engineId, id, token) {
@@ -362,6 +463,15 @@ export async function startFakeDashboard(
             await listener.close();
         },
     };
+}
+
+function nonceOf(rawBody: Buffer): string | null {
+    try {
+        const parsed = UnlinkRequest.safeParse(JSON.parse(rawBody.toString('utf8')));
+        return parsed.success ? parsed.data.nonce : null;
+    } catch {
+        return null;
+    }
 }
 
 function parseRegistration(rawBody: Buffer): RegisterEngineRequest | null {

@@ -26,7 +26,7 @@ export function normalizeEngineLabel(input: string): string {
     return input.normalize('NFC').replace(/\s+/gu, ' ').trim();
 }
 
-/** The engine ID's first characters: what the revoke dialog asks to be typed. */
+/** The engine ID's first characters, which name a project that has no label. */
 export function shortEngineId(engineId: string): string {
     return engineId.slice(0, SHORT_ID_LENGTH);
 }

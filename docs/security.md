@@ -10,6 +10,7 @@ The full model is in the [spec](spec/zero-trust-spec.md). This page lists what i
 | A hostname routes only to its engine    | Default hostnames are derived from the engine key; custom ones need a claim signed by it and a customer DNS CNAME to that engine's default hostname, checked by the relay |
 | The dashboard holds no engine content   | `apps/dashboard` schema: accounts, registry, heartbeat metadata, billing only                                                                                             |
 | Heartbeats cannot be forged or replayed | Ed25519 over `ptbk-heartbeat-v1` and the SHA-256 of the raw body, increasing `seq`, `ts` within 2 minutes                                                                 |
+| Unlinks cannot be forged or replayed    | Ed25519 over `ptbk-unlink-v1`, the dashboard's origin and the SHA-256 of the raw body, `ts` within 2 minutes, a nonce kept 5 minutes; a removal is terminal               |
 | Our domains never load engine data      | No dashboard page fetches from an engine hostname                                                                                                                         |
 
 Breaking any of these is a security bug. Changing one needs an ADR and sign-off from a maintainer.

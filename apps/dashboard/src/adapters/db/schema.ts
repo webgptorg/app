@@ -196,6 +196,8 @@ export const linkCodes = sqliteTable(
         // base64url(SHA-256) of the pairing tab's owner setup secret (ADR 0023), never the secret. Handed to the engine
         // once, at registration; nulled when the code is redeemed or cancelled, and never read once it has expired.
         ownerSetupCommitment: text('owner_setup_commitment'),
+        // A dashboard-supplied display name for a project that has not registered yet. Never engine content.
+        projectName: text('project_name'),
     },
     (t) => [
         index('link_codes_org_id_created_at_idx').on(t.orgId, t.createdAt),
@@ -236,6 +238,28 @@ export const engines = sqliteTable(
         index('engines_org_id_idx').on(t.orgId),
         index('engines_team_id_idx').on(t.teamId),
     ],
+);
+
+/**
+ * A removed engine's identity, kept for good (ADR 0028): registration of the ID is refused in every organization and
+ * the registry never returns it. No reference to the organization, so it outlives one that is deleted.
+ */
+export const engineTombstones = sqliteTable('engine_tombstones', {
+    engineId: text('engine_id').primaryKey(),
+    publicKey: text('public_key').notNull().unique(),
+    hostname: text('hostname').notNull().unique(),
+    removedAt: integer('removed_at').notNull(),
+});
+
+/** Unlink nonces seen within their lifetime (ADR 0028 c); a row past `expires_at` is pruned by the next unlink. */
+export const unlinkNonces = sqliteTable(
+    'unlink_nonces',
+    {
+        engineId: text('engine_id').notNull(),
+        nonce: text('nonce').notNull(),
+        expiresAt: integer('expires_at').notNull(),
+    },
+    (t) => [primaryKey({ columns: [t.engineId, t.nonce] }), index('unlink_nonces_expires_at_idx').on(t.expiresAt)],
 );
 
 // Teams (ADR 0018): people of an organization sharing an engine. Names are account metadata typed in the dashboard,
@@ -402,11 +426,16 @@ export const orgAuditLog = sqliteTable(
         orgId: text('org_id')
             .notNull()
             .references(() => organizations.id),
+        // A user ID, or the engine's own ID when `actor_kind` is `engine` (its `ptbk unlink`, ADR 0028).
         actorUserId: text('actor_user_id').notNull(),
         action: text('action').notNull(),
         targetType: text('target_type').notNull(),
         targetId: text('target_id').notNull(),
         createdAt: integer('created_at').notNull(),
+        // No CHECK: adding one would rebuild the table. Writers use the two values only.
+        actorKind: text('actor_kind', { enum: ['user', 'engine'] })
+            .notNull()
+            .default('user'),
     },
     (t) => [index('org_audit_log_org_id_created_at_idx').on(t.orgId, t.createdAt)],
 );

@@ -8,15 +8,16 @@ import { m } from '../../../paraglide/messages';
 import type { EngineView, TeamView } from '../../../shared/api/routes';
 
 /**
- * What a team's engine is called on screen. A team made for an engine nobody named carries its hostname or ID, which is
- * no name: the engine's own label reads better then, and otherwise the hostname stands as the name.
+ * What a project is called on screen. A team with one project lends it its name, as teams v1 did; a team made for a
+ * project nobody named carries its hostname or ID, which is no name. A team of several projects names none of them
+ * (ADR 0026): each goes by its own label, else its hostname.
  */
 export function engineDisplayName(
-    team: Pick<TeamView, 'name'>,
-    engine: Pick<EngineView, 'engineId' | 'hostname' | 'label'> | undefined,
+    team: Pick<TeamView, 'name' | 'engineIds'>,
+    engine: Pick<EngineView, 'engineId' | 'hostname' | 'label'>,
 ): string {
     const name: string = team.name;
-    const unnamed = engine !== undefined && (name === engine.hostname || name === engine.engineId);
+    const unnamed = team.engineIds.length > 1 || name === engine.hostname || name === engine.engineId;
     return unnamed ? (engine.label ?? engine.hostname) : name;
 }
 

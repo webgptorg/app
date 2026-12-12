@@ -9,6 +9,7 @@ import {
     createD1LinkCodeStore,
     createD1PlatformEngineStore,
 } from '../../src/adapters/db/d1-registration-store';
+import { createD1TeamStore } from '../../src/adapters/db/d1-team-store';
 import { createAuthHarness } from '../../src/testing/auth-harness';
 import { describeEngineFlows } from '../../src/testing/engine-flow-suite';
 
@@ -24,6 +25,7 @@ describeEngineFlows(
                 engines: createD1EngineStore(db),
                 platformEngines: createD1PlatformEngineStore(db),
             },
+            teams: createD1TeamStore(db),
             metering: createD1MeteringStore(db),
         });
     },
@@ -32,9 +34,7 @@ describeEngineFlows(
         return rows.results.flatMap((row) => Object.values(row));
     },
     async (_, engineId) => {
-        await env.DB.prepare(
-            "UPDATE engines SET status = 'suspended', status_reason = 'owner-revoked' WHERE engine_id = ?",
-        )
+        await env.DB.prepare("UPDATE engines SET status = 'suspended', status_reason = 'removed' WHERE engine_id = ?")
             .bind(engineId)
             .run();
     },

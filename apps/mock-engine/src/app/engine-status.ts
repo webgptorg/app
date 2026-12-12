@@ -4,7 +4,7 @@ import { deriveEngineFingerprint } from '@ptbk/protocol';
 import type { HeartbeatStatus } from '../domain/heartbeat/heartbeat-loop';
 import type { AddressGap } from '../domain/onboarding/address';
 import type { OperatorStatus } from '../domain/onboarding/operator-api';
-import type { Registration } from '../domain/registration/registration';
+import type { Registration, Removal } from '../domain/registration/registration';
 import type { RelayLink, RelayLinkState } from '../domain/tunnel/relay-link';
 import type { UpdatePolicy } from '../domain/ui/update-policy';
 
@@ -35,6 +35,8 @@ export interface EngineStatusInput {
     readonly ownerSetUp: boolean;
     readonly heartbeat: HeartbeatStatus | null;
     readonly addressGaps: readonly AddressGap[];
+    readonly removal: Removal | null;
+    readonly suspended: boolean;
 }
 
 /** One screen of what the operator may see: no key, secret, token or content, so it is safe to paste into a ticket. */
@@ -45,8 +47,8 @@ export function engineStatus(input: EngineStatusInput): OperatorStatus {
         hostname: input.hostname,
         fingerprint: deriveEngineFingerprint(input.engineId).formatted,
         version: input.version,
-        mode: input.withDashboard && input.registration === null ? 'local' : 'tunnel',
-        dashboardUrl: input.registration?.dashboardUrl ?? null,
+        mode: input.removal !== null || (input.withDashboard && input.registration === null) ? 'local' : 'tunnel',
+        dashboardUrl: input.registration?.dashboardUrl ?? input.removal?.dashboardUrl ?? null,
         relays: input.links.map((link) => ({ relay: link.relay.relayId, state: relayStateOf(link.state()) })),
         certificate: input.certificateNotAfter === null ? null : { notAfter: input.certificateNotAfter },
         ui: input.uiVersion === null ? null : { version: input.uiVersion },
@@ -62,5 +64,8 @@ export function engineStatus(input: EngineStatusInput): OperatorStatus {
                       clockSkewS: beat.clockSkew?.seconds ?? null,
                   },
         addressGaps: [...input.addressGaps],
+        removed:
+            input.removal === null ? null : { dashboardUrl: input.removal.dashboardUrl, at: input.removal.removedAt },
+        suspended: input.suspended,
     };
 }

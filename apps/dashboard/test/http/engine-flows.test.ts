@@ -29,7 +29,7 @@ describeEngineFlows(
         if (state === undefined || engine === undefined) {
             return Promise.reject(new Error('no such engine'));
         }
-        state.engines.set(engineId, { ...engine, status: 'suspended', statusReason: 'owner-revoked' });
+        state.engines.set(engineId, { ...engine, status: 'suspended', statusReason: 'removed' });
         return Promise.resolve();
     },
 );

@@ -76,11 +76,11 @@ export function describeHeartbeatFlows(name: string, makeFixture: () => Heartbea
             return signedHeartbeat(engine, seq, atMs);
         }
 
-        async function revoke(browser: TestBrowser, engineId: EngineId): Promise<void> {
+        async function remove(browser: TestBrowser, engineId: EngineId): Promise<void> {
             const options = requestOptions(await browser.request('POST', '/api/auth/step-up/options'));
             const response = await browser.authenticator.assert(options);
             expect((await browser.request('POST', '/api/auth/step-up/verify', { response })).status).toBe(200);
-            expect((await browser.request('POST', `/api/engines/${engineId}/revoke`)).status).toBe(200);
+            expect((await browser.request('POST', `/api/engines/${engineId}/remove`)).status).toBe(200);
         }
 
         function expectProblem(response: TestResponse, status: number, code: string): void {
@@ -285,7 +285,7 @@ export function describeHeartbeatFlows(name: string, makeFixture: () => Heartbea
             expect(offlineEmails(bystander.email)).toEqual([]);
         });
 
-        it('emails nothing about an engine its owner revoked, and keeps refusing its heartbeats', async () => {
+        it('emails nothing about a removed engine’s status, and keeps refusing its heartbeats as removed', async () => {
             const { browser } = await owner();
             const engine = await registered(browser);
             const fresh = await registered(browser);
@@ -295,9 +295,11 @@ export function describeHeartbeatFlows(name: string, makeFixture: () => Heartbea
             const unclaimed = await signedHeartbeat(fresh, 1, lastSeenAt, { members: 0 });
             expect((await send(fresh.engineId, unclaimed)).status).toBe(204);
 
-            await revoke(browser, engine.engineId);
-            await revoke(browser, fresh.engineId);
-            expectProblem(await send(engine.engineId, await beat(engine, 2)), 403, 'engine-suspended');
+            await remove(browser, engine.engineId);
+            await remove(browser, fresh.engineId);
+            const refused = await send(engine.engineId, await beat(engine, 2));
+            expectProblem(refused, 403, 'engine-suspended');
+            expect(refused.body).toMatchObject({ reason: 'removed' });
 
             expect(await harness.engineStatuses.runAlarm(fresh.engineId)).toBe(true);
             harness.clock.set(lastSeenAt + OFFLINE_AFTER_MS);
@@ -314,7 +316,12 @@ export function describeHeartbeatFlows(name: string, makeFixture: () => Heartbea
                 expect(await harness.engineStatuses.runAlarm(engineId)).toBe(false);
             }
             await harness.deliverNotifications();
-            expect(harness.outbox.sent.filter((message) => message.template === 'notifications')).toEqual([]);
+            const statusMails = harness.outbox.sent.filter(
+                (message) =>
+                    message.template === 'notifications' &&
+                    message.items.some((item) => item.kind === 'project-status'),
+            );
+            expect(statusMails).toEqual([]);
         });
     });
 }

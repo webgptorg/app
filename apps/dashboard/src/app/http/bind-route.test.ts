@@ -81,7 +81,9 @@ function harness(options: { readonly limit?: RateLimitOutcome; readonly session?
     binder.bind(router, '/api', sessionRoute, ({ session }) =>
         Promise.resolve({ kind: 'ok', body: { userId: session.user.id } }),
     );
-    return { app: new Hono().route('/api', router), seen, logger, binder };
+    const app = new Hono();
+    app.route('/api', router);
+    return { app, seen, logger, binder };
 }
 
 function post(app: Hono, path: string, body: string, headers: Record<string, string> = {}): Promise<Response> {
@@ -131,7 +133,9 @@ function signedHarness(payload: unknown = { id: 'evt' }) {
         seen.push({ input, session });
         return Promise.resolve({ kind: 'ok', body: { id: input.body.id } });
     });
-    return { app: new Hono().route('/webhooks', router), verified, seen };
+    const app = new Hono();
+    app.route('/webhooks', router);
+    return { app, verified, seen };
 }
 
 const session = (overrides: Partial<Actor> = {}) => ({ user: { id: USER }, actor: actor(overrides) }) as ActiveSession;

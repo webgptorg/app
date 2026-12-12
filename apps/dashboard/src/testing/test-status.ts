@@ -102,6 +102,7 @@ export function createStatusTestDeps(
                               orgId: testOrgId(),
                               publicKey: PLACEHOLDER_KEY,
                               status,
+                              statusReason: null,
                               label: options.engineLabel ?? null,
                           };
                 },

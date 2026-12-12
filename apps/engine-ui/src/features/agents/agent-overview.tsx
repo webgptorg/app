@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
 import { useEngineApi } from '../../app/engine-api-context';
 import { useEngineCapabilities, useVisibleFeatures } from '../../app/registry/use-visible-features';
 import { m } from '../../paraglide/messages';
+import { agentDescription } from './agent-description';
 import { usePermissions } from '../session/use-permissions';
 import { NO_ACTIVITY, useAgentActivity } from './agent-activity';
 import { AgentVisibilityBadge } from './agent-badges';
@@ -101,7 +102,7 @@ export function AgentOverview() {
                     ) : null}
                     {agent.profile.description === '' ? null : (
                         <Property label={m.agents_column_role()}>
-                            <span className="whitespace-pre-line">{agent.profile.description}</span>
+                            <span className="whitespace-pre-line">{agentDescription(agent)}</span>
                         </Property>
                     )}
                 </dl>

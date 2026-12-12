@@ -13,7 +13,7 @@ import {
     type TeamId,
     type UserId,
 } from '../domain/ids';
-import type { EngineStore } from '../domain/registration/engine-store';
+import type { EngineRemoval, EngineStore } from '../domain/registration/engine-store';
 import type { LinkCodeStore } from '../domain/registration/link-code-store';
 import type { OrgRole } from '../domain/roles';
 import type { InviteRecord, TeamAudit, TeamStore } from '../domain/teams/team-store';
@@ -27,7 +27,7 @@ const DAY = 24 * 60 * 60 * 1000;
 export interface TeamStoreFixture {
     readonly teams: TeamStore;
     readonly linkCodes: LinkCodeStore;
-    readonly engines: Pick<EngineStore, 'revoke'>;
+    readonly engines: Pick<EngineStore, 'remove'>;
     /** A personal organization with its owner. */
     addAccount(account: ReturnType<typeof testAccount>): Promise<void>;
     addMember(orgId: OrgId, user: UserRecord, role: OrgRole): Promise<void>;
@@ -43,6 +43,10 @@ const name = (value: string) => teamNameSchema.parse(value);
 
 function entry(actorUserId: UserId, at = NOW): TeamAudit {
     return { id: newOrgAuditEntryId(cryptoRandom), actorUserId, at };
+}
+
+function removal(userId: UserId): EngineRemoval {
+    return { id: newOrgAuditEntryId(cryptoRandom), actor: { kind: 'user', userId }, at: NOW };
 }
 
 /** One suite, run against the D1 and the in-memory team stores. */
@@ -248,7 +252,7 @@ export function describeTeamStoreContract(suite: string, makeFixture: () => Team
             expect(await fixture.teams.isMember(owner.orgId, a, member.id)).toBe(true);
 
             // A removed project is no project: the team is empty now.
-            await fixture.engines.revoke(owner.orgId, engineId, entry(owner.userId));
+            await fixture.engines.remove(owner.orgId, engineId, removal(owner.userId));
             expect(await fixture.teams.delete(owner.orgId, a, entry(owner.userId))).toBe('deleted');
             expect(await fixture.teams.find(owner.orgId, a)).toBeNull();
             expect(await fixture.teams.list(owner.orgId)).toEqual([]);
@@ -266,7 +270,7 @@ export function describeTeamStoreContract(suite: string, makeFixture: () => Team
             const second = await engineFor(a);
             const third = await engineFor(a);
             expect((await fixture.teams.find(owner.orgId, a))?.engineIds).toEqual([first, second, third]);
-            await fixture.engines.revoke(owner.orgId, second, entry(owner.userId));
+            await fixture.engines.remove(owner.orgId, second, removal(owner.userId));
             expect((await fixture.teams.find(owner.orgId, a))?.engineIds).toEqual([first, third]);
             expect((await fixture.teams.list(owner.orgId)).map((t) => t.engineIds)).toEqual([[first, third]]);
             expect((await fixture.teams.listMembers(owner.orgId, a))[0]?.access.map((p) => p.engineId)).toEqual([
@@ -315,7 +319,7 @@ export function describeTeamStoreContract(suite: string, makeFixture: () => Team
             const first = await engineFor(a);
             const removed = await engineFor(a);
             const second = await engineFor(a);
-            await fixture.engines.revoke(owner.orgId, removed, entry(owner.userId));
+            await fixture.engines.remove(owner.orgId, removed, removal(owner.userId));
             await fixture.teams.addMember(owner.orgId, a, member.id, entry(owner.userId));
             const issued = await ticket(a, first, member.id);
             await fixture.teams.applyTicketAck(first, issued, 'approved', NOW + 1);

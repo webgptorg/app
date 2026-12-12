@@ -83,7 +83,7 @@ npx wrangler d1 execute DB --env production --remote --command "SELECT u.email, 
 
 The owner appeals by replying. The **second maintainer** reads the case and the appeal and decides; a lift needs a credible explanation and a page that no longer does what was reported. A suspended engine cannot be checked through our network, so the owner shows the fixed state another way (a screenshot, or the page served on a host of theirs we can open).
 
-To lift it: `/admin/engines/<engine ID>`, **Unsuspend**, reason `abuse-2026-0007: appeal accepted, see case`. The engine routes again once it reconnects to the relays and their next lookup sees it active (within one TTL). Unsuspend lifts only a platform suspension: an engine its owner revoked answers 409 `owner-revoked` and stays revoked. Write to the owner either way, and close the case.
+To lift it: `/admin/engines/<engine ID>`, **Unsuspend**, reason `abuse-2026-0007: appeal accepted, see case`. The engine routes again once it reconnects to the relays and their next lookup sees it active (within one TTL). Unsuspend lifts only a platform suspension: an engine that was removed, by its organization or by itself with `ptbk unlink`, answers 409 `engine-removed` and stays removed ([ADR 0028](../adr/0028-clean-removal.md)). A suspended project that is removed becomes a removal too, and the case's `admin_audit_log` entries stay. Write to the owner either way, and close the case.
 
 ## 7. Legal requests and legal hold
 

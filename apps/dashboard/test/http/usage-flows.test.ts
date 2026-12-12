@@ -83,7 +83,7 @@ describe('usage events over HTTP (ADR 0022)', () => {
             expect((await harness.post(heartbeatPath(engine.engineId), beat.body, beat.headers)).status).toBe(204);
         }
         await stepUp(owner.browser);
-        expect((await owner.browser.request('POST', `/api/engines/${engine.engineId}/revoke`)).status).toBe(200);
+        expect((await owner.browser.request('POST', `/api/engines/${engine.engineId}/remove`)).status).toBe(200);
 
         const engineEvents = { orgId: owner.orgId, engineId: engine.engineId };
         expect(recorded(harness).slice(2)).toEqual([
@@ -91,7 +91,7 @@ describe('usage events over HTTP (ADR 0022)', () => {
             { event: 'engine.linked', ...engineEvents, userId: null, props: { mode: 'tunnel', relinked: false } },
             { event: 'engine.first_heartbeat', ...engineEvents, userId: null, props: { setup: 'pending' } },
             { event: 'engine.setup_completed', ...engineEvents, userId: null, props: {} },
-            { event: 'engine.removed', ...subject, engineId: engine.engineId, props: { via: 'revoked' } },
+            { event: 'engine.removed', ...subject, engineId: engine.engineId, props: { via: 'removed' } },
         ]);
     });
 

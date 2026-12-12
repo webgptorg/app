@@ -1,3 +1,4 @@
+import { HEARTBEAT_MAX_BODY_BYTES, signHeartbeat } from '@ptbk/protocol';
 import { describe, expect, it } from 'vitest';
 
 import { testOrgId } from '../../testing/billing-fixtures';
@@ -9,18 +10,24 @@ import type { RecordHeartbeatInput } from './engine-status-directory';
 import { createEngineStatusService } from './engine-status-service';
 import { ingestHeartbeat } from './ingest-heartbeat';
 
-async function setup(status: EngineStatus | null) {
+async function setup(status: EngineStatus | null, statusReason: string | null = null) {
     const engine = await createTestEngine();
     const orgId = testOrgId();
     const t = createStatusTestDeps();
     const service = createEngineStatusService(t.deps);
     const recorded: RecordHeartbeatInput[] = [];
+    const settled: string[] = [];
     const deps = {
+        engines: {
+            settleLegacyRemoval: (engineId: string) => (settled.push(engineId), Promise.resolve()),
+        },
         clock: t.clock,
         logger: t.logger,
         heartbeatEngines: {
             findEngine: () =>
-                Promise.resolve(status === null ? null : { orgId, publicKey: engine.publicKey, status, label: null }),
+                Promise.resolve(
+                    status === null ? null : { orgId, publicKey: engine.publicKey, status, statusReason, label: null },
+                ),
         },
         engineStatus: {
             recordHeartbeat: (input: RecordHeartbeatInput) => (recorded.push(input), service.recordHeartbeat(input)),
@@ -30,9 +37,9 @@ async function setup(status: EngineStatus | null) {
         },
     };
     const { body, signature } = await signedHeartbeat(engine, 1, START);
-    const ingest = (signatureHeader: string | null = signature) =>
-        ingestHeartbeat(deps, { engineId: engine.engineId, rawBody: body, signatureHeader });
-    return { ...t, engine, orgId, recorded, ingest };
+    const ingest = (signatureHeader: string | null = signature, rawBody = body) =>
+        ingestHeartbeat(deps, { engineId: engine.engineId, rawBody, signatureHeader });
+    return { ...t, engine, orgId, recorded, settled, ingest };
 }
 
 describe('ingestHeartbeat', () => {
@@ -50,18 +57,56 @@ describe('ingestHeartbeat', () => {
         expect(t.logger.entries).toEqual([]);
     });
 
-    it('stops an unknown and a suspended engine before its object is touched', async () => {
-        for (const [status, kind] of [
-            [null, 'unknown-engine'],
-            ['suspended', 'engine-suspended'],
+    it('stops an unknown and a suspended engine before its object is touched, saying why it is suspended', async () => {
+        for (const [status, reason, outcome] of [
+            [null, null, { kind: 'unknown-engine' }],
+            ['suspended', 'removed', { kind: 'engine-suspended', reason: 'removed' }],
+            ['suspended', 'platform-suspended', { kind: 'engine-suspended', reason: 'suspended' }],
+            ['suspended', null, { kind: 'engine-suspended', reason: 'suspended' }],
+            ['suspended', 'owner-revoked', { kind: 'engine-suspended', reason: 'removed' }],
         ] as const) {
-            const t = await setup(status);
-            expect(await t.ingest()).toEqual({ kind });
+            const t = await setup(status, reason);
+            expect(await t.ingest()).toEqual(outcome);
             expect(t.recorded).toEqual([]);
             expect(t.logger.entries).toEqual([
-                { level: 'warn', event: 'heartbeat.refused', fields: { engineId: t.engine.engineId, outcome: kind } },
+                {
+                    level: 'warn',
+                    event: 'heartbeat.refused',
+                    fields: { engineId: t.engine.engineId, outcome: outcome.kind },
+                },
             ]);
         }
+    });
+
+    it('says why only to a heartbeat the engine signed: a forged or unsigned one gets the plain refusal', async () => {
+        for (const statusReason of ['removed', 'platform-suspended']) {
+            const t = await setup('suspended', statusReason);
+            const other = await createTestEngine();
+            const forged = (await signedHeartbeat(other, 1, START)).signature;
+            for (const header of [null, 'ed25519=', forged]) {
+                expect(await t.ingest(header)).toEqual({ kind: 'engine-suspended', reason: null });
+            }
+            expect(t.recorded).toEqual([]);
+        }
+    });
+
+    it('says nothing more to an oversized body, even one the engine signed', async () => {
+        const t = await setup('suspended', 'removed');
+        const oversized = new Uint8Array(HEARTBEAT_MAX_BODY_BYTES + 1).fill(0x20);
+        const signature = await signHeartbeat(t.engine.signer, oversized);
+        expect(await t.ingest(signature, oversized)).toEqual({ kind: 'engine-suspended', reason: null });
+    });
+
+    it('settles an engine revoked under the old code when it signs a heartbeat, and only then', async () => {
+        const t = await setup('suspended', 'owner-revoked');
+        expect(await t.ingest(null)).toEqual({ kind: 'engine-suspended', reason: null });
+        expect(t.settled).toEqual([]);
+        expect(await t.ingest()).toEqual({ kind: 'engine-suspended', reason: 'removed' });
+        expect(t.settled).toEqual([t.engine.engineId]);
+
+        const removed = await setup('suspended', 'removed');
+        await removed.ingest();
+        expect(removed.settled).toEqual([]);
     });
 
     it('logs the engine ID and the outcome kind of a refused heartbeat, and nothing else', async () => {

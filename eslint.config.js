@@ -268,6 +268,20 @@ export default tseslint.config(
         rules: restrictImports(...domainPatterns, dashboardClientOnly, drizzleOnlyInDbAdapter),
     },
     {
+        // The Worker's fetch throws on `redirect: 'error'` (workerd implements only follow and manual), which looks like
+        // a network failure at run time and passes every Node test. Blocks after this one that set the rule replace it.
+        files: ['apps/dashboard/src/{adapters,app,domain}/**/*.ts'],
+        rules: {
+            'no-restricted-syntax': [
+                'error',
+                {
+                    selector: "Property[key.name='redirect'][value.value='error']",
+                    message: "Workers reject redirect: 'error'; use 'manual' and treat a 3xx as not ok.",
+                },
+            ],
+        },
+    },
+    {
         files: ['apps/dashboard/src/adapters/db/**/*.ts'],
         rules: {
             ...restrictImports(dashboardClientOnly),

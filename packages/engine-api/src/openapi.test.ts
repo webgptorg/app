@@ -128,7 +128,10 @@ describe('buildOpenApiDocument', () => {
             const responses = op['responses'] as Readonly<Record<string, Readonly<Record<string, unknown>>>>;
             if (route.capability === undefined) {
                 expect(op['x-capability'], route.id).toBeUndefined();
-                expect(responses['404']?.['x-problem-codes'] ?? [], route.id).not.toContain('capability-not-supported');
+                const codes = responses['404']?.['x-problem-codes'] ?? [];
+                // Only an attachment-bearing send depends on the capability. Text still goes through this core route.
+                if (route.id === 'sendChatMessage') expect(codes).toContain('capability-not-supported');
+                else expect(codes, route.id).not.toContain('capability-not-supported');
                 continue;
             }
             capabilityOperations += 1;
@@ -145,6 +148,12 @@ describe('buildOpenApiDocument', () => {
     });
 
     it('documents route-specific capability problems', () => {
+        const open = operation('/browser-sessions', 'POST');
+        expect(open['x-alternate-capability']).toMatchObject({ label: 'wallet-sign-in@1' });
+        const signIn = open['responses'] as Record<string, Record<string, string[]>>;
+        expect(signIn['403']?.['x-problem-codes']).toContain('forbidden');
+        expect(signIn['404']?.['x-problem-codes']).toContain('not-found');
+        expect(signIn['409']?.['x-problem-codes']).toContain('wallet-request-moved');
         const cancel = operation('/runs/{runId}/cancel', 'POST')['responses'] as Readonly<
             Record<string, Readonly<Record<string, unknown>>>
         >;

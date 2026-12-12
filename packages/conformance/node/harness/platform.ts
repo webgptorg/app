@@ -6,6 +6,7 @@ import type { BaseCheckContext, ConformanceCheck, ConformanceSuite, ConformanceT
 import type { TestCa } from '../pki/test-ca';
 import type { EngineProcess } from './engine-process';
 import type { LaunchEnv } from './launch-env';
+import type { OperatorCommandRun } from './operator-command';
 
 /** What the run expects of the engine; checks derive their waits and timeouts from it. */
 export interface PlatformExpectations {
@@ -101,6 +102,11 @@ export interface PlatformCheckContext extends BaseCheckContext {
     engineTarget(engine: EngineProcess, endpoint: EngineApiEndpoint): ConformanceTarget | null;
     /** The trust anchor of the engine's own certificates, from the target factory; null when unknown. */
     engineCertificateAuthority(engine: EngineProcess): Promise<string | null>;
+    /**
+     * Runs the engine's `unlink` command (`--engine-unlink-cmd`) next to `engine`, with its environment; null when the
+     * run has none, and the checks that need it skip.
+     */
+    readonly unlink: ((engine: EngineProcess) => Promise<OperatorCommandRun>) | null;
 }
 
 export interface PlatformCheck extends ConformanceCheck<PlatformCheckContext> {

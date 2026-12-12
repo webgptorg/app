@@ -1,9 +1,21 @@
 import { z } from 'zod';
 
-import { AgentId, ChatId, Cursor, PageQuery, RunId, TaskId, TaskOccurrenceId, Timestamp, pageOf } from '../common';
+import {
+    AgentId,
+    ChatId,
+    Cursor,
+    MessageId,
+    PageQuery,
+    RunId,
+    TaskId,
+    TaskOccurrenceId,
+    Timestamp,
+    pageOf,
+} from '../common';
 import { defineRoute } from '../route';
 import { openEnum, toTolerant } from '../tolerant';
 import { KNOWN_CAPABILITIES } from './capability';
+import { WalletRequestId } from './wallet';
 
 /**
  * The engine's readiness of a task, the same projection its list, dry-run, dashboard and scheduler share. Declared
@@ -111,6 +123,18 @@ export const TaskOrigin = z.strictObject({
 });
 export type TaskOrigin = z.infer<typeof TaskOrigin>;
 
+/** A human action owned by another surface. This is a runtime wait, not a Book link or a separate question. */
+export const TaskWaitingFor = z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('wallet'), requestId: WalletRequestId }),
+    z.strictObject({
+        kind: z.literal('chat-question'),
+        chatId: ChatId,
+        questionId: z.string().min(1).max(512),
+        messageId: MessageId,
+    }),
+]);
+export type TaskWaitingFor = z.infer<typeof TaskWaitingFor>;
+
 /**
  * One task definition. Identity is the engine's: an ordinary task is its normalized Book name, so a rename is a new
  * task; `id` is the engine's opaque transport form of that identity (or of an engine-owned definition), never parsed.
@@ -131,6 +155,8 @@ export const Task = z.strictObject({
     state: TaskState,
     /** The engine's explanation of `state`. */
     stateReason: TaskText.nullable(),
+    /** The concrete request that owns this wait, when the engine can identify it. */
+    waitingFor: TaskWaitingFor.optional(),
     /** What would move a blocked or waiting task on. */
     next: TaskText.nullable(),
     conditions: z.array(TaskCondition).max(100),
@@ -264,6 +290,7 @@ const openTaskFields = {
     conditions: z.array(TaskCondition.extend({ kind: openEnum(TASK_CONDITION_KINDS) })),
     dependsOn: z.array(TaskDependency.extend({ state: openEnum(TASK_DEPENDENCY_STATES) })),
     origin: TaskOrigin.extend({ kind: openEnum(TASK_ORIGIN_KINDS) }).nullable(),
+    waitingFor: toTolerant(TaskWaitingFor).optional().catch(undefined),
 };
 const TaskRefWithOpenState = TaskRef.extend({ state: openEnum(TASK_STATES) });
 /** A link whose target type this contract does not know is dropped, not a failure of the whole task. */

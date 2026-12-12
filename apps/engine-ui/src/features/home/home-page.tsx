@@ -37,6 +37,7 @@ export function HomePage() {
             <HomeHeader now={new Date()} />
             {oversees ? <UpdateBanner /> : null}
             <OnboardingNotice />
+            {/* One boundary: a feed that arrived before the content above it was pushed down the page when it did. */}
             <Suspense fallback={<ContentFallback canAsk={canAsk} />}>
                 <HomeContent
                     canAsk={canAsk}
@@ -44,12 +45,8 @@ export function HomePage() {
                     chats={chatsVisible ? chats.data?.items : []}
                     chatsFailed={chats.isError}
                 />
+                {activityVisible ? <ActivityFeed /> : null}
             </Suspense>
-            {activityVisible ? (
-                <Suspense fallback={<Skeleton shape="block" className="h-40 w-full" />}>
-                    <ActivityFeed />
-                </Suspense>
-            ) : null}
         </section>
     );
 }

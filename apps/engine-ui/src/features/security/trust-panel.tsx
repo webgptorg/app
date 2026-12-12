@@ -140,7 +140,11 @@ export function TrustPanel({ overview }: { readonly overview: UseQueryResult<Rea
                                         overview?.isError === true ? (
                                             m.security_not_reported()
                                         ) : (
-                                            <Skeleton className="h-5 w-48" />
+                                            // As tall as the copyable value it stands in for, so the facts and the
+                                            // checklist under them stay put when the overview arrives.
+                                            <span className="inline-flex h-8 items-center">
+                                                <Skeleton className="h-5 w-48" />
+                                            </span>
                                         )
                                     ) : (
                                         <CodeText

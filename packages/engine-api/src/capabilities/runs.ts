@@ -127,7 +127,7 @@ export const RunText = z
     .string()
     .max(MAX_RUN_TEXT_BYTES)
     .refine((text) => new TextEncoder().encode(text).byteLength <= MAX_RUN_TEXT_BYTES, {
-        message: `At most ${String(MAX_RUN_TEXT_BYTES)} bytes of UTF-8.`,
+        error: `At most ${String(MAX_RUN_TEXT_BYTES)} bytes of UTF-8.`,
     });
 
 export const TOOL_CALL_STATES = ['pending', 'partial', 'complete', 'error'] as const;
@@ -173,7 +173,7 @@ export const RunOutputs = z
         projectChanges: z.array(ProjectChange).max(1000),
     })
     .refine((outputs) => outputs.fileNames.length === outputs.files.length, {
-        message: 'fileNames must name each entry of files, in the same order.',
+        error: 'fileNames must name each entry of files, in the same order.',
         path: ['fileNames'],
     });
 export type RunOutputs = z.infer<typeof RunOutputs>;

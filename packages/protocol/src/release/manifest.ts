@@ -57,10 +57,10 @@ export const UiBundleManifest = z
         csp: z.string().max(MAX_CSP_LENGTH),
     })
     .refine((manifest) => new Set(manifest.files.map(({ path }) => path)).size === manifest.files.length, {
-        message: 'file paths must be unique',
+        error: 'file paths must be unique',
     })
     .refine((manifest) => manifest.files.some(({ path }) => path === manifest.entry), {
-        message: 'the entry must be one of the files',
+        error: 'the entry must be one of the files',
     });
 export type UiBundleManifest = z.infer<typeof UiBundleManifest>;
 

@@ -132,7 +132,7 @@ describe('useStepUpAwareMutation', () => {
         await user.click(
             within(await screen.findByRole('dialog')).getByRole('button', { name: 'Continue with passkey' }),
         );
-        expect(location.assign).toHaveBeenCalledWith(`${STEP_UP_PATH}?returnTo=%2Fagents`);
+        expect(location.assign).toHaveBeenCalledWith(`${STEP_UP_PATH}?returnTo=%2Fagents&lang=en`);
     });
 
     it('keeps what the member was doing for the return, only when they go to confirm', async () => {

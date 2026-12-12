@@ -183,6 +183,7 @@ describe('runCli', () => {
             '--engine-production-cmd needs --engine-cmd',
         ],
         [['--base-url', 'https://engine.test', '--engine-session-cmd', 'x'], '--engine-session-cmd needs --engine-cmd'],
+        [['--base-url', 'https://engine.test', '--engine-unlink-cmd', 'x'], '--engine-unlink-cmd needs --engine-cmd'],
         [['--engine-cmd', 'true', '--engine-ca-file', 'ca.pem'], '--engine-ca-file needs --engine-session-cmd'],
         [
             ['--engine-cmd', 'true', '--engine-session-cmd', 'x', '--mock-control'],
@@ -353,6 +354,27 @@ describe('runCli', () => {
         },
         120_000,
     );
+
+    it("runs the unlink checks with the engine's unlink command, next to a mock engine with its control listener", async () => {
+        const streams = io({ env: { PATH: process.env['PATH'] ?? '/usr/bin:/bin' } });
+        const argv = [
+            '--engine-cmd',
+            mockEngineCommand().command,
+            '--engine-unlink-cmd',
+            `${mockEngineCommand().command} unlink`,
+            '--heartbeat-interval-s',
+            String(SELF_TEST_HEARTBEAT_INTERVAL_S),
+            '--mock-control',
+            '--suite',
+            'unlink',
+            '--filter',
+            'unlink.signature.verifies',
+            '--out',
+            join(directory, 'unlink.json'),
+        ];
+        expect(await runCli(argv, streams), streams.err.join('')).toBe(0);
+        expect(streams.err.join('')).toContain('pass  unlink.signature.verifies');
+    }, 120_000);
 
     it('signs in through the mock control listener', async () => {
         const engine = await createFakeEngine();

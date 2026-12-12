@@ -2,13 +2,13 @@ import type { Hono } from 'hono';
 
 import { readEngineOverview, readEngineOverviews, type EngineOverview } from '../../domain/engines/engine-overview';
 import { renameEngine } from '../../domain/engines/rename-engine';
-import { revokeEngine } from '../../domain/engines/revoke-engine';
+import { removeEngine } from '../../domain/engines/remove-engine';
 import { visibleEngineIds } from '../../domain/teams/teams';
 import type { EngineCreationPolicy } from '../../domain/registration/engine-creation-policy';
 import { linkCodeIdSchema, type LinkCodeId, type OrgId } from '../../domain/ids';
 import { issueLinkCode } from '../../domain/registration/issue-link-code';
 import { readLinkCodeStatus } from '../../domain/registration/read-link-code-status';
-import { OWNER_REVOKED } from '../../domain/registration/engine-store';
+import { isRemovedReason } from '../../domain/registration/engine-store';
 import { apiRoutes, type EngineView, type LinkEligibilityView } from '../../shared/api/routes';
 import type { DashboardDeps } from '../deps';
 import { resolveLinkCodeView } from './link-code-view';
@@ -34,17 +34,19 @@ export async function linkCodeStatus(
     linkCodeId: LinkCodeId,
 ): Promise<RouteResult<typeof apiRoutes.getLinkCode>> {
     const status = await readLinkCodeStatus(deps, orgId, linkCodeId);
+    const name =
+        status.kind === 'not-found' || status.projectName === undefined ? {} : { projectName: status.projectName };
     switch (status.kind) {
         case 'not-found':
             return { kind: 'problem', status: 404, code: 'not-found' };
         case 'pending':
-            return { kind: 'ok', body: { status: 'pending' as const, expiresAt: status.expiresAt } };
+            return { kind: 'ok', body: { status: 'pending' as const, expiresAt: status.expiresAt, ...name } };
         case 'expired':
-            return { kind: 'ok', body: { status: 'expired' as const } };
+            return { kind: 'ok', body: { status: 'expired' as const, ...name } };
         case 'linked':
             return {
                 kind: 'ok',
-                body: { status: 'linked' as const, engineId: status.engineId, hostname: status.hostname },
+                body: { status: 'linked' as const, engineId: status.engineId, hostname: status.hostname, ...name },
             };
     }
 }
@@ -71,7 +73,7 @@ function engineView(overview: EngineOverview): EngineView {
         mode: engine.mode,
         registeredVersion: engine.engineVersion,
         status: overview.status,
-        suspendedBy: engine.status === 'active' ? null : engine.statusReason === OWNER_REVOKED ? 'owner' : 'platform',
+        suspendedBy: engine.status === 'active' ? null : isRemovedReason(engine.statusReason) ? 'owner' : 'platform',
         createdAt: engine.createdAt,
         lastSeenAt: seen?.lastSeenAt ?? null,
         // Both are null after the retention purge, which keeps only the state and the time last seen.
@@ -105,6 +107,7 @@ export function bindEngineRoutes(
         | 'relayPresence'
         | 'teams'
         | 'usage'
+        | 'notifications'
     > & {
         readonly policy: EngineCreationPolicy;
         readonly routes: RouteBinder;
@@ -118,6 +121,7 @@ export function bindEngineRoutes(
             { orgId: session.actor.orgId, userId: session.actor.userId },
             input.body?.ownerSetupCommitment ?? null,
             request.signal,
+            input.body?.projectName,
         );
         if (outcome.kind === 'issued') {
             request.waitUntil(
@@ -156,6 +160,7 @@ export function bindEngineRoutes(
                     linkCodeId: code.id,
                     createdAt: code.createdAt,
                     expiresAt: code.expiresAt,
+                    ...(code.projectName === undefined ? {} : { projectName: code.projectName }),
                 })),
             },
         };
@@ -207,22 +212,12 @@ export function bindEngineRoutes(
         return { kind: 'ok', body: { engine: engineView(await readEngineOverview(deps, engine)) } };
     });
 
-    bind(router, mount, apiRoutes.revokeEngine, async ({ input, request, session }) => {
+    bind(router, mount, apiRoutes.removeEngine, async ({ input, request, session }) => {
         const { engineId } = input.params;
-        const outcome = await revokeEngine(deps, session.actor, engineId);
-        if (outcome === 'revoked') {
-            request.waitUntil(
-                deps.usage.record([
-                    {
-                        event: 'engine.removed',
-                        orgId: session.actor.orgId,
-                        userId: session.actor.userId,
-                        engineId,
-                        props: { via: 'revoked' },
-                    },
-                ]),
-            );
-        }
+        const { orgId, userId } = session.actor;
+        const outcome = await removeEngine(deps, { orgId, engineId, actor: { kind: 'user', userId } }, (task) => {
+            request.waitUntil(task);
+        });
         const engine = outcome === 'not-found' ? null : await deps.engines.findInOrg(session.actor.orgId, engineId);
         if (engine === null) {
             return { kind: 'problem', status: 404, code: 'not-found' };

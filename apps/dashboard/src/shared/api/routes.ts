@@ -211,16 +211,32 @@ export type LinkEligibilityView = z.infer<typeof linkEligibilityViewSchema>;
 /** The organization's unused codes still redeemable, newest first: never the code or its hash. */
 export const pendingLinkCodesViewSchema = z.strictObject({
     linkCodes: z
-        .array(z.strictObject({ linkCodeId: idSchema, createdAt: timestampSchema, expiresAt: timestampSchema }))
+        .array(
+            z.strictObject({
+                linkCodeId: idSchema,
+                createdAt: timestampSchema,
+                expiresAt: timestampSchema,
+                projectName: engineLabelSchema.optional(),
+            }),
+        )
         .max(LINK_CODE_LIMITS.active),
 });
 export type PendingLinkCodesView = z.infer<typeof pendingLinkCodesViewSchema>;
 
 /** A link code's state; never the code or its hash. A used code stays `linked`, even past its expiry. */
 export const linkCodeStatusViewSchema = z.discriminatedUnion('status', [
-    z.strictObject({ status: z.literal('pending'), expiresAt: timestampSchema }),
-    z.strictObject({ status: z.literal('expired') }),
-    z.strictObject({ status: z.literal('linked'), engineId: EngineId, hostname: Hostname }),
+    z.strictObject({
+        status: z.literal('pending'),
+        expiresAt: timestampSchema,
+        projectName: engineLabelSchema.optional(),
+    }),
+    z.strictObject({ status: z.literal('expired'), projectName: engineLabelSchema.optional() }),
+    z.strictObject({
+        status: z.literal('linked'),
+        engineId: EngineId,
+        hostname: Hostname,
+        projectName: engineLabelSchema.optional(),
+    }),
 ]);
 export type LinkCodeStatusView = z.infer<typeof linkCodeStatusViewSchema>;
 
@@ -303,7 +319,7 @@ export const engineViewSchema = z.strictObject({
     /** The version the engine registered with; the heartbeat carries the running one. */
     registeredVersion: EngineVersion,
     status: engineDisplayStatusSchema,
-    /** Who suspended it, when it is suspended: the owner (revoked, permanent) or the platform. */
+    /** Who suspended it, when it is suspended: `owner` for a removal (ADR 0028, permanent) or the platform. */
     suspendedBy: z.enum(['owner', 'platform']).nullable(),
     createdAt: timestampSchema,
     /** Null until the first heartbeat, and when the status could not be read. */
@@ -328,7 +344,7 @@ export const adminEngineViewSchema = z.strictObject({
     mode: RegistrationMode,
     registeredVersion: EngineVersion,
     status: z.enum(['active', 'suspended']),
-    /** Who suspended it: the owner (revoked, permanent) or the platform (can be lifted here). */
+    /** Who suspended it: `owner` for a removal (ADR 0028, permanent) or the platform (can be lifted here). */
     suspendedBy: z.enum(['owner', 'platform']).nullable(),
     createdAt: timestampSchema,
     updatedAt: timestampSchema,
@@ -354,9 +370,10 @@ const SMALL_BODY_BYTES = 1024;
  * The pairing tab's `SHA-256` of its owner setup secret (ADR 0023), never the secret. Optional, and so is the body:
  * a request without one issues a code as before.
  */
+const linkCodeBody = z.strictObject({ ownerSetupCommitment: OwnerSetupCommitment.optional() });
 const linkCodeInput = {
     ...NO_INPUT,
-    body: z.strictObject({ ownerSetupCommitment: OwnerSetupCommitment.optional() }).optional(),
+    body: linkCodeBody.optional(),
     maxBodyBytes: SMALL_BODY_BYTES,
 } as const;
 
@@ -852,7 +869,7 @@ export const apiRoutes = {
     }),
     /**
      * Relays close the engine's tunnel within one registry TTL and refuse new ones; heartbeats and registration are
-     * refused; its custom hostnames leave the registry. An engine already suspended (or revoked) stays as it is.
+     * refused; its custom hostnames leave the registry. An engine already suspended (or removed) stays as it is.
      */
     adminSuspendEngine: defineRoute({
         method: 'POST',
@@ -864,7 +881,7 @@ export const apiRoutes = {
         output: z.strictObject({ engine: adminEngineViewSchema }),
         errorCodes: [],
     }),
-    /** Lifts a platform suspension; `owner-revoked` (409) for an engine its owner revoked, which stays revoked. */
+    /** Lifts a platform suspension; `engine-removed` (409) for a removed engine (ADR 0028), which stays removed. */
     adminUnsuspendEngine: defineRoute({
         method: 'POST',
         path: '/api/admin/engines/:engineId/unsuspend',
@@ -873,7 +890,7 @@ export const apiRoutes = {
         rateLimit: null,
         input: suspensionInput,
         output: z.strictObject({ engine: adminEngineViewSchema }),
-        errorCodes: ['owner-revoked'],
+        errorCodes: ['engine-removed'],
     }),
 
     /** D-08: an engine's custom hostnames, for platform admins, with the CNAME target the customer must set. */
@@ -942,7 +959,10 @@ export const apiRoutes = {
         auth: 'session',
         permission: 'engine.link',
         rateLimit: null,
-        input: linkCodeInput,
+        input: {
+            ...linkCodeInput,
+            body: linkCodeBody.extend({ projectName: engineLabelSchema.optional() }).optional(),
+        },
         output: linkCodeViewSchema,
         // A full pending list returns 409. Exhausting the hourly issuance budget returns 429.
         errorCodes: ['not-entitled', 'engine-limit', 'link-code-limit'],
@@ -1029,14 +1049,15 @@ export const apiRoutes = {
         errorCodes: [],
     }),
     /**
-     * Permanent: relays stop routing the engine ID within their registry TTL. Sensitive (`recovery-cooldown`) and needs
-     * a fresh step-up (`step-up-required`); revoking an engine already revoked changes nothing.
+     * Removes the project for good (ADR 0028): relays stop routing the engine ID within their registry TTL, and its
+     * identity never comes back. Sensitive (`recovery-cooldown`) and needs a fresh step-up (`step-up-required`);
+     * removing a removed engine changes nothing. Its team stays.
      */
-    revokeEngine: defineRoute({
+    removeEngine: defineRoute({
         method: 'POST',
-        path: '/api/engines/:engineId/revoke',
+        path: '/api/engines/:engineId/remove',
         auth: 'session',
-        permission: 'engine.revoke',
+        permission: 'engine.remove',
         rateLimit: null,
         input: { ...NO_INPUT, params: engineParams },
         output: z.strictObject({ engine: engineViewSchema }),

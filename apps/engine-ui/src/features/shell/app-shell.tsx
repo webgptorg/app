@@ -1,11 +1,15 @@
 import { BrandLockup, BrandMark, Button, Drawer, IconButton, SkipLink, useToast } from '@ptbk/ui';
+import { useQuery } from '@tanstack/react-query';
 import { Outlet, useMatches } from '@tanstack/react-router';
 import { LogOut, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useState } from 'react';
 
 import { useBrowser } from '../../app/browser-context';
 import { cx } from '../../app/cx';
+import { useEngineApi } from '../../app/engine-api-context';
+import { Link } from '../../app/link';
 import { m } from '../../paraglide/messages';
+import { engineInfoQueryOptions } from '../engine/engine-queries';
 import { useSetupOnly } from '../onboarding/setup-only';
 import { FeatureEventSync } from './feature-event-sync';
 import { ShellEngineSwitcher } from './shell-engine-switcher';
@@ -20,6 +24,7 @@ import { SidebarNav } from './sidebar-nav';
 import { NARROW_QUERY, useMediaQuery } from './use-media-query';
 import { CommandPaletteHost, PaletteButton, useCommandPalette } from './palette/palette-launcher';
 import { signOut } from './sign-out';
+import { ReportProblemHost } from '../feedback/report-problem-host';
 import { UserMenu } from './user-menu';
 
 const MAIN_ID = 'main-content';
@@ -30,7 +35,17 @@ const MAIN_ID = 'main-content';
  * on wide screens and becomes a drawer below 768 px. An engine that is only being set up gets the setup frame instead.
  */
 export function AppShell() {
-    return useSetupOnly() ? <SetupShell /> : <FullShell />;
+    const setupOnly = useSetupOnly();
+    const standalone = useMatches({ select: (matches) => matches.some((match) => match.staticData.standalone) });
+    if (!setupOnly && standalone) {
+        return (
+            <>
+                <FeatureEventSync />
+                <Outlet />
+            </>
+        );
+    }
+    return setupOnly ? <SetupShell /> : <FullShell />;
 }
 
 /**
@@ -47,7 +62,7 @@ function SetupShell() {
                 <BrandLockup className="hidden sm:flex" />
                 <BrandMark className="sm:hidden" />
                 <div className="min-w-0 sm:w-60">
-                    <ShellEngineSwitcher compact={false} />
+                    <ShellEngineSwitcher compact={false} setupOnly />
                 </div>
                 <div className="ms-auto flex items-center gap-1">
                     <ShellLanguageSwitch />
@@ -88,32 +103,43 @@ function FullShell() {
     // scrollbar; every other screen grows with its content and the document scrolls.
     const fill = useMatches({ select: (matches) => matches.some((match) => match.staticData.fillViewport === true) });
     return (
-        <div className={cx('flex', fill ? 'h-dvh' : 'min-h-dvh', narrow && 'flex-col pt-14')}>
-            <SkipLink targetId={MAIN_ID} />
-            <FeatureEventSync />
-            {narrow ? (
-                <NarrowShell onOpenPalette={palette.openPalette} />
-            ) : (
-                <WideSidebar sidebar={sidebar} onOpenPalette={palette.openPalette} />
-            )}
-            <CommandPaletteHost state={palette} sidebar={narrow ? null : sidebar} />
-            <main
-                id={MAIN_ID}
-                tabIndex={-1}
-                className={cx(
-                    'min-w-0 flex-1 px-4 pt-3 outline-none md:px-8 md:pt-4',
-                    fill ? 'flex min-h-0 flex-col pb-2 md:pb-3' : 'pb-10 md:pb-12',
+        <ReportProblemHost>
+            <div className={cx('flex', fill ? 'h-dvh' : 'min-h-dvh', narrow && 'flex-col pt-14')}>
+                <SkipLink targetId={MAIN_ID} />
+                <FeatureEventSync />
+                {narrow ? (
+                    <NarrowShell onOpenPalette={palette.openPalette} />
+                ) : (
+                    <WideSidebar sidebar={sidebar} onOpenPalette={palette.openPalette} />
                 )}
-            >
-                {/* Lists and tables use the screen; only very wide screens cap it, so rows stay scannable. Prose
+                <CommandPaletteHost state={palette} sidebar={narrow ? null : sidebar} />
+                <main
+                    id={MAIN_ID}
+                    tabIndex={-1}
+                    className={cx(
+                        'min-w-0 flex-1 px-4 pt-3 outline-none md:px-8 md:pt-4',
+                        fill ? 'flex min-h-0 flex-col pb-2 md:pb-3' : 'pb-10 md:pb-12',
+                    )}
+                >
+                    {/* Lists and tables use the screen; only very wide screens cap it, so rows stay scannable. Prose
                     keeps its own reading width (`Page`'s `width="reading"`, the chat column). */}
-                <div className={cx('mx-auto w-full max-w-page', fill && 'flex min-h-0 flex-1 flex-col')}>
-                    <UiReloadSlot />
-                    <LiveBrowserSlot />
-                    <Outlet />
-                </div>
-            </main>
-        </div>
+                    <div className={cx('mx-auto w-full max-w-page', fill && 'flex min-h-0 flex-1 flex-col')}>
+                        {!narrow && sidebar.collapsed ? <CollapsedProjectName /> : null}
+                        <UiReloadSlot />
+                        <LiveBrowserSlot />
+                        <Outlet />
+                    </div>
+                </main>
+            </div>
+        </ReportProblemHost>
+    );
+}
+
+/** Keeps the current project in view when the sidebar shows only its switcher's icon. */
+function CollapsedProjectName() {
+    const { data: engine } = useQuery({ ...engineInfoQueryOptions(useEngineApi()), enabled: false });
+    return engine === undefined ? null : (
+        <p className="mb-1 shrink-0 text-sm font-medium text-text-muted [overflow-wrap:anywhere]">{engine.name}</p>
     );
 }
 
@@ -133,7 +159,9 @@ function WideSidebar({
             )}
         >
             <div className={cx('flex', collapsed && 'justify-center')}>
-                {collapsed ? <BrandMark /> : <BrandLockup />}
+                <Link to="/" variant="standalone" aria-label="Promptbook">
+                    {collapsed ? <BrandMark decorative /> : <BrandLockup decorative />}
+                </Link>
             </div>
             <div className={cx('flex gap-1', collapsed ? 'flex-col items-center' : 'items-center')}>
                 <div className={cx(!collapsed && 'min-w-0 flex-1')}>
@@ -197,7 +225,17 @@ function NarrowShell({ onOpenPalette }: { readonly onOpenPalette: () => void }) 
                 side="start"
             >
                 <div className="flex flex-col gap-4">
-                    <BrandLockup />
+                    <Link
+                        to="/"
+                        variant="standalone"
+                        aria-label="Promptbook"
+                        className="self-start"
+                        onClick={() => {
+                            setOpen(false);
+                        }}
+                    >
+                        <BrandLockup decorative />
+                    </Link>
                     <SidebarNav
                         onNavigate={() => {
                             setOpen(false);

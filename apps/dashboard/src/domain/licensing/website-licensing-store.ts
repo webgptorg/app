@@ -1,5 +1,5 @@
 import type { OrgId } from '../ids';
-import type { WebsiteLicenseStore } from './license-contract';
+import type { StoredLicense, WebsiteLicenseStore } from './license-contract';
 import type { WebsiteHandoffStore } from './website-access';
 import type { WebsiteIdentityLinkStore } from './website-handoff';
 
@@ -13,4 +13,6 @@ export interface WebsiteLinkView {
 /** Account and licence metadata only: a website subject per organization and the last licence snapshot. */
 export interface WebsiteLicensingStore extends WebsiteHandoffStore, WebsiteIdentityLinkStore, WebsiteLicenseStore {
     linkForOrg(orgId: OrgId): Promise<WebsiteLinkView | null>;
+    /** Every organization's last licence that still validates, for the staff console (D-44); never a website call. */
+    listLicenses(): Promise<ReadonlyMap<OrgId, StoredLicense>>;
 }

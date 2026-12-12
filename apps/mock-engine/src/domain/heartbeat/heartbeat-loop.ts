@@ -1,4 +1,4 @@
-import type { EngineVersion, HeartbeatAck, HeartbeatAttention, Timestamp } from '@ptbk/protocol';
+import type { EngineVersion, HeartbeatAck, HeartbeatAttention, SuspensionReason, Timestamp } from '@ptbk/protocol';
 
 import type { Clock } from '../clock';
 import type { DashboardApi, DashboardProblem } from '../dashboard/dashboard-api';
@@ -14,6 +14,7 @@ export const DEFAULT_HEARTBEAT_INTERVAL_S = 60;
 /** How often the loop looks whether setup just finished, so the dashboard learns it within seconds. */
 export const SETUP_CHECK_MS = 1_000;
 const STALE_TIMESTAMP_CODE = 'stale-timestamp';
+const ENGINE_SUSPENDED_CODE = 'engine-suspended';
 
 export interface LastHeartbeat {
     readonly sentAt: Timestamp;
@@ -63,6 +64,11 @@ export interface HeartbeatLoopDeps {
     readonly ownerHandoff?: () => boolean;
     /** Unseen notification counts for v2 beats (ADR 0027); `null` while the owner keeps them off. */
     readonly attention?: () => readonly HeartbeatAttention[] | null;
+    /**
+     * A beat was refused with `engine-suspended` (ADR 0028); a missing `reason` reads as `suspended`. After `removed`
+     * the loop has stopped itself for good and never beats again.
+     */
+    readonly onSuspended?: (reason: SuspensionReason) => void;
 }
 
 export interface HeartbeatTeams {
@@ -108,6 +114,7 @@ export function createHeartbeatLoop(deps: HeartbeatLoopDeps): HeartbeatLoop {
     let inFlight: Promise<void> | null = null;
     let beatAfterInFlight = false;
     let abort = new AbortController();
+    let removed = false;
 
     function setStatus(patch: Partial<HeartbeatStatus>): void {
         status = Object.freeze({ ...status, ...patch });
@@ -172,12 +179,30 @@ export function createHeartbeatLoop(deps: HeartbeatLoopDeps): HeartbeatLoop {
                 logger.warn('heartbeat.refused', { status: result.status });
                 setStatus({ lastAnswer: { kind: 'refused', status: result.status } });
                 recordSkew(result.problem);
+                if (result.problem?.code === ENGINE_SUSPENDED_CODE) suspended(result.problem.reason ?? 'suspended');
                 return;
             case 'unavailable':
                 logger.warn('heartbeat.unavailable', {});
                 setStatus({ lastAnswer: { kind: 'unavailable', status: null } });
                 return;
         }
+    }
+
+    function suspended(reason: SuspensionReason): void {
+        // Removed for good: no timer survives this beat, so not even a beat already asked for goes out.
+        if (reason === 'removed') {
+            removed = true;
+            halt();
+        }
+        deps.onSuspended?.(reason);
+    }
+
+    function halt(): void {
+        cancelTimer?.();
+        cancelTimer = null;
+        cancelSetupCheck?.();
+        cancelSetupCheck = null;
+        beatAfterInFlight = false;
     }
 
     // One beat at a time, so each takes the next `seq` only after the previous one's send settled.
@@ -228,17 +253,13 @@ export function createHeartbeatLoop(deps: HeartbeatLoopDeps): HeartbeatLoop {
 
     return {
         start() {
-            if (cancelTimer !== null) return;
+            if (cancelTimer !== null || removed) return;
             tick();
             cancelSetupCheck = clock.setTimeout(checkSetup, SETUP_CHECK_MS);
         },
         beatNow,
         async stop() {
-            cancelTimer?.();
-            cancelTimer = null;
-            cancelSetupCheck?.();
-            cancelSetupCheck = null;
-            beatAfterInFlight = false;
+            halt();
             abort.abort();
             await inFlight;
             abort = new AbortController();

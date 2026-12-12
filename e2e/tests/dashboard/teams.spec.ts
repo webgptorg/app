@@ -78,8 +78,8 @@ async function removeFromTeam(page: Page, email: string): Promise<void> {
     await page.goto(`${DASHBOARD_ORIGIN}/engines`);
     await page.getByRole('link', { name: TEAM, exact: true }).click();
     await page.getByRole('button', { name: `Actions for ${email}` }).click();
-    await page.getByRole('menuitem', { name: 'Remove from project' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Remove from project' }).click();
+    await page.getByRole('menuitem', { name: 'Remove from team' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove from team' }).click();
 }
 
 async function reloadedRow(page: Page, email: string) {
@@ -159,7 +159,7 @@ test('with dashboard removals switched off, the person stays and the team page s
                 intervals: [2_000],
             })
             .toBe(1);
-        await expect((await reloadedRow(page, email)).getByText('Still on the project')).toBeVisible();
+        await expect((await reloadedRow(page, email)).getByText('Still on a project')).toBeVisible();
     });
 
     expect(await meStatus(person)).toBe(200);

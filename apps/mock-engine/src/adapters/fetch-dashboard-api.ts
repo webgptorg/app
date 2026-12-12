@@ -8,7 +8,11 @@ import {
     TolerantHeartbeatReply,
     TolerantProblemDetails,
     TolerantRegisterEngineResponse,
+    TolerantUnlinkResponse,
+    UNLINK_RESPONSE_MAX_BYTES,
+    UNLINK_SIGNATURE_HEADER,
     heartbeatPath,
+    unlinkPath,
 } from '@ptbk/protocol';
 
 import type { Clock } from '../domain/clock';
@@ -66,7 +70,8 @@ function parseJson(body: Uint8Array | null): unknown {
 /** Read tolerantly (rule 5): known members validated, unknown ones stripped. */
 async function readProblem(response: Response): Promise<DashboardProblem | null> {
     const parsed = TolerantProblemDetails.safeParse(parseJson(await readBounded(response, PROBLEM_DETAILS_MAX_BYTES)));
-    return parsed.success ? { code: parsed.data.code, serverTime: parsed.data.serverTime ?? null } : null;
+    if (!parsed.success) return null;
+    return { code: parsed.data.code, serverTime: parsed.data.serverTime ?? null, reason: parsed.data.reason ?? null };
 }
 
 /**
@@ -144,6 +149,28 @@ export function createFetchDashboardApi(options: FetchDashboardApiOptions): Dash
                 },
             );
             return call ?? { kind: 'unavailable' };
+        },
+        async unlink(engineId, rawBody, signature, signal) {
+            const call = await send(
+                unlinkPath(engineId),
+                { headers: { [UNLINK_SIGNATURE_HEADER]: signature }, body: rawBody },
+                signal,
+                async (response) => {
+                    if (response.ok) {
+                        const parsed = TolerantUnlinkResponse.safeParse(
+                            parseJson(await readBounded(response, UNLINK_RESPONSE_MAX_BYTES)),
+                        );
+                        return parsed.success
+                            ? ({ kind: 'removed', status: response.status } as const)
+                            : ({ kind: 'invalid-response', status: response.status } as const);
+                    }
+                    const problem = await readProblem(response);
+                    return problem === null
+                        ? ({ kind: 'unavailable', status: response.status } as const)
+                        : ({ kind: 'problem', status: response.status, problem } as const);
+                },
+            );
+            return call ?? { kind: 'unavailable', status: null };
         },
     };
 }

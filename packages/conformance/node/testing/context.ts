@@ -31,6 +31,7 @@ export function createTestContext(): PlatformCheckContext & { closeAll(): Promis
         suiteFixture: () => Promise.reject(new Error('no suite fixtures in unit tests')),
         engineTarget: () => null,
         engineCertificateAuthority: () => Promise.resolve(null),
+        unlink: null,
         async closeAll() {
             for (const fixture of fixtures.reverse()) await fixture.close();
         },

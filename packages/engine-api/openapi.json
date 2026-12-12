@@ -3538,7 +3538,7 @@
       "post": {
         "operationId": "sendChatMessage",
         "summary": "Write in a thread as the User; agents answer with entries of their own",
-        "description": "The User joins first if it is not a member yet. A repeated `requestKey` answers the original message and saves nothing.",
+        "description": "The User joins first if it is not a member yet. A repeated `requestKey` answers the original message and saves nothing. With `chat-attachments@1` and `files.write`, the message may name 1–10 previously uploaded attachment files in `fileIds`. The text may be empty only when files are attached.",
         "tags": ["chats"],
         "x-required-permission": "chats.write",
         "parameters": [
@@ -3560,8 +3560,15 @@
                 "properties": {
                   "content": {
                     "type": "string",
-                    "minLength": 1,
                     "maxLength": 65536
+                  },
+                  "fileIds": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/FileId"
+                    }
                   },
                   "requestKey": {
                     "type": "string",
@@ -3622,8 +3629,8 @@
             }
           },
           "404": {
-            "description": "Problem: `not-found`.",
-            "x-problem-codes": ["not-found"],
+            "description": "Problem: `capability-not-supported`, `not-found`.",
+            "x-problem-codes": ["capability-not-supported", "not-found"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3633,8 +3640,8 @@
             }
           },
           "409": {
-            "description": "Problem: `request-key-reused`.",
-            "x-problem-codes": ["request-key-reused"],
+            "description": "Problem: `file-infected`, `request-key-reused`.",
+            "x-problem-codes": ["file-infected", "request-key-reused"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7644,6 +7651,46 @@
                               }
                             ]
                           },
+                          "waitingFor": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "wallet"
+                                  },
+                                  "requestId": {
+                                    "$ref": "#/components/schemas/WalletRequestId"
+                                  }
+                                },
+                                "required": ["kind", "requestId"],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "const": "chat-question"
+                                  },
+                                  "chatId": {
+                                    "$ref": "#/components/schemas/ChatId"
+                                  },
+                                  "questionId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 512
+                                  },
+                                  "messageId": {
+                                    "$ref": "#/components/schemas/MessageId"
+                                  }
+                                },
+                                "required": ["kind", "chatId", "questionId", "messageId"],
+                                "additionalProperties": false
+                              }
+                            ]
+                          },
                           "next": {
                             "anyOf": [
                               {
@@ -8192,6 +8239,46 @@
                         },
                         {
                           "type": "null"
+                        }
+                      ]
+                    },
+                    "waitingFor": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "wallet"
+                            },
+                            "requestId": {
+                              "$ref": "#/components/schemas/WalletRequestId"
+                            }
+                          },
+                          "required": ["kind", "requestId"],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "chat-question"
+                            },
+                            "chatId": {
+                              "$ref": "#/components/schemas/ChatId"
+                            },
+                            "questionId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 512
+                            },
+                            "messageId": {
+                              "$ref": "#/components/schemas/MessageId"
+                            }
+                          },
+                          "required": ["kind", "chatId", "questionId", "messageId"],
+                          "additionalProperties": false
                         }
                       ]
                     },
@@ -9230,6 +9317,11 @@
           "version": 1,
           "label": "files@1"
         },
+        "x-alternate-capability": {
+          "id": "chat-attachments",
+          "version": 1,
+          "label": "chat-attachments@1"
+        },
         "requestBody": {
           "required": true,
           "content": {
@@ -9554,6 +9646,11 @@
           "version": 1,
           "label": "files@1"
         },
+        "x-alternate-capability": {
+          "id": "chat-attachments",
+          "version": 1,
+          "label": "chat-attachments@1"
+        },
         "parameters": [
           {
             "name": "purpose",
@@ -9640,6 +9737,17 @@
               }
             }
           },
+          "415": {
+            "description": "Problem: `unsupported-media-type`.",
+            "x-problem-codes": ["unsupported-media-type"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Problem: `rate-limited`.",
             "x-problem-codes": ["rate-limited"],
@@ -9686,6 +9794,11 @@
           "id": "files",
           "version": 1,
           "label": "files@1"
+        },
+        "x-alternate-capability": {
+          "id": "chat-attachments",
+          "version": 1,
+          "label": "chat-attachments@1"
         },
         "parameters": [
           {
@@ -9796,6 +9909,11 @@
           "id": "files",
           "version": 1,
           "label": "files@1"
+        },
+        "x-alternate-capability": {
+          "id": "chat-attachments",
+          "version": 1,
+          "label": "chat-attachments@1"
         },
         "parameters": [
           {
@@ -10035,6 +10153,11 @@
           "id": "files",
           "version": 1,
           "label": "files@1"
+        },
+        "x-alternate-capability": {
+          "id": "chat-attachments",
+          "version": 1,
+          "label": "chat-attachments@1"
         },
         "parameters": [
           {
@@ -13739,13 +13862,18 @@
       "post": {
         "operationId": "openBrowserSignIn",
         "summary": "Open a new engine browser tab at a site for the owner to sign in by hand",
-        "description": "The session starts in control of a new tab at `origin`, which no agent uses and no other session reaches; ending it closes the tab, and the login stays in the browser profile. 422 `browser-origin-refused` for the engine’s own origins and origins outside its sign-in allowlist; 409 `browser-busy` while another sign-in session is open on the engine.",
+        "description": "The session starts in control of a new tab at `origin`, which no agent uses and no other session reaches; ending it closes the tab, and the login stays in the browser profile. 422 `browser-origin-refused` for the engine’s own origins and origins outside its sign-in allowlist; 409 `browser-busy` while another sign-in session is open on the engine. With wallet-sign-in@1 an owner with Wallet management may open a matching record or current request step. A missing item is 404, a moved request is 409.",
         "tags": ["browser-sessions"],
         "x-required-permission": "browser.control",
         "x-capability": {
           "id": "browser-tab",
           "version": 1,
           "label": "browser-tab@1"
+        },
+        "x-alternate-capability": {
+          "id": "wallet-sign-in",
+          "version": 1,
+          "label": "wallet-sign-in@1"
         },
         "x-step-up": true,
         "x-draft": true,
@@ -13771,6 +13899,43 @@
                   "origin": {
                     "type": "string",
                     "maxLength": 300
+                  },
+                  "wallet": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "record"
+                          },
+                          "id": {
+                            "$ref": "#/components/schemas/WalletRecordId"
+                          }
+                        },
+                        "required": ["kind", "id"],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "request"
+                          },
+                          "id": {
+                            "$ref": "#/components/schemas/WalletRequestId"
+                          },
+                          "step": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "required": ["kind", "id", "step"],
+                        "additionalProperties": false
+                      }
+                    ]
                   }
                 },
                 "required": ["browser", "origin"],
@@ -13928,8 +14093,8 @@
             }
           },
           "409": {
-            "description": "Problem: `browser-busy`.",
-            "x-problem-codes": ["browser-busy"],
+            "description": "Problem: `browser-busy`, `wallet-request-moved`.",
+            "x-problem-codes": ["browser-busy", "wallet-request-moved"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14450,7 +14615,7 @@
       "post": {
         "operationId": "controlBrowserTab",
         "summary": "Open a session that takes over an agent’s tab; the agent pauses until it gets the tab back",
-        "description": "Answers the tab’s open help request, if any. 409 `browser-tab-controlled` while someone else controls the tab; never full, since watchers leave a place for the controller.",
+        "description": "Answers the tab’s open help request, if any. When `expectedRequestId` is given, 409 `browser-help-resolved` unless that request is still open on this tab. 409 `browser-tab-controlled` while someone else controls the tab; never full, since watchers leave a place for the controller.",
         "tags": ["browser-tabs"],
         "x-required-permission": "browser.control",
         "x-capability": {
@@ -14465,6 +14630,15 @@
             "name": "tabId",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$"
+            }
+          },
+          {
+            "name": "expectedRequestId",
+            "in": "query",
+            "required": false,
             "schema": {
               "type": "string",
               "pattern": "^[A-Za-z0-9_-]{1,64}$"
@@ -14620,8 +14794,8 @@
             }
           },
           "409": {
-            "description": "Problem: `browser-tab-controlled`.",
-            "x-problem-codes": ["browser-tab-controlled"],
+            "description": "Problem: `browser-help-resolved`, `browser-tab-controlled`.",
+            "x-problem-codes": ["browser-help-resolved", "browser-tab-controlled"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -14676,6 +14850,11 @@
           "id": "browser-tab",
           "version": 1,
           "label": "browser-tab@1"
+        },
+        "x-alternate-capability": {
+          "id": "wallet-sign-in",
+          "version": 1,
+          "label": "wallet-sign-in@1"
         },
         "x-draft": true,
         "parameters": [
@@ -15097,13 +15276,18 @@
       "post": {
         "operationId": "handBackBrowserTab",
         "summary": "Hand the tab back to the agent; the session keeps watching",
-        "description": "The agent resumes with the outcome `handed-back`. Idempotent while the session only watches. A sign-in session has no agent to hand back to, so it ends. 409 `browser-session-ended` once the session ended.",
+        "description": "The agent resumes with the outcome `handed-back`. Idempotent while the session only watches. A sign-in session ends on successful hand-back. While Wallet cannot verify the requested service and account, `wallet-sign-in-incomplete` leaves the session open. 409 `browser-session-ended` once the session ended.",
         "tags": ["browser-sessions"],
         "x-required-permission": "browser.control",
         "x-capability": {
           "id": "browser-tab",
           "version": 1,
           "label": "browser-tab@1"
+        },
+        "x-alternate-capability": {
+          "id": "wallet-sign-in",
+          "version": 1,
+          "label": "wallet-sign-in@1"
         },
         "x-draft": true,
         "parameters": [
@@ -15266,8 +15450,8 @@
             }
           },
           "409": {
-            "description": "Problem: `browser-session-ended`.",
-            "x-problem-codes": ["browser-session-ended"],
+            "description": "Problem: `browser-busy`, `browser-session-ended`, `wallet-sign-in-incomplete`.",
+            "x-problem-codes": ["browser-busy", "browser-session-ended", "wallet-sign-in-incomplete"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -15316,13 +15500,18 @@
       "post": {
         "operationId": "endBrowserSession",
         "summary": "End the session and close its channel; a controller’s agent resumes with the outcome `ended`",
-        "description": "Idempotent: an ended session answers as it is.",
+        "description": "Idempotent: an ended session answers as it is. 409 `browser-busy` if protected input cannot be cleared yet; the handoff remains live in that case.",
         "tags": ["browser-sessions"],
         "x-required-permission": "browser.watch",
         "x-capability": {
           "id": "browser-tab",
           "version": 1,
           "label": "browser-tab@1"
+        },
+        "x-alternate-capability": {
+          "id": "wallet-sign-in",
+          "version": 1,
+          "label": "wallet-sign-in@1"
         },
         "x-draft": true,
         "parameters": [
@@ -15476,6 +15665,17 @@
           "404": {
             "description": "Problem: `capability-not-supported`, `not-found`.",
             "x-problem-codes": ["capability-not-supported", "not-found"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Problem: `browser-busy`.",
+            "x-problem-codes": ["browser-busy"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -25880,6 +26080,32 @@
             },
             "required": ["type", "id", "chatId", "createdAt", "task"],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "browser-help"
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "chatId": {
+                "$ref": "#/components/schemas/ChatId"
+              },
+              "createdAt": {
+                "$ref": "#/components/schemas/Timestamp"
+              },
+              "requestId": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,64}$"
+              }
+            },
+            "required": ["type", "id", "chatId", "createdAt", "requestId"],
+            "additionalProperties": false
           }
         ]
       },
@@ -27301,6 +27527,26 @@
               "maxLength": 1000
             }
           },
+          "attachments": {
+            "minItems": 1,
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/FileId"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                }
+              },
+              "required": ["id", "name"],
+              "additionalProperties": false
+            }
+          },
           "author": {
             "$ref": "#/components/schemas/ParticipantRef"
           },
@@ -27605,6 +27851,7 @@
               "browser-tab-controlled",
               "browser-tab-full",
               "browser-busy",
+              "wallet-sign-in-incomplete",
               "browser-session-ended",
               "live-channel-attached",
               "browser-help-resolved",
@@ -29965,6 +30212,26 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 256
+            }
+          },
+          "linkedTasks": {
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "taskId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                }
+              },
+              "required": ["taskId", "name"],
+              "additionalProperties": false
             }
           },
           "agents": {

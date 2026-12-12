@@ -249,6 +249,74 @@ describe('runConnectCommand', () => {
         expect(lines.join('\n')).not.toContain(code);
     });
 
+    it('links a removed engine again under a new identity, forgetting the old registration and removal', async () => {
+        const { dashboard, deps, lines, runEngine } = setup();
+        await runConnectCommand(
+            { linkCode: dashboard.issueLinkCode('org-a'), dashboardOrigin: null, json: false, open: true },
+            CONFIG,
+            deps,
+        );
+        const removed = await deps.identityStore.loadOrCreate();
+        dashboard.remove(removed.engineId);
+        await deps.registrations.saveRemoval({
+            engineId: removed.engineId,
+            dashboardUrl: DASHBOARD_URL,
+            removedAt: '2026-10-26T10:00:00Z' as never,
+        });
+        runEngine({ outcome: 'removed' });
+        const again = await runConnectCommand(
+            { linkCode: dashboard.issueLinkCode('org-a'), dashboardOrigin: null, json: false, open: true },
+            CONFIG,
+            deps,
+        );
+        const fresh = await deps.identityStore.loadOrCreate();
+        expect(fresh.engineId).not.toBe(removed.engineId);
+        expect(again.report).toMatchObject({ outcome: 'registered', engineId: fresh.engineId });
+        expect(await deps.registrations.loadRemoval()).toBeNull();
+        expect(lines).toContain('✓ New engine key: this server links as a new project, and its data stays');
+        expect(lines.at(-1)).toBe('Restart the engine to bring it online under its new identity.');
+    });
+
+    it('forgets a removal left for an older key, keeping the current one', async () => {
+        const { dashboard, deps } = setup();
+        const current = await deps.identityStore.loadOrCreate();
+        await deps.registrations.saveRemoval({
+            engineId: 'olderolderolderolderolderx' as never,
+            dashboardUrl: DASHBOARD_URL,
+            removedAt: '2026-10-26T10:00:00Z' as never,
+        });
+        const result = await runConnectCommand(
+            { linkCode: dashboard.issueLinkCode('org-a'), dashboardOrigin: null, json: false, open: true },
+            CONFIG,
+            deps,
+        );
+        expect(result.report).toMatchObject({ outcome: 'registered', engineId: current.engineId });
+        expect(await deps.registrations.loadRemoval()).toBeNull();
+    });
+
+    it('says when the platform refuses a removed identity, and how to link again', async () => {
+        const { dashboard, deps, lines } = setup();
+        await runConnectCommand(
+            { linkCode: dashboard.issueLinkCode('org-a'), dashboardOrigin: null, json: false, open: true },
+            CONFIG,
+            deps,
+        );
+        const identity = await deps.identityStore.loadOrCreate();
+        dashboard.remove(identity.engineId);
+        deps.registrations.clear();
+        const refused = await runConnectCommand(
+            { linkCode: dashboard.issueLinkCode('org-a'), dashboardOrigin: null, json: true, open: true },
+            CONFIG,
+            deps,
+        );
+        expect(refused).toEqual({
+            exitCode: EXIT_CODE.identityRefused,
+            report: { outcome: 'rejected', reason: 'engine-suspended' },
+        });
+        expect(lines.at(-1)).toContain('was removed and cannot be linked again');
+        expect((await deps.registrations.loadRemoval())?.engineId).toBe(identity.engineId);
+    });
+
     it('hands the registration to an engine running unlinked', async () => {
         const { dashboard, deps, lines, runEngine } = setup();
         runEngine({ outcome: 'linked', relays: 2 });
@@ -374,6 +442,7 @@ describe('runConnectCommand', () => {
                 return call;
             },
             heartbeat: (...args) => dashboard.api.heartbeat(...args),
+            unlink: (...args) => dashboard.api.unlink(...args),
         };
         const result = await runConnectCommand(
             { linkCode: LinkCode.parse(CODE), dashboardOrigin: null, json: true, open: true },
@@ -382,7 +451,7 @@ describe('runConnectCommand', () => {
         );
         expect(result.exitCode).toBe(EXIT_CODE.linkCodeRefused);
         expect(calls).toEqual([
-            { kind: 'problem', status: 401, problem: { code: 'invalid-link-code', serverTime: null } },
+            { kind: 'problem', status: 401, problem: { code: 'invalid-link-code', serverTime: null, reason: null } },
         ]);
     });
 

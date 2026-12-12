@@ -153,10 +153,16 @@ bun run plan --check  # validates statuses and dependencies (part of bun run che
 | [M-16](tasks/M-16-mock-engine-notifications.md)          | Mock engine: notifications inbox and heartbeat attention                                     | M    | M5        |
 | [D-41](tasks/D-41-notifications.md)                      | Dashboard notifications: one pipeline, in-app and email                                      | D    | M5        |
 | [D-43](tasks/D-43-teams-v2.md)                           | Teams v2: team admins and several projects per team                                          | D    | M5        |
+| [D-44](tasks/D-44-admin-console.md)                      | Platform admin console: organizations and who is over a limit                                | D    | M5        |
+| [D-45](tasks/D-45-clean-removal.md)                      | Clean removal: one "Remove project", a removed state and a signed unlink                     | D    | M5        |
 | [U-29](tasks/U-29-notifications-ui.md)                   | Engine UI: the inbox and the owner's attention switch                                        | U    | M5        |
 | [U-28](tasks/U-28-phone-use.md)                          | Phone use: dashboard and engine UI at 360–414 px                                             | U    | M5        |
 | [U-30](tasks/U-30-notifications-page.md)                 | Dashboard: a notifications page and a settings panel                                         | U    | M5        |
 | [D-42](tasks/D-42-engine-licence-line.md)                | The licence in the engine UI (proposed)                                                      | D    | M5        |
+| [D-46](tasks/D-46-secure-feedback.md)                    | Secure feedback with screenshots: our own reporter and the dashboard side                    | D    | M5        |
+| [U-31](tasks/U-31-czech-localization.md)                 | Czech localization of engine-supplied web copy                                               | U    | M5        |
+| [U-32](tasks/U-32-wallet-attention-context.md)           | One Home action per Wallet request or chat question                                          | U    | M5        |
+| [U-33](tasks/U-33-report-a-problem.md)                   | Engine UI: "Report a problem" through the dashboard                                          | U    | M5        |
 
 ## Parallel waves
 

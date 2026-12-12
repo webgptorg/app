@@ -43,7 +43,7 @@ export const AccessTicket = z
             const lifetime = Date.parse(expiresAt) - Date.parse(issuedAt);
             return lifetime > 0 && lifetime <= ACCESS_TICKET_MAX_LIFETIME_MS;
         },
-        { message: 'expiresAt must follow issuedAt by at most 15 minutes' },
+        { error: 'expiresAt must follow issuedAt by at most 15 minutes' },
     );
 export type AccessTicket = z.infer<typeof AccessTicket>;
 

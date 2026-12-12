@@ -1,3 +1,4 @@
+import type { ChatAttachment } from '../chats';
 import { KNOWN_CAPABILITIES } from '../capabilities/capability';
 import type { FileScan, FileStats, FileUploadPolicy } from '../capabilities/files';
 import {
@@ -29,7 +30,8 @@ import {
     sortParam,
     time,
 } from './kit';
-import type { EngineContext, Handlers } from './kit';
+import type { EngineContext, HandlerContext, HandlerResult, Handlers } from './kit';
+import type { FileRecord } from './state';
 import { addRunOutputFile } from './runs';
 
 /** Overrides per purpose; what is left out takes any type up to `MAX_FILE_BYTES`. */
@@ -159,6 +161,54 @@ export function setFileScan(ctx: EngineContext, fileId: string, status: FileScan
     return metadata;
 }
 
+/** Resolve the entire batch before binding any file, so a failed message cannot claim part of an upload. */
+export function bindChatAttachments(
+    ctx: HandlerContext,
+    chatId: ChatId,
+    fileIds: readonly FileId[] | undefined,
+): HandlerResult<ChatAttachment[]> {
+    if (fileIds === undefined) return ok([]);
+    if (!advertises(ctx, KNOWN_CAPABILITIES.chatAttachments)) {
+        return fail('capability-not-supported');
+    }
+    if (!ctx.permissions.has('files.write')) return fail('forbidden', { requiredPermission: 'files.write' });
+    const files: FileRecord[] = [];
+    for (const id of fileIds) {
+        const file = ctx.state.files.get(id);
+        if (!file) return notFound('attachment');
+        const { metadata } = file;
+        if (
+            metadata.purpose !== 'attachment' ||
+            metadata.createdBy !== ctx.member.id ||
+            metadata.agentId !== null ||
+            (metadata.chatId !== null && metadata.chatId !== chatId)
+        ) {
+            return notFound('attachment');
+        }
+        if (metadata.scan?.status === 'infected') return fail('file-infected');
+        files.push(file);
+    }
+    return ok(
+        files.map((file) => {
+            const { id, name } = file.metadata;
+            if (file.metadata.chatId === null) {
+                file.metadata = { ...file.metadata, chatId };
+                ctx.publish({ type: 'file.changed', fileId: id, agentId: null });
+            }
+            return { id, name };
+        }),
+    );
+}
+
+/** The chat-only file service admits just these uploads, and does not expose another member's unsent drafts. */
+function chatFileVisible(ctx: HandlerContext, file: FileRecord): boolean {
+    const { purpose, agentId, chatId, createdBy } = file.metadata;
+    return (
+        advertises(ctx, KNOWN_CAPABILITIES.files) ||
+        (purpose === 'attachment' && agentId === null && (chatId !== null || createdBy === ctx.member.id))
+    );
+}
+
 export const FILE_HANDLERS: Pick<
     Handlers,
     | 'listFiles'
@@ -209,8 +259,17 @@ export const FILE_HANDLERS: Pick<
         };
         return ok(stats);
     },
-    getFileUploadPolicy: ({ query }, ctx) => ok(ctx.state.uploadPolicies[query.purpose]),
+    getFileUploadPolicy: ({ query }, ctx) =>
+        !advertises(ctx, KNOWN_CAPABILITIES.files) && query.purpose !== 'attachment'
+            ? fail('unsupported-media-type')
+            : ok(ctx.state.uploadPolicies[query.purpose]),
     uploadFile: async ({ body }, ctx) => {
+        if (
+            !advertises(ctx, KNOWN_CAPABILITIES.files) &&
+            (body.purpose !== 'attachment' || body.agentId !== undefined)
+        ) {
+            return fail('unsupported-media-type');
+        }
         const policy = ctx.state.uploadPolicies[body.purpose];
         if (body.file.size > policy.maxBytes) return fail('payload-too-large');
         if (!acceptsFile(policy.accept, { name: body.name, type: body.file.type })) {
@@ -265,7 +324,7 @@ export const FILE_HANDLERS: Pick<
     },
     getFile: ({ params }, ctx) => {
         const file = ctx.state.files.get(params.fileId);
-        return file ? ok(file.metadata) : notFound('file');
+        return file && chatFileVisible(ctx, file) ? ok(file.metadata) : notFound('file');
     },
     listFileVersions: ({ params, query }, ctx) => {
         const file = ctx.state.files.get(params.fileId);
@@ -279,7 +338,7 @@ export const FILE_HANDLERS: Pick<
     },
     downloadFile: ({ params, query }, ctx) => {
         const file = ctx.state.files.get(params.fileId);
-        if (!file) return notFound('file');
+        if (!file || !chatFileVisible(ctx, file)) return notFound('file');
         if (file.metadata.scan?.status === 'infected') return fail('file-infected');
         const version =
             query.version === undefined
@@ -289,7 +348,13 @@ export const FILE_HANDLERS: Pick<
     },
     deleteFile: ({ params }, ctx) => {
         const file = ctx.state.files.get(params.fileId);
-        if (!file) return notFound('file');
+        if (
+            !file ||
+            (!advertises(ctx, KNOWN_CAPABILITIES.files) &&
+                (!chatFileVisible(ctx, file) || file.metadata.chatId !== null))
+        ) {
+            return notFound('file');
+        }
         ctx.state.files.delete(params.fileId);
         ctx.publish({ type: 'file.changed', fileId: file.metadata.id, agentId: file.metadata.agentId });
         recordActivity(ctx, {

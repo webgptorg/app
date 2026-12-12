@@ -17,7 +17,7 @@ flowchart LR
 - The **engine** runs on the customer's server, holds all data and keys, and serves the full app on `<engineId>.<engine domain>` (or an enterprise custom domain). Its gateway, sign-in, CSP headers and API authorization are open source.
 - The **UI** (`apps/engine-ui`) is ours and closed. It is a static bundle that the engine downloads on update, verifies against the release log, and serves from its own origin. We never serve it to browsers ([ADR 0003](adr/0003-ui-as-signed-bundle.md)).
 - The **relay** lets browsers reach engines behind NAT. The engine dials out over WSS on 443 and keeps a multiplexed tunnel open. The relay reads the SNI and pipes TLS bytes; it cannot decrypt them. Engines connect to several relays at once, and DNS returns all of them.
-- The **dashboard** is the entry point: account, engine list, billing, status. It links to engines and never loads their data.
+- The **dashboard** is the entry point: account, engine list, billing, status. It links to engines and never loads their data. A problem report from a project reaches it only as a URL fragment the member opens, and goes from their browser to Contember's support desk, never through the Worker ([ADR 0030](adr/0030-user-feedback.md)).
 
 ## Public and private
 

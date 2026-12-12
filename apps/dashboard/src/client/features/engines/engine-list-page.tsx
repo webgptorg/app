@@ -17,7 +17,7 @@ import { EngineOpenLink } from './engine-open-link';
 import { EngineReachability } from './engine-reachability';
 import { EngineStatusPill } from './engine-status-pill';
 import { updateStateLabel } from './engine-labels';
-import { byAttention, isRevoked, reportsLive } from './engine-order';
+import { byAttention, isRemoved, reportsLive } from './engine-order';
 import { LastSeen, useNowFor } from './engine-values';
 
 const READ_PERMISSION = 'engine.read';
@@ -155,14 +155,14 @@ export function EngineListPage() {
     const now = useNowFor(engines.dataUpdatedAt);
     const tableColumns = useMemo(() => engineColumns(now), [now]);
     const hasEngines = (engines.data?.length ?? 0) > 0;
-    const [showRevoked, setShowRevoked] = useState(false);
+    const [showRemoved, setShowRemoved] = useState(false);
     const ordered = useMemo(() => byAttention(engines.data ?? NO_ENGINES), [engines.data]);
-    const revoked = ordered.filter(isRevoked).length;
-    // Revoked engines can never come back; they stay one click away, unless nothing else is left to show.
-    const hideRevoked = !showRevoked && revoked < ordered.length;
+    const removed = ordered.filter(isRemoved).length;
+    // Removed engines can never come back; they stay one click away, unless nothing else is left to show.
+    const hideRemoved = !showRemoved && removed < ordered.length;
     const rows = useMemo(
-        () => (hideRevoked ? ordered.filter((engine) => !isRevoked(engine)) : ordered),
-        [hideRevoked, ordered],
+        () => (hideRemoved ? ordered.filter((engine) => !isRemoved(engine)) : ordered),
+        [hideRemoved, ordered],
     );
 
     function content() {
@@ -194,17 +194,17 @@ export function EngineListPage() {
                           }
                         : {})}
                 />
-                {revoked === 0 || revoked === ordered.length ? null : (
+                {removed === 0 || removed === ordered.length ? null : (
                     <div>
                         <Button
                             variant="ghost"
                             size="sm"
-                            aria-pressed={showRevoked}
+                            aria-pressed={showRemoved}
                             onClick={() => {
-                                setShowRevoked(!showRevoked);
+                                setShowRemoved(!showRemoved);
                             }}
                         >
-                            {m.engines_show_revoked({ count: revoked })}
+                            {m.engines_show_removed({ count: removed })}
                         </Button>
                     </div>
                 )}

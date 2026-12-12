@@ -2,7 +2,7 @@ import type { OperatorStatus } from '../domain/onboarding/operator-api';
 import type { ExitCode } from './exit-codes';
 import { EXIT_CODE } from './exit-codes';
 import type { Say } from './operator-lines';
-import { ENGINE_COMMAND } from './registration-messages';
+import { ENGINE_COMMAND, removedSentence } from './registration-messages';
 
 export const STATUS_USAGE = 'usage: status [--json]';
 
@@ -45,6 +45,14 @@ function heartbeatLine(heartbeat: OperatorStatus['heartbeat']): string {
     }
 }
 
+function linkLine(status: OperatorStatus): string {
+    if (status.removed !== null) return `Link          removed from ${status.removed.dashboardUrl}`;
+    if (status.mode === 'local') return `Link          not linked: run \`${ENGINE_COMMAND} connect --link <code>\``;
+    if (status.dashboardUrl === null) return 'Link          no dashboard (development)';
+    const suspended = status.suspended ? ', but suspended by Promptbook; contact support' : '';
+    return `Link          linked to ${status.dashboardUrl}${suspended}`;
+}
+
 /** One screen for the operator: everything `status --json` says, as aligned lines. */
 export function statusLines(status: OperatorStatus): readonly string[] {
     const connected = status.relays.filter((relay) => relay.state === 'connected').length;
@@ -53,9 +61,7 @@ export function statusLines(status: OperatorStatus): readonly string[] {
         `Address       https://${status.hostname}`,
         `Fingerprint   ${status.fingerprint}`,
         `Version       ${status.version}`,
-        status.mode === 'local'
-            ? `Link          not linked: run \`${ENGINE_COMMAND} connect --link <code>\``
-            : `Link          ${status.dashboardUrl === null ? 'no dashboard (development)' : `linked to ${status.dashboardUrl}`}`,
+        linkLine(status),
         `Relays        ${String(connected)} of ${String(status.relays.length)} connected`,
         ...status.relays.map((relay) => `                ${relay.relay}   ${relay.state}`),
         `Certificate   ${status.certificate === null ? 'none yet' : `valid until ${minute(status.certificate.notAfter)}`}`,
@@ -64,7 +70,9 @@ export function statusLines(status: OperatorStatus): readonly string[] {
         `Owner         ${status.ownerSetUp ? 'set up' : `not yet: run \`${ENGINE_COMMAND} setup-link\``}`,
         `Heartbeat     ${heartbeatLine(status.heartbeat)}`,
     ];
-    if (status.addressGaps.length > 0) {
+    if (status.removed !== null) {
+        lines.push('', removedSentence({ dashboardUrl: status.removed.dashboardUrl, removedAt: status.removed.at }));
+    } else if (status.addressGaps.length > 0) {
         lines.push(`Address       waiting for ${status.addressGaps.map((gap) => GAP_WORDS[gap]).join(' and ')}`);
     }
     return lines;

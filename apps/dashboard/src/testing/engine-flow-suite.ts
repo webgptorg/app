@@ -149,6 +149,42 @@ export function describeEngineFlows(
             );
         });
 
+        it('keeps an unfinished new project as a named link code and creates its team only on registration', async () => {
+            const { browser, orgId } = await owner();
+            const projectName = 'Production Brno';
+            const cancelled = issued(await browser.request('POST', LINK_CODES, { projectName }));
+            expect((await browser.request('GET', '/api/teams')).body).toEqual({ teams: [] });
+            expect(await pending(browser)).toMatchObject({
+                linkCodes: [{ linkCodeId: cancelled.linkCodeId, projectName }],
+            });
+            expect((await browser.request('POST', `${LINK_CODES}/${cancelled.linkCodeId}/cancel`)).status).toBe(204);
+            expect((await browser.request('GET', '/api/teams')).body).toEqual({ teams: [] });
+            expect((await browser.request('GET', `${LINK_CODES}/${cancelled.linkCodeId}`)).body).toEqual({
+                status: 'expired',
+                projectName,
+            });
+
+            const view = issued(await browser.request('POST', LINK_CODES, { projectName }));
+            expect((await browser.request('GET', `${LINK_CODES}/${view.linkCodeId}`)).body).toMatchObject({
+                status: 'pending',
+                projectName,
+            });
+            const engine = await createTestEngine();
+            const registered = await register(await engine.register(LinkCode.parse(view.linkCode)));
+            await expectRegistered(registered, engine);
+            expect(registered.body).not.toHaveProperty('projectName');
+            expect(await harness.deps.engines.findInOrg(orgId, engine.engineId)).toMatchObject({ label: projectName });
+            expect((await browser.request('GET', '/api/teams')).body).toMatchObject({
+                teams: [{ name: projectName, engineIds: [engine.engineId], memberCount: 1 }],
+            });
+            expect((await browser.request('GET', `${LINK_CODES}/${view.linkCodeId}`)).body).toMatchObject({
+                status: 'linked',
+                engineId: engine.engineId,
+                projectName,
+            });
+            expect(await pending(browser)).toEqual({ linkCodes: [] });
+        });
+
         it('stores only a hash and never returns the code again', async () => {
             const { browser } = await owner();
             const code = await linkCode(browser);

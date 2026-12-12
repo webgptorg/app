@@ -4,6 +4,7 @@ import { Check, Minus, X } from 'lucide-react';
 
 import { cx } from '../../app/cx';
 import { m } from '../../paraglide/messages';
+import { onboardingCopy } from './onboarding-copy';
 
 const STATUS_LABELS: Readonly<Record<OnboardingActivity['status'], () => string>> = {
     running: m.onboarding_activity_running,
@@ -50,7 +51,7 @@ export function OnboardingActivityList({
                             )}
                         >
                             <span className="sr-only">{`${STATUS_LABELS[item.status]()}: `}</span>
-                            {item.label}
+                            {onboardingCopy(item.label)}
                             {item.status === 'skipped' ? (
                                 <span
                                     aria-hidden
@@ -59,7 +60,9 @@ export function OnboardingActivityList({
                             ) : null}
                         </span>
                         {item.detail === null ? null : (
-                            <span className="text-xs [overflow-wrap:anywhere] text-text-muted">{item.detail}</span>
+                            <span className="text-xs [overflow-wrap:anywhere] text-text-muted">
+                                {onboardingCopy(item.detail)}
+                            </span>
                         )}
                     </div>
                 </li>

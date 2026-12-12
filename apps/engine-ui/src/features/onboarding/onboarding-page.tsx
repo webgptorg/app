@@ -12,6 +12,8 @@ import { ButtonLink } from '../../app/link';
 import { m } from '../../paraglide/messages';
 import { useDocumentTitle } from '../shell/document-title';
 import { OnboardingActivityList } from './onboarding-activity';
+import { onboardingPromptCopy } from './onboarding-copy';
+import type { OnboardingPromptView } from './onboarding-copy';
 import { onboardingKeys, onboardingQueryOptions } from './onboarding-queries';
 import { PromptForm } from './prompt-form';
 import type { PromptAnswer } from './prompt-form';
@@ -51,10 +53,8 @@ function isProblem(error: unknown, code: string): boolean {
  * The title of each step this visit has seen, by the engine's step number, for the timeline. The newest title of a
  * number wins: Back and the engine's branches may put another prompt under it.
  */
-function useStepTitles(state: ReadOnboardingState | undefined): ReadonlyMap<number, string> {
+function useStepTitles(step: number | undefined, title: string | undefined): ReadonlyMap<number, string> {
     const [titles, setTitles] = useState<ReadonlyMap<number, string>>(new Map());
-    const step = state?.progress?.step;
-    const title = state?.prompt?.title;
     if (step !== undefined && title !== undefined && titles.get(step) !== title) {
         setTitles(new Map(titles).set(step, title));
     }
@@ -94,7 +94,9 @@ export function OnboardingPage() {
     const state = useQuery(onboardingQueryOptions(engineApi));
     const openChatter = useOpenChatter();
     const [failed, setFailed] = useState(false);
-    const titles = useStepTitles(state.data);
+    const enginePrompt = state.data?.prompt;
+    const prompt = enginePrompt ? onboardingPromptCopy(enginePrompt) : null;
+    const titles = useStepTitles(state.data?.progress?.step, prompt?.title);
     const focus = useFocusAfterAnswer();
 
     const answer = useMutation({
@@ -178,6 +180,7 @@ export function OnboardingPage() {
                     ) : (
                         <OnboardingBody
                             state={state.data}
+                            prompt={prompt}
                             busy={answer.isPending}
                             heading={focus.heading}
                             onSubmit={(prompt, submit) => {
@@ -215,12 +218,15 @@ export function OnboardingPage() {
 }
 
 /** The robot's line for each step: what this step is for, in Promptbook's voice; the engine's prompt says the rest. */
-function guideFor(prompt: ReadOnboardingPrompt | null): { readonly pose: RobotPose; readonly line: string } {
+function guideFor(prompt: OnboardingPromptView | null): { readonly pose: RobotPose; readonly line: string } {
     switch (prompt?.kind) {
         case undefined:
             return { pose: 'assembling', line: m.onboarding_guide_working() };
         case 'text':
-            return { pose: 'thinking', line: m.onboarding_guide_text() };
+            return {
+                pose: 'thinking',
+                line: prompt.projectIntro ? m.onboarding_project_intro_guide() : m.onboarding_guide_text(),
+            };
         case 'choice':
             return { pose: 'thinking', line: m.onboarding_guide_choice() };
         case 'confirm':
@@ -241,11 +247,13 @@ const HEADING =
 
 function OnboardingBody({
     state,
+    prompt,
     busy,
     heading,
     onSubmit,
 }: {
     readonly state: ReadOnboardingState;
+    readonly prompt: OnboardingPromptView | null;
     readonly busy: boolean;
     /** The step's `h1`, where focus goes after an answer. */
     readonly heading: RefObject<HTMLHeadingElement | null>;
@@ -269,7 +277,6 @@ function OnboardingBody({
             </div>
         );
     }
-    const prompt = state.prompt;
     const guide = guideFor(prompt);
     // While a prompt waits, the work before it stays in view only when something failed, e.g. a harness that did not
     // install while setup goes on with another one.
@@ -284,9 +291,8 @@ function OnboardingBody({
                 />
             ) : null}
             <div className="flex flex-col gap-6">
-                {/* Prompt titles are the engine's words: a text node. */}
                 <h1 ref={heading} id="page-title" tabIndex={-1} className={cx(HEADING, '[overflow-wrap:anywhere]')}>
-                    {prompt === null ? m.onboarding_title() : prompt.title}
+                    {prompt?.title ?? m.onboarding_title()}
                 </h1>
                 {prompt !== null ? (
                     <PromptForm

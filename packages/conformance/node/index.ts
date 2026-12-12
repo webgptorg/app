@@ -5,6 +5,8 @@ import { MEMBER_ACCESS_SUITE } from './suites/member-access';
 import { NOTIFICATIONS_SUITE } from './suites/notifications';
 import { OWNER_HANDOFF_SUITE } from './suites/owner-handoff';
 import { REGISTRATION_SUITE } from './suites/registration';
+import { REMOVAL_SUITE } from './suites/removal';
+import { UNLINK_SUITE } from './suites/unlink';
 import { TUNNEL_SUITE } from './suites/tunnel';
 import { UI_LOADER_PLATFORM_SUITE } from './suites/ui-loader';
 
@@ -12,6 +14,7 @@ export type { EngineCommand, EngineExit, EngineProcess } from './harness/engine-
 export { liveEngineGroups } from './harness/engine-process';
 export type { LaunchEnv, LaunchVariable } from './harness/launch-env';
 export { LAUNCH_VARIABLES } from './harness/launch-env';
+export type { OperatorCommandRun } from './harness/operator-command';
 export type { LoopbackListener } from './harness/loopback';
 export { LOOPBACK_DOMAIN, freeLoopbackPort, listenLoopback } from './harness/loopback';
 export type {
@@ -36,6 +39,7 @@ export type {
     FakeDashboardOptions,
     ReceivedHeartbeat,
     ReceivedRegistration,
+    ReceivedUnlink,
     RegisteredEngine,
     RegisteredEngineOptions,
 } from './fakes/dashboard';
@@ -48,6 +52,7 @@ export {
     problemAnswer,
     startFakeDashboard,
     startRegisteredEngine,
+    suspendedAnswer,
     waitWhileRunning,
 } from './fakes/dashboard';
 export { createMockEngineTargetFactory } from './targets/mock-engine';
@@ -73,8 +78,10 @@ export {
     NOTIFICATIONS_SUITE,
     OWNER_HANDOFF_SUITE,
     REGISTRATION_SUITE,
+    REMOVAL_SUITE,
     TUNNEL_SUITE,
     UI_LOADER_PLATFORM_SUITE,
+    UNLINK_SUITE,
 };
 
 /**
@@ -85,6 +92,8 @@ export const PLATFORM_SUITES: readonly PlatformSuite[] = [
     ENGINE_API_PLATFORM_SUITE,
     REGISTRATION_SUITE,
     HEARTBEAT_SUITE,
+    REMOVAL_SUITE,
+    UNLINK_SUITE,
     MEMBER_ACCESS_SUITE,
     OWNER_HANDOFF_SUITE,
     NOTIFICATIONS_SUITE,

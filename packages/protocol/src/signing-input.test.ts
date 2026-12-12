@@ -50,6 +50,7 @@ describe('signingInput', () => {
             hostname: 'ptbk-hostname-v1',
             register: 'ptbk-register-v1',
             heartbeat: 'ptbk-heartbeat-v1',
+            unlink: 'ptbk-unlink-v1',
             accessTicket: 'ptbk-access-ticket-v1',
             memberRevocation: 'ptbk-member-revocation-v1',
         });

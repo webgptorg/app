@@ -1,3 +1,4 @@
+import { TaskId } from '@ptbk/engine-api';
 import type { ReadAgent, ReadChat, Timestamp } from '@ptbk/engine-api';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { screen, within } from '@testing-library/react';
@@ -31,7 +32,7 @@ const PICTURED = {
     profile: { fullname: '', description: '', avatarUrl: '/agents/a.png', color: null },
 } as unknown as ReadAgent;
 
-/** A component inside a router (for Open task), the thread's references and a clock stopped at `NOW_MS`. */
+/** A component inside a router, the thread's references and a clock stopped at `NOW_MS`. */
 function render(ui: ReactNode, options: { readonly canOpenTasks?: boolean; readonly agents?: ReadAgent[] } = {}) {
     const ticker = createManualTicker(NOW_MS);
     const references = buildThreadReferences({
@@ -78,13 +79,13 @@ const taskView = (value: ChatTask | null, agent: TaskView['agent'] = null): Task
 });
 
 describe('TaskCard', () => {
-    it('shows a completed task’s time, commit and Open task where tasks@1 leads', async () => {
+    it('links a completed task by name and shows its time and commit', async () => {
         render(
             <TaskCard
                 view={taskView(
                     task({
                         state: 'completed',
-                        taskId: 'task-1' as ChatTask['taskId'],
+                        taskId: TaskId.parse('task-1'),
                         commit: 'a1b2c3d4e5',
                         startedAt: at(-125),
                         endedAt: at(-5),
@@ -102,21 +103,33 @@ describe('TaskCard', () => {
                 .getByText(/a1b2c3d$/)
                 .getAttribute('title'),
         ).toBe('a1b2c3d4e5');
-        const open = within(card).getByRole('link', { name: 'Open task' });
+        const open = within(card).getByRole('link', { name: 'Napsat text' });
         expect(open.getAttribute('href')).toBe('/tasks/task-1');
-        // A quiet chip on the card's wash, not an underlined text link.
-        expect(open.className).toMatch(/\brounded-pill\b/);
-        expect(open.className).not.toMatch(/(^|\s)underline\b/);
+        expect(within(card).getAllByRole('link')).toHaveLength(1);
         await expectNoAxeViolations(card);
     });
 
-    it('offers no Open task without tasks@1, and reads a task the thread no longer lists as unknown', async () => {
-        const { unmount } = render(
-            <TaskCard view={taskView(task({ state: 'completed', taskId: 'task-1' as ChatTask['taskId'] }))} />,
-        );
+    it.each(['queued', 'running', 'waiting', 'blocked', 'failed', 'cancelled', 'retired'] as const)(
+        'links a %s task without waiting for completion',
+        async (state) => {
+            render(<TaskCard view={taskView(task({ state, taskId: TaskId.parse('task-1') }))} />, {
+                canOpenTasks: true,
+            });
+            const card = await screen.findByRole('region', { name: 'Napsat text' });
+            expect(within(card).getByRole('link', { name: 'Napsat text' }).getAttribute('href')).toBe('/tasks/task-1');
+        },
+    );
+
+    it.each([
+        { canOpenTasks: false, taskId: TaskId.parse('task-1') },
+        { canOpenTasks: true, taskId: null },
+    ])('leaves the task card static without access or a resolved ID (%j)', async ({ canOpenTasks, taskId }) => {
+        render(<TaskCard view={taskView(task({ taskId }))} />, { canOpenTasks });
         const card = await screen.findByRole('region', { name: 'Napsat text' });
         expect(within(card).queryByRole('link')).toBeNull();
-        unmount();
+    });
+
+    it('reads a task the thread no longer lists as unknown', async () => {
         render(<TaskCard view={taskView(null)} />);
         expect(await screen.findByText('Unknown state')).toBeDefined();
     });

@@ -69,6 +69,11 @@ describeRecipientDirectoryContract('D1', () => {
                 ]),
             ]);
         },
+        async addToTeam(teamEngineId, engineId) {
+            await env.DB.prepare('UPDATE engines SET team_id = ? WHERE engine_id = ?')
+                .bind(teamEngineId, engineId)
+                .run();
+        },
         async addLinker(orgId, engineId, userId) {
             await env.DB.prepare(
                 'INSERT INTO link_codes (code_hash, id, org_id, created_by_user_id, created_at, expires_at, used_at, engine_id) VALUES (?, ?, ?, ?, 0, 1, 1, ?)',

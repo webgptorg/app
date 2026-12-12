@@ -22,8 +22,8 @@ import {
 const ENGINE_DOMAIN = Hostname.parse('engines.ptbk.test');
 const RELAYS = [Hostname.parse('relay-a.ptbk.test')];
 
-function problem(status: number, code: string): RegisterAnswer {
-    return { status, body: { type: 'about:blank', title: code, status, code } };
+function problem(status: number, code: string, extra: Record<string, string> = {}): RegisterAnswer {
+    return { status, body: { type: 'about:blank', title: code, status, code, ...extra } };
 }
 
 async function setup() {
@@ -41,6 +41,7 @@ async function setup() {
             return scripted === undefined ? dashboard.api.register(request, signal) : Promise.resolve(scripted);
         },
         heartbeat: (...args) => dashboard.api.heartbeat(...args),
+        unlink: (...args) => dashboard.api.unlink(...args),
     };
     const run = (linkCode: LinkCode, signal = new AbortController().signal) =>
         registerWithRetry({
@@ -120,6 +121,28 @@ describe('registerWithRetry', () => {
             expect(retries).toEqual([]);
             expect(dashboard.registerRequests).toHaveLength(1);
         }
+    });
+
+    it('records a removal when the dashboard says the identity was removed, and only then', async () => {
+        const suspended = await setup();
+        suspended.dashboard.overrideRegister(() => problem(403, 'engine-suspended', { reason: 'suspended' }));
+        expect(await suspended.run(suspended.dashboard.issueLinkCode('org-a'))).toEqual({
+            kind: 'rejected',
+            reason: 'engine-suspended',
+        });
+        expect(await suspended.store.loadRemoval()).toBeNull();
+        const removed = await setup();
+        removed.dashboard.overrideRegister(() => problem(403, 'engine-suspended', { reason: 'removed' }));
+        expect(await removed.run(removed.dashboard.issueLinkCode('org-a'))).toEqual({
+            kind: 'rejected',
+            reason: 'engine-suspended',
+            removed: true,
+        });
+        expect(await removed.store.loadRemoval()).toMatchObject({
+            dashboardUrl: 'https://app.ptbk.test',
+            removedAt: new Date(removed.clock.nowMs()).toISOString().replace(/\.\d{3}Z$/, 'Z'),
+        });
+        expect(await removed.store.load()).toBeNull();
     });
 
     it('stops waiting when aborted', async () => {

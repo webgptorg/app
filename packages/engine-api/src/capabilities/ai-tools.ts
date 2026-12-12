@@ -83,7 +83,7 @@ const toolFields = {
     signInMethods: z
         .array(AiToolAuthMethod)
         .max(AI_TOOL_AUTH_METHODS.length)
-        .refine((methods) => new Set(methods).size === methods.length, { message: 'Each method may appear once' }),
+        .refine((methods) => new Set(methods).size === methods.length, { error: 'Each method may appear once' }),
     /** When a real call to the provider last finished, whatever its outcome; `null` before the first. */
     checkedAt: Timestamp.nullable(),
     /** A check runs now; `ai-tool.changed` follows when it ends. */
@@ -93,7 +93,7 @@ const toolFields = {
 export const AiTool = z
     .strictObject({ ...toolFields, status: z.enum(AI_TOOL_STATUSES), problem: AiToolProblem.nullable() })
     .refine((tool) => (tool.problem === null) === (tool.status === 'signed-in'), {
-        message: 'A tool has a problem exactly when it is not signed in',
+        error: 'A tool has a problem exactly when it is not signed in',
         path: ['problem'],
     });
 export type AiTool = z.infer<typeof AiTool>;

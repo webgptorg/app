@@ -175,7 +175,7 @@ describe('TunnelDuplex', () => {
         expect(closeFrames(loop)).toEqual([CLOSE_CODE.FLOW_CONTROL]);
         const error = await failed;
         expect(error).toBeInstanceOf(TunnelStreamError);
-        expect((error as TunnelStreamError).end).toEqual({ kind: 'flow-control' });
+        expect(error).toHaveProperty('end', { kind: 'flow-control' });
     });
 
     it('ends after the bytes still buffered when the relay closes normally', async () => {
@@ -212,7 +212,7 @@ describe('TunnelDuplex', () => {
         peer.close(CLOSE_CODE.NORMAL);
         const error = await writing;
         expect(error).toBeInstanceOf(TunnelStreamError);
-        expect((error as TunnelStreamError).end).toEqual({ kind: 'remote', code: CLOSE_CODE.NORMAL });
+        expect(error).toHaveProperty('end', { kind: 'remote', code: CLOSE_CODE.NORMAL });
     });
 
     it('is destroyed with an error naming the code when the relay resets the stream', async () => {
@@ -225,7 +225,7 @@ describe('TunnelDuplex', () => {
         const error = await failed;
         expect(error).toBeInstanceOf(TunnelStreamError);
         expect(error.message).toContain('RESET');
-        expect((error as TunnelStreamError).end).toEqual({ kind: 'remote', code: CLOSE_CODE.RESET });
+        expect(error).toHaveProperty('end', { kind: 'remote', code: CLOSE_CODE.RESET });
         expect(await writing).toBeInstanceOf(Error);
         await loop.settle();
         expect(closeFrames(loop)).toEqual([]);
@@ -269,7 +269,7 @@ describe('TunnelDuplex', () => {
         const failed = nextError(duplex);
         loop.mux.closeAll();
         const error = await failed;
-        expect((error as TunnelStreamError).end).toEqual({ kind: 'tunnel-lost' });
+        expect(error).toHaveProperty('end', { kind: 'tunnel-lost' });
         expect(error.message).toContain('tunnel was lost');
         await loop.settle();
         expect(closeFrames(loop)).toEqual([]);

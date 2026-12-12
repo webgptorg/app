@@ -12,6 +12,11 @@ export interface EngineIdentity {
 export interface IdentityStore {
     /** Loads the persisted identity, creating and persisting one on first start. */
     loadOrCreate(): Promise<EngineIdentity>;
+    /**
+     * A new identity in place of the stored one, whose key is gone afterwards: linking again after a removal
+     * (ADR 0028), so the removed engine ID is never sent again.
+     */
+    replace(): Promise<EngineIdentity>;
 }
 
 export async function engineIdentityFromSigner(signer: Signer): Promise<EngineIdentity> {

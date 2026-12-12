@@ -8,7 +8,8 @@ import { m } from '../../../paraglide/messages';
 import { apiRoutes } from '../../../shared/api/routes';
 import type { SessionView, TeamView } from '../../../shared/api/routes';
 import { useApiClient } from '../../api/api-client-context';
-import { dataOrThrow, problemCode, queryKeys, sessionQuery } from '../../api/queries';
+import { dataOrThrow, enginesQuery, problemCode, queryKeys, sessionQuery } from '../../api/queries';
+import { engineDisplayName } from '../engines/engine-identity';
 import { useBrowser } from '../../core/browser';
 import { usePasskeyPrompt } from '../passkeys/use-passkey-prompt';
 import { ButtonLink, Link } from '../../core/link';
@@ -344,11 +345,19 @@ function AcceptAsSignedIn(props: {
     );
 }
 
-/** After joining: straight on to the one engine, a list of several, or the dashboard when there is none yet. */
+/** A project the person may open next: its team grants the ticket, the project is where it goes. */
+interface NextProject {
+    readonly team: TeamView;
+    readonly engineId: string;
+    readonly name: string;
+}
+
+/** After joining: straight on to the one project, a list of several, or the dashboard when there is none yet. */
 export function Joined(props: { readonly teamIds: readonly string[] }) {
     const api = useApiClient();
     const teams = useQuery(teamsQuery(api));
-    if (teams.isPending) {
+    const engines = useQuery(enginesQuery(api));
+    if (teams.isPending || engines.isPending) {
         return (
             <div>
                 <span className="sr-only">{m.loading()}</span>
@@ -356,10 +365,15 @@ export function Joined(props: { readonly teamIds: readonly string[] }) {
             </div>
         );
     }
-    const engines = (teams.data ?? []).filter(
-        (team) => props.teamIds.includes(team.teamId) && team.engineIds.length > 0 && team.isMember,
-    );
-    const [only, ...others] = engines;
+    const projects = (teams.data ?? [])
+        .filter((team) => props.teamIds.includes(team.teamId) && team.isMember)
+        .flatMap((team) =>
+            team.engineIds.map((engineId): NextProject => {
+                const engine = engines.data?.find((candidate) => candidate.engineId === engineId);
+                return { team, engineId, name: engine === undefined ? team.name : engineDisplayName(team, engine) };
+            }),
+        );
+    const [only, ...others] = projects;
     return (
         <div className="flex flex-col gap-6">
             <div className="flex flex-col gap-2">
@@ -374,16 +388,17 @@ export function Joined(props: { readonly teamIds: readonly string[] }) {
                     {m.invite_joined_dashboard()}
                 </ButtonLink>
             ) : others.length === 0 ? (
-                <ContinueToEngine team={only} />
+                <ContinueToEngine project={only} />
             ) : (
-                <EngineChoices teams={engines} />
+                <EngineChoices projects={projects} />
             )}
         </div>
     );
 }
 
-function ContinueToEngine(props: { readonly team: TeamView }) {
-    const { mutate, isPending, isError } = useOpenTeam(props.team.teamId, props.team.engineIds[0] ?? null);
+function ContinueToEngine(props: { readonly project: NextProject }) {
+    const { team, engineId, name } = props.project;
+    const { mutate, isPending, isError } = useOpenTeam(team.teamId, engineId);
     useEffect(() => {
         const timer = setTimeout(() => {
             mutate();
@@ -403,28 +418,28 @@ function ContinueToEngine(props: { readonly team: TeamView }) {
                     mutate();
                 }}
             >
-                {m.invite_joined_continue({ engine: props.team.name })}
+                {m.invite_joined_continue({ engine: name })}
                 <ArrowRight aria-hidden className="size-4" />
             </Button>
             {isError ? null : (
                 <p className="text-center text-sm text-text-muted" aria-live="polite">
-                    {m.invite_joined_taking_you({ engine: props.team.name })}
+                    {m.invite_joined_taking_you({ engine: name })}
                 </p>
             )}
         </div>
     );
 }
 
-function EngineChoices(props: { readonly teams: readonly TeamView[] }) {
+function EngineChoices(props: { readonly projects: readonly NextProject[] }) {
     return (
         <div className="flex flex-col gap-3">
             <p>{m.invite_joined_choose()}</p>
             <ul className="flex flex-col gap-2">
-                {props.teams.map((team) => (
-                    <li key={team.teamId}>
+                {props.projects.map((project) => (
+                    <li key={project.engineId}>
                         <Card as="div" className="flex-row items-center justify-between gap-3 p-3 pl-4">
-                            <span className="font-medium">{team.name}</span>
-                            <OpenEngine team={team} />
+                            <span className="font-medium">{project.name}</span>
+                            <OpenEngine project={project} />
                         </Card>
                     </li>
                 ))}
@@ -433,14 +448,15 @@ function EngineChoices(props: { readonly teams: readonly TeamView[] }) {
     );
 }
 
-function OpenEngine(props: { readonly team: TeamView }) {
-    const open = useOpenTeam(props.team.teamId, props.team.engineIds[0] ?? null);
+function OpenEngine(props: { readonly project: NextProject }) {
+    const { team, engineId, name } = props.project;
+    const open = useOpenTeam(team.teamId, engineId);
     return (
         <Button
             variant="secondary"
             size="sm"
             loading={open.isPending}
-            aria-label={m.team_open_named({ name: props.team.name })}
+            aria-label={m.team_open_named({ name })}
             onClick={() => {
                 open.mutate();
             }}

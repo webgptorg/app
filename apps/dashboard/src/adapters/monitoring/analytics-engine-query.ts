@@ -33,7 +33,8 @@ GROUP BY name, outcome FORMAT JSON`;
                 method: 'POST',
                 headers: { Authorization: `Bearer ${options.token}`, 'Content-Type': 'text/plain' },
                 body: sql,
-                redirect: 'error',
+                // Workers reject `redirect: 'error'`; a 3xx under `manual` is simply not ok.
+                redirect: 'manual',
                 signal,
             });
             if (!response.ok) throw new Error(`Analytics Engine answered ${String(response.status)}`);

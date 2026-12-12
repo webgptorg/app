@@ -170,7 +170,7 @@ export const AuditDetailsValue = z.json();
 export const AuditDetails = z
     .unknown()
     .refine(withinAuditDetailsLimits, {
-        message: `at most ${String(MAX_AUDIT_DETAILS_BYTES)} bytes as JSON and ${String(MAX_AUDIT_DETAILS_DEPTH)} levels deep`,
+        error: `at most ${String(MAX_AUDIT_DETAILS_BYTES)} bytes as JSON and ${String(MAX_AUDIT_DETAILS_DEPTH)} levels deep`,
     })
     .pipe(z.record(z.string(), AuditDetailsValue));
 export type AuditDetails = z.infer<typeof AuditDetails>;

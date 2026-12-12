@@ -25,12 +25,14 @@ export type ChannelDefaults = Readonly<Record<RecipientRole, NotificationChannel
  * Who may hear about an event, as the recipient directory resolves it, at the event and again at send time.
  * - `project-viewers`: org owners and admins, and the people of the project's team.
  * - `project-managers`: who linked the project, and org owners, admins and team admins in its team with approved access.
+ * - `project-admins`: org owners and admins, and the admins of the project's team, whatever their access to it.
  * - `org-managers`: org owners and admins, for organization-level kinds.
  * - `person`: one user, if they are still in the organization (and, for a project, still see it).
  */
 export type Audience =
     | { readonly kind: 'project-viewers' }
     | { readonly kind: 'project-managers' }
+    | { readonly kind: 'project-admins' }
     | { readonly kind: 'org-managers' }
     | { readonly kind: 'person'; readonly userId: string };
 
@@ -77,7 +79,12 @@ export interface NotificationTiming<V extends string> {
 /** The dashboard-owned facts a line may name. `project` is null for organization-level kinds. */
 export interface NotificationPlace {
     readonly orgName: string | null;
-    readonly project: { readonly label: string; readonly hostname: string } | null;
+    readonly project: {
+        readonly label: string;
+        readonly hostname: string;
+        /** The address of whoever removed a removed project in the dashboard, from the audit log (ADR 0028). */
+        readonly removedBy?: string | null;
+    } | null;
 }
 
 /** The project's label, for lines of kinds that always have a project; empty never shows, since those rows do. */
@@ -143,6 +150,8 @@ export interface KindBase<K extends string, V extends string> {
     readonly defaults: ChannelDefaults;
     readonly timing: NotificationTiming<V>;
     readonly copy: NotificationCopy<V>;
+    /** Shown and emailed after its project was removed; every other kind's rows about it wait unseen to close. */
+    readonly outlivesProject?: boolean;
 }
 
 /** A kind the dashboard sees happen; its producer calls `notify` with an event. */

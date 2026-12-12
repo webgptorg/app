@@ -29,6 +29,7 @@ export const OPERATOR_PATHS = {
     link: '/v1/link',
     setupLink: '/v1/setup-link',
     resetOwner: '/v1/owner/reset',
+    removal: '/v1/removal',
 } as const;
 
 /** The socket cannot be served. Messages name the path and the problem, nothing else. */
@@ -154,6 +155,19 @@ function operatorRoutes(api: OperatorApi): readonly HttpRoute[] {
             headers: null,
             body: null,
             handle: async () => Response.json(await api.resetOwner()),
+        }),
+        defineHttpRoute({
+            transport: 'http',
+            method: 'POST',
+            path: OPERATOR_PATHS.removal,
+            auth: 'control',
+            permission: null,
+            rateLimit: 'control',
+            params: null,
+            query: NO_QUERY,
+            headers: null,
+            body: null,
+            handle: async () => Response.json(await api.removal()),
         }),
     ];
 }

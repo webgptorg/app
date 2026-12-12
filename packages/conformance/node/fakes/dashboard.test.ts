@@ -8,15 +8,23 @@ import {
     encodeBase64Url,
     deriveEngineId,
     generateEd25519KeyPair,
+    SIGNING_CONTEXT,
+    UNLINK_SIGNATURE_HEADER,
+    buildUnlinkRequest,
+    ed25519SignatureFromBytes,
     heartbeatPath,
+    newUnlinkNonce,
     signHeartbeat,
     signRegistration,
+    signUnlink,
+    signingInput,
+    unlinkPath,
 } from '@ptbk/protocol';
 import type { Signer } from '@ptbk/protocol';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createTestContext, post } from '../testing/context';
-import { WaitTimeout, jsonAnswer, problemAnswer, startFakeDashboard } from './dashboard';
+import { WaitTimeout, jsonAnswer, problemAnswer, startFakeDashboard, suspendedAnswer } from './dashboard';
 import type { FakeDashboard, FakeDashboardOptions } from './dashboard';
 
 const ctx = createTestContext();
@@ -256,5 +264,104 @@ describe('the fake dashboard', () => {
                 ctx.signal,
             ),
         ).rejects.toThrow('selector broke');
+    });
+});
+
+describe('the fake dashboard as the reference for unlink (ADR 0028)', () => {
+    async function registered() {
+        const target = await dashboard();
+        const key = await signer();
+        await register(target, key, target.issueLinkCode());
+        const engineId = await deriveEngineId(key.publicKey());
+        const body = (tsMs = Date.now()) =>
+            buildUnlinkRequest({
+                engineId,
+                ts: new Date(tsMs).toISOString().replace(/\.\d{3}Z$/, 'Z') as never,
+                nonce: newUnlinkNonce(ctx.random),
+            });
+        const send = async (raw: Uint8Array, signature: string) => {
+            const answer = await post(`${target.url}${unlinkPath(engineId)}`, raw, ctx.ca.certPem, {
+                [UNLINK_SIGNATURE_HEADER]: signature,
+            });
+            const parsed: unknown = answer.status === 200 ? JSON.parse(answer.body) : code(answer.body);
+            return [answer.status, parsed];
+        };
+        return { target, key, engineId, body, send, origin: new URL(target.url).origin };
+    }
+
+    it('accepts a valid unlink once, refuses its replay and then answers heartbeats with reason removed', async () => {
+        const { target, key, engineId, body, send, origin } = await registered();
+        const raw = body();
+        const signature = await signUnlink(key, origin, raw);
+        expect(await send(raw, signature)).toEqual([200, { v: 1, removed: true }]);
+        expect(await send(raw, signature)).toEqual([409, 'replayed-nonce']);
+        expect(target.unlinks.map((unlink) => unlink.verification?.kind)).toEqual(['accepted', 'accepted']);
+        expect(target.unlinks[0]?.nonce).not.toBeNull();
+        const refused = await beat(target, key, engineId, 1);
+        expect([refused.status, JSON.parse(refused.body)]).toEqual([
+            403,
+            expect.objectContaining({ code: 'engine-suspended', reason: 'removed' }),
+        ]);
+        expect(code((await register(target, key, target.issueLinkCode())).body)).toBe('engine-suspended');
+    });
+
+    it('refuses an unlink signed by another key, for another origin or under another context', async () => {
+        const { key, body, send, origin } = await registered();
+        const raw = body();
+        expect(await send(raw, await signUnlink(await signer(), origin, raw))).toEqual([401, 'bad-signature']);
+        expect(await send(raw, await signUnlink(key, 'https://app.ptbk.io', raw))).toEqual([401, 'bad-signature']);
+        expect(await send(raw, await signHeartbeat(key, raw))).toEqual([401, 'bad-signature']);
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
+        const registration = await key.sign(signingInput(SIGNING_CONTEXT.register, origin, digest));
+        expect(await send(raw, `ed25519=${ed25519SignatureFromBytes(registration)}`)).toEqual([401, 'bad-signature']);
+        expect(await send(raw, 'ed25519=nope')).toEqual([401, 'bad-signature']);
+        // None of them used the nonce up.
+        expect(await send(raw, await signUnlink(key, origin, raw))).toEqual([200, { v: 1, removed: true }]);
+    });
+
+    it('refuses a stale timestamp either way, with serverTime, and a body that is not an UnlinkRequest', async () => {
+        const { key, body, send, origin } = await registered();
+        for (const offsetMs of [-180_000, 180_000]) {
+            const raw = body(Date.now() + offsetMs);
+            expect(await send(raw, await signUnlink(key, origin, raw))).toEqual([401, 'stale-timestamp']);
+        }
+        const loose = new TextEncoder().encode('{"v":1}');
+        expect(await send(loose, await signUnlink(key, origin, loose))).toEqual([400, 'invalid-body']);
+    });
+
+    it('answers 404 for an engine it never registered, and takes scripted answers', async () => {
+        const target = await dashboard({ onUnlink: () => problemAnswer(503, 'unavailable') });
+        const key = await signer();
+        const engineId = await deriveEngineId(key.publicKey());
+        const raw = buildUnlinkRequest({
+            engineId,
+            ts: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z') as never,
+            nonce: newUnlinkNonce(ctx.random),
+        });
+        const headers = { [UNLINK_SIGNATURE_HEADER]: await signUnlink(key, new URL(target.url).origin, raw) };
+        expect((await post(`${target.url}${unlinkPath(engineId)}`, raw, ctx.ca.certPem, headers)).status).toBe(503);
+        expect(target.unlinks[0]?.verification).toBeNull();
+        const plain = await dashboard();
+        const unknown = await post(`${plain.url}${unlinkPath(engineId)}`, raw, ctx.ca.certPem, headers);
+        expect([unknown.status, code(unknown.body)]).toEqual([404, 'not-found']);
+        expect(plain.unlinks[0]?.nonce).toBe((JSON.parse(new TextDecoder().decode(raw)) as { nonce: string }).nonce);
+        expect((await post(`${plain.url}${unlinkPath(engineId)}`, 'x', ctx.ca.certPem)).status).toBe(404);
+        expect(plain.unlinks[1]?.nonce).toBeNull();
+    });
+
+    it('says why an engine is refused: removed or suspended', async () => {
+        const target = await dashboard();
+        const key = await signer();
+        await register(target, key, target.issueLinkCode());
+        const engineId = await deriveEngineId(key.publicKey());
+        target.suspend(engineId);
+        expect(JSON.parse((await beat(target, key, engineId, 1)).body)).toMatchObject({ reason: 'suspended' });
+        target.remove(engineId);
+        expect(JSON.parse((await beat(target, key, engineId, 2)).body)).toMatchObject({ reason: 'removed' });
+        target.remove('a'.repeat(26) as EngineId);
+        expect(JSON.parse(suspendedAnswer('removed').body ?? '')).toMatchObject({
+            code: 'engine-suspended',
+            reason: 'removed',
+        });
     });
 });
