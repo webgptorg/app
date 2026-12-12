@@ -17,6 +17,7 @@ import type {
     BrowserHelpRequest,
     BrowserSession,
     BrowserTab,
+    WalletSignInTarget,
 } from '../capabilities/live';
 import {
     LIVE_NAVIGATION_CHANNEL_VERSION,
@@ -58,6 +59,20 @@ export const FAKE_VIEWPORT = { width: 1280, height: 800 } as const;
 const DEFAULT_BROWSER = 'default';
 const MAX_ACKED_VIEWPORTS = 4;
 const MAX_FAKE_HISTORY = 64;
+const DESKTOP_LIMIT_MS = 120_000;
+const DESKTOP_IDLE_MS = 45_000;
+
+interface DesktopLease {
+    readonly id: LiveSessionId;
+    readonly sessionId: LiveSessionId;
+    readonly endsAt: Timestamp;
+    lastActivityAt: number;
+    frameId: LiveSessionId | null;
+    tick: number;
+    pointer: { readonly x: number; readonly y: number } | null;
+}
+
+type DesktopUnavailableReason = 'headless' | 'not-pending' | 'disabled' | 'busy';
 
 /** What the fake tab shows: a web page at an origin, or a page whose frames must never leave the engine. */
 export type FakePage =
@@ -106,6 +121,7 @@ interface TabRecord {
     readonly id: BrowserTabId;
     readonly kind: 'sign-in' | 'agent-tab';
     readonly walletOrigin?: string;
+    readonly walletTarget?: WalletSignInTarget;
     readonly browser: string;
     readonly agentId: AgentId | null;
     readonly chatId: ChatId | null;
@@ -170,9 +186,11 @@ export interface InMemoryBrowser {
     audit: (input: LiveAuditInput) => void;
     /** What a gateway session holds now, or `null` to go by its latest request; the core sets it. */
     permissionsOf: (memberId: MemberId, sessionId: SessionId) => ReadonlySet<Permission> | null;
+    readonly desktopMode: 'available' | 'headless' | null;
+    desktopLease: DesktopLease | null;
 }
 
-export function createInMemoryBrowser(): InMemoryBrowser {
+export function createInMemoryBrowser(desktopMode: InMemoryBrowser['desktopMode'] = null): InMemoryBrowser {
     return {
         tabs: new Map(),
         sessions: new Map(),
@@ -180,6 +198,8 @@ export function createInMemoryBrowser(): InMemoryBrowser {
         signInOrigins: new Set(),
         audit: () => undefined,
         permissionsOf: () => null,
+        desktopMode,
+        desktopLease: null,
     };
 }
 
@@ -292,6 +312,7 @@ function sendNavigation(session: SessionRecord, tab: TabRecord): void {
 
 function sendFrame(ctx: EngineContext, session: SessionRecord, tab: TabRecord): void {
     const channel = session.channel;
+    if (ctx.state.browser.desktopLease?.sessionId === session.id) return;
     if (channel?.version == null || !channel.visible || channel.unacked.size >= MAX_UNACKED_FRAMES) return;
     const origin = visibleOrigin(tab);
     if (origin === null) return;
@@ -382,6 +403,7 @@ function detachControl(ctx: EngineContext, tab: TabRecord): void {
 function endSession(ctx: EngineContext, session: SessionRecord, reason: LiveEndReason, by: MemberId | null): void {
     if (session.status === 'ended') return;
     const { browser } = ctx.state;
+    if (browser.desktopLease?.sessionId === session.id) browser.desktopLease = null;
     session.status = 'ended';
     session.endReason = reason;
     if (session.channel) {
@@ -430,9 +452,40 @@ function stillPermitted(browser: InMemoryBrowser, session: SessionRecord): boole
     return canSee(held, tab) && (session.mode === 'watching' || held.has('browser.control'));
 }
 
+function desktopHasWalletTarget(ctx: EngineContext, session: SessionRecord): boolean {
+    const tab = ctx.state.browser.tabs.get(session.tabId);
+    const target = tab?.walletTarget;
+    if (target === undefined || tab?.walletOrigin === undefined) return false;
+    if (target.kind === 'record') return ctx.state.wallet.records.get(target.id)?.origin === tab.walletOrigin;
+    const request = ctx.state.wallet.requests.get(target.id);
+    return request?.step === target.step && request.origin === tab.walletOrigin;
+}
+
+function desktopPermissions(permissions: ReadonlySet<Permission>): boolean {
+    return permissions.has('browser.control') && permissions.has('browser.watch') && permissions.has('wallet.manage');
+}
+
+function sweepDesktop(ctx: EngineContext, now: number): void {
+    const { browser } = ctx.state;
+    const lease = browser.desktopLease;
+    if (lease === null) return;
+    const session = browser.sessions.get(lease.sessionId);
+    if (
+        session?.status !== 'open' ||
+        session.channel?.version == null ||
+        ctx.state.members.get(session.memberId)?.role !== 'owner' ||
+        !desktopPermissions(browser.permissionsOf(session.memberId, session.gatewaySessionId) ?? session.permissions) ||
+        !desktopHasWalletTarget(ctx, session) ||
+        now >= time(lease.endsAt) ||
+        now - lease.lastActivityAt >= DESKTOP_IDLE_MS
+    )
+        browser.desktopLease = null;
+}
+
 /** Ends what ran out of time, or lost its member, its gateway session or the permission it needs. */
 export function sweepBrowser(ctx: EngineContext): void {
     const now = time(ctx.now());
+    sweepDesktop(ctx, now);
     for (const session of [...ctx.state.browser.sessions.values()]) {
         if (session.status === 'ended') continue;
         if (
@@ -474,6 +527,38 @@ function ownSession(ctx: HandlerContext, sessionId: string): SessionRecord | und
 
 function viewOwn(ctx: HandlerContext, session: SessionRecord): HandlerResult<BrowserSession> {
     return ok(sessionView(ctx.state.browser, session));
+}
+
+function walletDesktopSession(ctx: HandlerContext, id: LiveSessionId): HandlerResult<SessionRecord> {
+    if (ctx.member.role !== 'owner' || !desktopPermissions(ctx.permissions)) return fail('forbidden');
+    const session = ownSession(ctx, id);
+    if (session === undefined) return notFound('browser session');
+    return session.status === 'open' ? ok(session) : fail('browser-session-ended');
+}
+
+function desktopUnavailable(ctx: EngineContext, session: SessionRecord): DesktopUnavailableReason | null {
+    const { browser } = ctx.state;
+    if (!desktopHasWalletTarget(ctx, session)) return 'not-pending';
+    if (browser.desktopMode === null) return 'disabled';
+    if (browser.desktopMode === 'headless') return 'headless';
+    if (session.channel?.version == null || browser.desktopLease !== null || session.mode !== 'controlling')
+        return 'busy';
+    return null;
+}
+
+function desktopStatus(ctx: EngineContext, session: SessionRecord) {
+    const lease = ctx.state.browser.desktopLease;
+    if (lease?.sessionId === session.id)
+        return { state: 'active' as const, reason: null, leaseId: lease.id, endsAt: lease.endsAt };
+    const reason = desktopUnavailable(ctx, session);
+    return reason === null
+        ? { state: 'available' as const, reason: null, leaseId: null, endsAt: null }
+        : { state: 'unavailable' as const, reason, leaseId: null, endsAt: null };
+}
+
+function ownDesktopLease(ctx: EngineContext, id: LiveSessionId, leaseId: string): DesktopLease | null {
+    const lease = ctx.state.browser.desktopLease;
+    return lease?.sessionId === id && lease.id === leaseId ? lease : null;
 }
 
 /** The Wallet's login and request origins and those the owner added: where a remote sign-in may go. */
@@ -550,7 +635,12 @@ type LiveRoute =
     | 'endBrowserSession'
     | 'listBrowserHelpRequests'
     | 'getBrowserHelpRequest'
-    | 'dismissBrowserHelpRequest';
+    | 'dismissBrowserHelpRequest'
+    | 'getWalletDesktop'
+    | 'startWalletDesktop'
+    | 'endWalletDesktop'
+    | 'getWalletDesktopFrame'
+    | 'sendWalletDesktopInput';
 
 /** Every browser route first ends what ran out, so a request never sees a session past its time. */
 function swept<Request, Result>(
@@ -594,7 +684,7 @@ export const LIVE_HANDLERS: Pick<Handlers, LiveRoute> = {
         const tab: TabRecord = {
             id: ctx.newId(BrowserTabId, 'tab'),
             kind: 'sign-in',
-            ...(body.wallet ? { walletOrigin: body.origin } : {}),
+            ...(body.wallet ? { walletOrigin: body.origin, walletTarget: body.wallet } : {}),
             browser: DEFAULT_BROWSER,
             agentId: null,
             chatId: null,
@@ -665,6 +755,7 @@ export const LIVE_HANDLERS: Pick<Handlers, LiveRoute> = {
         if (!session) return notFound('browser session');
         const tab = ctx.state.browser.tabs.get(session.tabId);
         if (session.status === 'ended' || !tab) return fail('browser-session-ended');
+        if (ctx.state.browser.desktopLease?.sessionId === session.id) return fail('browser-busy');
         if (tab.controller !== session.id) return viewOwn(ctx, session);
         if (tab.kind === 'sign-in') {
             if (tab.walletOrigin && visibleOrigin(tab) !== tab.walletOrigin) return fail('wallet-sign-in-incomplete');
@@ -708,6 +799,70 @@ export const LIVE_HANDLERS: Pick<Handlers, LiveRoute> = {
             tabChanged(ctx, tab);
         }
         return ok(ctx.state.browser.helpRequests.get(request.id) ?? request);
+    }),
+    getWalletDesktop: swept(({ params }, ctx) => {
+        const found = walletDesktopSession(ctx, params.sessionId);
+        return found.kind === 'problem' ? found : ok(desktopStatus(ctx, found.data));
+    }),
+    startWalletDesktop: swept(({ params }, ctx) => {
+        const found = walletDesktopSession(ctx, params.sessionId);
+        if (found.kind === 'problem') return found;
+        if (found.data.channel?.version == null) return fail('browser-busy');
+        const reason = desktopUnavailable(ctx, found.data);
+        if (reason !== null) return fail(reason === 'busy' ? 'browser-busy' : 'unavailable');
+        const now = time(ctx.now());
+        found.data.lastInputAt = now;
+        ctx.state.browser.desktopLease = {
+            id: ctx.newId(LiveSessionId, 'desktop'),
+            sessionId: found.data.id,
+            endsAt: at(Math.min(now + DESKTOP_LIMIT_MS, time(found.data.endsAt))),
+            lastActivityAt: now,
+            frameId: null,
+            tick: 0,
+            pointer: null,
+        };
+        return ok(desktopStatus(ctx, found.data));
+    }),
+    endWalletDesktop: swept(({ params }, ctx) => {
+        const found = walletDesktopSession(ctx, params.sessionId);
+        if (found.kind === 'problem') return found;
+        if (ownDesktopLease(ctx, params.sessionId, params.leaseId) === null) return notFound('desktop lease');
+        ctx.state.browser.desktopLease = null;
+        return ok(desktopStatus(ctx, found.data));
+    }),
+    getWalletDesktopFrame: swept(({ params }, ctx) => {
+        const found = walletDesktopSession(ctx, params.sessionId);
+        if (found.kind === 'problem') return found;
+        const lease = ownDesktopLease(ctx, params.sessionId, params.leaseId);
+        if (lease === null) return notFound('desktop lease');
+        lease.frameId = ctx.newId(LiveSessionId, 'desktop-frame');
+        lease.lastActivityAt = time(ctx.now());
+        found.data.lastInputAt = lease.lastActivityAt;
+        const bytes = renderFakeFrame({ origin: 'desktop', tick: ++lease.tick, pointer: lease.pointer, typed: 0 });
+        return ok({
+            id: lease.frameId,
+            width: FAKE_FRAME_WIDTH,
+            height: FAKE_FRAME_HEIGHT,
+            mimeType: 'image/png' as const,
+            data: btoa(String.fromCharCode(...bytes)),
+        });
+    }),
+    sendWalletDesktopInput: swept(({ params, body }, ctx) => {
+        const found = walletDesktopSession(ctx, params.sessionId);
+        if (found.kind === 'problem') return found;
+        const lease = ownDesktopLease(ctx, params.sessionId, params.leaseId);
+        if (lease === null) return notFound('desktop lease');
+        if (body.frameId !== lease.frameId) return fail('browser-busy');
+        const input = body.input;
+        if (input.op === 'click') {
+            if (input.x >= FAKE_FRAME_WIDTH || input.y >= FAKE_FRAME_HEIGHT)
+                return invalid('body.input', 'Outside the desktop frame.');
+            lease.pointer = { x: input.x, y: input.y };
+        }
+        // Keep no typed characters or keys. Desktop input is not a Wallet completion signal or tab input.
+        lease.lastActivityAt = time(ctx.now());
+        found.data.lastInputAt = lease.lastActivityAt;
+        return ok({ accepted: true as const });
     }),
 };
 
@@ -756,6 +911,7 @@ function receiveInput(
         return;
     }
     if (
+        ctx.state.browser.desktopLease?.sessionId === session.id ||
         visibleOrigin(tab) === null ||
         (frame !== undefined &&
             (!channel.visible || frame <= channel.invalidThroughSeq || channel.acked.get(frame) !== tab.viewRevision))
@@ -980,6 +1136,7 @@ export function attachLiveChannel(
                 // A reload attaches again within the attach window; a closed page frees its place and, if it was
                 // controlling, hands the tab back to the agent instead of pausing it until the idle limit.
                 session.channel = null;
+                if (browser.desktopLease?.sessionId === session.id) browser.desktopLease = null;
                 session.attached = false;
                 session.attachBy = at(time(ctx.now()) + LIVE_SESSION_ATTACH_MS);
             },

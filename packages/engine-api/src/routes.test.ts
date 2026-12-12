@@ -77,6 +77,7 @@ const CAPABILITY_BY_PATH = [
     ['/settings/dashboard-removals', KNOWN_CAPABILITIES.accessRequests],
     ['/chats/{chatId}/live-audio', RESERVED_CAPABILITIES.liveAudio],
     ['/browser-sessions', KNOWN_CAPABILITIES.browserTab],
+    ['/live-sessions/{sessionId}/desktop', KNOWN_CAPABILITIES.walletDesktop],
     ['/browser-tabs', KNOWN_CAPABILITIES.browserTab],
     ['/browser-help-requests', KNOWN_CAPABILITIES.browserTab],
     ['/onboarding', KNOWN_CAPABILITIES.onboarding],

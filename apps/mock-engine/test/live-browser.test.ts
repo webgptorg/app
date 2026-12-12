@@ -3,9 +3,11 @@ import type { IncomingMessage } from 'node:http';
 import {
     BrowserTabId,
     ENGINE_API_PREFIX,
+    ENGINE_API_ROUTE_LIST,
     KNOWN_CAPABILITIES,
     LIVE_CHANNEL_SUBPROTOCOL,
     LiveEngineMessage,
+    WalletDesktopFrame,
     decodeLiveMedia,
 } from '@ptbk/engine-api';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -27,8 +29,8 @@ afterEach(async () => {
     }
 });
 
-async function start(liveBrowser = true) {
-    const harness = await createApiHarness({ liveBrowser });
+async function start(liveBrowser = true, walletDesktop?: 'available' | 'headless') {
+    const harness = await createApiHarness({ liveBrowser, ...(walletDesktop === undefined ? {} : { walletDesktop }) });
     harnesses.push(harness);
     const cookie = harness.signIn({ memberId: harness.ownerId() });
     return { harness, cookie, owner: harness.client(cookie) };
@@ -151,6 +153,87 @@ async function watchStartupTab(harness: ApiHarness, cookie: string) {
     if (watched.kind !== 'ok') throw new Error(watched.problem.code);
     return watched.data;
 }
+
+describe('Wallet desktop through the gateway', () => {
+    it.each(['available', 'headless'] as const)(
+        'serves the %s desktop contract without the legacy computer page',
+        async (mode) => {
+            const { harness, cookie, owner } = await start(false, mode);
+            const [engine, wallet] = await Promise.all([owner.engine.get(signal()), owner.wallet.get(signal())]);
+            expect(engine.kind === 'ok' && engine.data.capabilities).toContainEqual(KNOWN_CAPABILITIES.walletDesktop);
+            expect(engine.kind === 'ok' && engine.data.capabilities).not.toContainEqual(KNOWN_CAPABILITIES.browserTab);
+            const request = wallet.kind === 'ok' ? wallet.data.pending[0] : undefined;
+            if (request === undefined) throw new Error('expected a seeded Wallet request');
+            const openedSession = await owner.browser.openSignIn(
+                {
+                    browser: null,
+                    origin: request.origin,
+                    wallet: { kind: 'request', id: request.id, step: request.step },
+                },
+                signal(),
+            );
+            if (openedSession.kind !== 'ok') throw new Error(openedSession.problem.code);
+            const { id } = openedSession.data;
+            const channel = await opened(harness, id, { cookie });
+            try {
+                channel.send({ type: 'hello', versions: [1] });
+                await channel.until((event) => event.kind === 'text' && event.message.type === 'hello');
+                const read = await owner.walletDesktop.status(id, signal());
+                if (mode === 'headless') {
+                    expect(read).toMatchObject({ kind: 'ok', data: { state: 'unavailable', reason: 'headless' } });
+                    expect(await owner.walletDesktop.start(id, signal())).toMatchObject({
+                        kind: 'problem',
+                        problem: { code: 'unavailable' },
+                    });
+                    return;
+                }
+                expect(read).toMatchObject({ kind: 'ok', data: { state: 'available' } });
+                const claimed = await owner.walletDesktop.start(id, signal());
+                if (claimed.kind !== 'ok' || claimed.data.state !== 'active') throw new Error('no desktop lease');
+                const { leaseId } = claimed.data;
+                const framePath = `${HARNESS_ORIGIN}${ENGINE_API_PREFIX}/live-sessions/${id}/desktop/${leaseId}/frame`;
+                const response = await harness.fetch(cookie)(framePath);
+                expect(response.headers.get('cache-control')).toBe('no-store');
+                const frame = WalletDesktopFrame.parse(await response.json());
+                expect(frame.data).toMatch(/^iVBOR/);
+                expect(
+                    await owner.walletDesktop.input(
+                        id,
+                        leaseId,
+                        {
+                            frameId: frame.id,
+                            input: { op: 'type', text: 'private-test-input' },
+                        },
+                        signal(),
+                    ),
+                ).toMatchObject({ kind: 'ok', data: { accepted: true } });
+                const otherCookie = harness.signIn({ memberId: harness.ownerId() });
+                const crossSession = await harness.fetch(otherCookie)(framePath);
+                expect(crossSession.status).toBe(404);
+                await crossSession.arrayBuffer();
+                expect(await owner.walletDesktop.end(id, leaseId, signal())).toMatchObject({
+                    kind: 'ok',
+                    data: { state: 'available' },
+                });
+                expect(await owner.browser.getSession(id, signal())).toMatchObject({
+                    kind: 'ok',
+                    data: { id, status: 'open', tabId: openedSession.data.tabId },
+                });
+                const walletAfter = await owner.wallet.get(signal());
+                expect(
+                    walletAfter.kind === 'ok' &&
+                        walletAfter.data.pending.some((item) => item.id === request.id && item.step === request.step),
+                ).toBe(true);
+                for (const route of ENGINE_API_ROUTE_LIST.filter(
+                    ({ capability }) => capability?.id === KNOWN_CAPABILITIES.walletDesktop.id,
+                ))
+                    expect(harness.recorder.answered.has(route.id), route.id).toBe(true);
+            } finally {
+                channel.ws.close();
+            }
+        },
+    );
+});
 
 describe('the live browser without MOCK_LIVE_BROWSER', () => {
     it('is not advertised, and its routes and channel answer 404 capability-not-supported', async () => {

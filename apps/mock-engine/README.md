@@ -83,7 +83,7 @@ The engine API is not reimplemented here. `@ptbk/engine-api/in-memory`'s core ho
 | `PUT /__mock/updates`                     | `updates@1` levers (M-14), any of `{ uiRelease: { version, delayS? } \| null, uiStoreFailing, engineLatest: version \| null }`. Without `PTBK_UI_RELEASE_URL` the core checks a fake release store: `uiRelease` publishes one newer release, eligible `delayS` seconds from now on the engine's clock, `uiStoreFailing` makes every check `unavailable`; both are 400 while the real store is in use. `engineLatest` reports a newer engine with `update.command` `npm install --global ptbk@<version>`. 204 |
 | `POST /__mock/updates/check`              | One scheduled UI check now, without the check-now rate limit; under `manual` the owner's approval. Answers the `UiUpdateCheck`                                                                                                                                                                                                                                                                                                                                                                               |
 
-Startup fails with `NODE_ENV=production` when `MOCK_CONTROL`, `MOCK_DEV_LOGIN`, `MOCK_LIVE_BROWSER`, `MOCK_VOICE` or `MOCK_UI_FAKE_PROVENANCE` is enabled, or `PTBK_CONFORMANCE_TRUST_FILE` is set.
+Startup fails with `NODE_ENV=production` when `MOCK_CONTROL`, `MOCK_DEV_LOGIN`, `MOCK_LIVE_BROWSER`, `MOCK_WALLET_DESKTOP`, `MOCK_VOICE` or `MOCK_UI_FAKE_PROVENANCE` is enabled, or `PTBK_CONFORMANCE_TRUST_FILE` is set.
 
 `mock-engine conformance-session --subject owner` (or `--subject member --permissions a,b`), run with the engine's environment, prints `{"cookie":"<name>=<value>"}` for the conformance harness (`--engine-session-cmd`): the mock's version of the command a real engine's conformance build ships ([launch contract](../../docs/engine-integration/identity-and-registration.md#conformance-sessions)). The mock keeps sessions in memory, so the command asks the running engine's control listener and needs `MOCK_CONTROL=enabled`.
 
@@ -110,6 +110,8 @@ Through the tunnel every `/__mock/*` route is 404, as before.
 - **Timers**: the engine calls the core's `browserTick()` every 500 ms on its clock, which ends sessions past their attach deadline, time or idle limit and paces the screencast.
 - **Policy**: `browser.watch` for every role (a member watches only tabs of work they can see); `browser.control` stays with the owner. The core asks the session store what each gateway session holds on every sweep, so a role change that takes `browser.control` ends a controller's session with `revoked` at once.
 - **Levers** on the control listener, above: open a tab, raise a help request, move the tab, end a session early.
+
+For Wallet desktop testing, set `MOCK_WALLET_DESKTOP=available` for a fake desktop, or `MOCK_WALLET_DESKTOP=headless` for an engine without a graphical desktop. Either setting advertises `wallet@1`, `wallet-sign-in@1` and `wallet-desktop@1` without enabling general agent-tab watching. No real desktop, OS dialog or credentials are used. With seeded Wallet requests or saved logins, owners can exercise the same passkey-gated lease and return to the same live Wallet tab. With the default `disabled`, the capability is not advertised.
 
 ## Registration and heartbeat (M-06)
 

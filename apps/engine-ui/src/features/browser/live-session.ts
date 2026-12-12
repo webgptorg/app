@@ -402,6 +402,7 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
                 if (drawer !== target) return;
                 drawer = null;
                 shownFrame = null;
+                if (view.hasFrame) set({ hasFrame: false, frameViewport: null });
                 sendView();
             };
         },

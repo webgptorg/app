@@ -155,7 +155,7 @@ const BROWSER_ROUTES: readonly (readonly ['GET' | 'POST', RegExp, number, Call])
 ];
 
 /** The routes the visited pages call, with the success status the contract gives each; anything else answers 404. */
-const ROUTES: readonly (readonly ['GET' | 'POST' | 'PUT' | 'PATCH', RegExp, number, Call])[] = [
+const ROUTES: readonly (readonly ['GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', RegExp, number, Call])[] = [
     ['GET', /^\/project-brief$/, 200, (api, _, __, ___, signal) => api.projectBrief.get(signal)],
     ['POST', /^\/project-brief\/refresh$/, 200, (api, _, __, ___, signal) => api.projectBrief.refresh(signal)],
     [
@@ -293,6 +293,37 @@ const ROUTES: readonly (readonly ['GET' | 'POST' | 'PUT' | 'PATCH', RegExp, numb
         (api, _, query, __, signal) => api.members.listInvites(Object.fromEntries(query), signal),
     ],
     ...BROWSER_ROUTES,
+    [
+        'GET',
+        /^\/live-sessions\/([\w-]+)\/desktop$/,
+        200,
+        (api, match, _, __, signal) => api.walletDesktop.status(liveSessionId(match), signal),
+    ],
+    [
+        'POST',
+        /^\/live-sessions\/([\w-]+)\/desktop$/,
+        200,
+        (api, match, _, __, signal) => api.walletDesktop.start(liveSessionId(match), signal),
+    ],
+    [
+        'DELETE',
+        /^\/live-sessions\/([\w-]+)\/desktop\/([\w-]+)$/,
+        200,
+        (api, match, _, __, signal) => api.walletDesktop.end(liveSessionId(match), match[2] ?? '', signal),
+    ],
+    [
+        'GET',
+        /^\/live-sessions\/([\w-]+)\/desktop\/([\w-]+)\/frame$/,
+        200,
+        (api, match, _, __, signal) => api.walletDesktop.frame(liveSessionId(match), match[2] ?? '', signal),
+    ],
+    [
+        'POST',
+        /^\/live-sessions\/([\w-]+)\/desktop\/([\w-]+)\/input$/,
+        200,
+        (api, match, _, body, signal) =>
+            api.walletDesktop.input(liveSessionId(match), match[2] ?? '', body as never, signal),
+    ],
     ['GET', /^\/wallet$/, 200, (api, _, __, ___, signal) => api.wallet.get(signal)],
     ['POST', /^\/wallet\/records$/, 200, (api, _, __, body, signal) => api.wallet.add(body as never, signal)],
     [
@@ -1051,6 +1082,7 @@ export async function routeFakeEngineApi(
         readonly liveBrowser?: boolean;
         /** Links the engine to a dashboard, which brings "Report a problem". */
         readonly dashboardUrl?: string;
+        readonly walletDesktop?: 'available' | 'headless';
     } = {},
 ): Promise<InMemoryEngineController> {
     const engine = createInMemoryEngine({
@@ -1059,6 +1091,7 @@ export async function routeFakeEngineApi(
             ...(options.capabilities ?? [...DEFAULT_CAPABILITIES, KNOWN_CAPABILITIES.fileScanning]),
             ...(options.liveBrowser === true ? [KNOWN_CAPABILITIES.browserTab] : []),
         ],
+        ...(options.walletDesktop === undefined ? {} : { walletDesktop: options.walletDesktop }),
         ...(options.member === undefined ? {} : { member: options.member }),
         seed: {
             activity: [...FAKE_ACTIVITY],
@@ -1218,7 +1251,8 @@ export async function routeFakeEngineApi(
         for (const [method, pattern, status, call] of ROUTES) {
             const match = pattern.exec(path);
             if (request.method() === method && match !== null) {
-                const body: unknown = method === 'GET' ? undefined : (request.postDataJSON() as unknown);
+                const body: unknown =
+                    method === 'GET' || method === 'DELETE' ? undefined : (request.postDataJSON() as unknown);
                 await fulfil(route, await call(engineApi, match, url.searchParams, body ?? {}, signal), status);
                 return;
             }
