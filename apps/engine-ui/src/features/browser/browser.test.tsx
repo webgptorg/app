@@ -1,5 +1,5 @@
 import { KNOWN_CAPABILITIES } from '@ptbk/engine-api';
-import { DEFAULT_CAPABILITIES } from '@ptbk/engine-api/in-memory';
+import { createDemoSeed, DEFAULT_CAPABILITIES } from '@ptbk/engine-api/in-memory';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -54,7 +54,61 @@ async function takeOverFromHome(engine: LiveBrowserTestEngine, options: RenderWi
 }
 
 describe('the live browser', () => {
-    it('opens a dedicated window without starting a second channel, and ends its session when closed', async () => {
+    it('places an offered tab exactly once inside the running chat and makes its history read-only after hand-back', async () => {
+        const chatId = 'chat-review';
+        const engine = createLiveBrowserTestEngine({
+            seed: {
+                agents: [{ id: 'ada', source: 'Ada\nPERSONA Research' }],
+                chats: [
+                    {
+                        id: chatId,
+                        title: 'Review form',
+                        createdAt: AT,
+                        entries: [
+                            { type: 'message', author: { kind: 'agent', key: 'ada' }, content: 'I opened the form.' },
+                        ],
+                    },
+                ],
+            },
+        });
+        const tab = engine.controller.openAgentTab({ chatId, agentId: 'ada', origin: SITE });
+        const control = vi.spyOn(engine.client.browser, 'control');
+        const { router, user } = render(engine, { path: `/chats/${chatId}` });
+        const history = await screen.findByRole('region', { name: 'Messages' });
+        expect(within(history).getByText('I opened the form.')).toBeDefined();
+        const request = engine.controller.requestBrowserHelp(tab.id, {
+            reason: 'confirmation',
+            message: 'Please review this unsent form.',
+        });
+        await within(history).findByText('Please review this unsent form.');
+        const take = await within(history).findByRole('button', { name: 'Take over' });
+        expect(screen.getAllByRole('button', { name: 'Take over' })).toHaveLength(1);
+        expect(control).not.toHaveBeenCalled();
+        await user.click(take);
+        expect(control).toHaveBeenCalledWith(tab.id, expect.anything(), { expectedRequestId: request.id });
+        await user.click(await screen.findByRole('button', { name: 'Hand back to agent' }));
+        await router.navigate({ to: '/chats/$chatId', params: { chatId } });
+        const reopened = await screen.findByRole('region', { name: 'Messages' });
+        expect(await within(reopened).findByText('Handed back to the agent')).toBeDefined();
+        expect(within(reopened).queryByRole('button', { name: 'Take over' })).toBeNull();
+    });
+
+    it('lets the owner initiate takeover of a running tab directly in the task detail', async () => {
+        const engine = createLiveBrowserTestEngine({ seed: createDemoSeed(new Date(AT)) });
+        const tab = engine.controller.openAgentTab({ taskId: 'task-weekly-report', origin: SITE });
+        engine.controller.openAgentTab({ taskId: 'task-other', origin: OTHER });
+        const control = vi.spyOn(engine.client.browser, 'control');
+        const { user } = render(engine, { path: '/tasks/task-weekly-report' });
+        const tabs = await screen.findByRole('list', { name: "Agent's browser" });
+        expect(within(tabs).getByText('on shop.example')).toBeDefined();
+        expect(within(tabs).queryByText('on elsewhere.example')).toBeNull();
+        expect(control).not.toHaveBeenCalled();
+        await user.click(within(tabs).getByRole('button', { name: 'Take over' }));
+        expect(await screen.findByText("You're in control")).toBeDefined();
+        expect(engine.controller.getBrowserTab(tab.id)?.agentState).toBe('paused');
+    });
+
+    it('opens a dedicated window without starting a second channel or binding close to giving up', async () => {
         const { engine, tab } = engineWithHelp();
         let closeWindow: (() => void) | undefined;
         const popup = {
@@ -76,14 +130,10 @@ describe('the live browser', () => {
         expect(router.state.location.pathname).toBe('/');
         expect(engine.channels()).toBe(0);
         expect(engine.controller.getBrowserTab(tab.id)?.agentState).toBe('paused');
-        expect(closeWindow).toBeDefined();
-        closeWindow?.();
-        await waitFor(() => {
-            expect(engine.controller.getBrowserTab(tab.id)?.agentState).toBe('working');
-        });
+        expect(closeWindow).toBeUndefined();
     });
 
-    it('cancels the opened session if its reserved window closes before the response', async () => {
+    it('does not open a stale window or give up a control session if its reserved window closes before the response', async () => {
         const { engine, tab } = engineWithHelp();
         const original = engine.client.browser.control.bind(engine.client.browser);
         const opened = Promise.withResolvers<null>();
@@ -99,9 +149,9 @@ describe('the live browser', () => {
         popup.closed = true;
         opened.resolve(null);
         await waitFor(() => {
-            expect(closeSession).toHaveBeenCalledOnce();
-            expect(engine.controller.getBrowserTab(tab.id)?.agentState).toBe('working');
+            expect(engine.controller.getBrowserTab(tab.id)?.agentState).toBe('paused');
         });
+        expect(closeSession).not.toHaveBeenCalled();
         expect(popup.show).not.toHaveBeenCalled();
         expect(engine.channels()).toBe(0);
         expect(router.state.location.pathname).toBe('/');
@@ -351,7 +401,7 @@ describe('the live browser', () => {
 
     it.each([
         ['expired', 'The session reached its 10-minute limit.'],
-        ['idle', 'The session ended after 2 minutes without input. The agent has the tab again.'],
+        ['idle', 'The session ended after 2 minutes without input.'],
     ] as const)('says why the session ended: %s', async (what, text) => {
         const { engine } = engineWithHelp();
         const { router } = await takeOverFromHome(engine);
@@ -393,7 +443,7 @@ describe('the live browser', () => {
         await router.navigate({ to: '/' });
         const again = (await screen.findByText(/You're controlling the agent's browser/)).closest('[role="status"]');
         if (!(again instanceof HTMLElement)) throw new Error('no indicator');
-        await user.click(within(again).getByRole('button', { name: 'End' }));
+        await user.click(within(again).getByRole('button', { name: 'Give up control' }));
         await waitFor(() => {
             expect(screen.queryByText(/You're controlling the agent's browser/)).toBeNull();
         });
@@ -401,12 +451,42 @@ describe('the live browser', () => {
     });
 
     it('ends the session from the overflow menu', async () => {
-        const { engine, tab } = engineWithHelp();
+        const { engine, tab, help } = engineWithHelp();
         const { user } = await takeOverFromHome(engine);
         await user.click(screen.getByRole('button', { name: 'More browser actions' }));
-        await user.click(await screen.findByRole('menuitem', { name: 'End session' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Give up control' }));
         expect(await screen.findByText('The session ended.')).toBeDefined();
         expect(engine.controller.getBrowserTab(tab.id)?.participants).toBe(0);
+        const outcome = await engine.client.browser.getHelpRequest(help.id, AbortSignal.timeout(1_000));
+        expect(outcome).toMatchObject({ kind: 'ok', data: { resolution: { outcome: 'ended' } } });
+    });
+
+    it('can take back the same waiting handoff after its previous viewer goes idle', async () => {
+        const { engine, tab, help } = engineWithHelp();
+        const { router, user } = await takeOverFromHome(engine);
+        const sessionId = router.state.location.pathname.split('/').at(-1);
+        if (sessionId === undefined) throw new Error('no controlling session');
+        expect(engine.controller.elapseBrowserSession(sessionId, 'idle')).toBe(true);
+        const take = await screen.findByRole('button', { name: 'Take control' });
+        expect(engine.controller.getBrowserTab(tab.id)).toMatchObject({
+            agentState: 'waiting',
+            helpRequestId: help.id,
+        });
+        await user.click(take);
+        expect(await screen.findByText("You're in control")).toBeDefined();
+        expect(router.state.location.pathname).not.toContain(sessionId);
+        expect(engine.controller.getBrowserTab(tab.id)).toMatchObject({ agentState: 'paused', helpRequestId: help.id });
+    });
+
+    it('does not report a give-up when the engine refuses to return control', async () => {
+        const { engine, tab } = engineWithHelp();
+        vi.spyOn(engine.client.browser, 'end').mockImplementationOnce(() => problemResponse('browser-busy'));
+        const { user } = await takeOverFromHome(engine);
+        await user.click(screen.getByRole('button', { name: 'More browser actions' }));
+        await user.click(await screen.findByRole('menuitem', { name: 'Give up control' }));
+        expect(await screen.findByText(/Could not confirm that control was returned/)).toBeDefined();
+        expect(screen.getByText("You're in control")).toBeDefined();
+        expect(engine.controller.getBrowserTab(tab.id)?.agentState).toBe('paused');
     });
 
     it('reattaches to a session after a reload and takes control after the passkey', async () => {

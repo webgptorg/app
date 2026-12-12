@@ -38,6 +38,15 @@ describe('parseReferences', () => {
         ]);
     });
 
+    it('resolves braced Book agent names without mistaking an unknown agent for a task', () => {
+        expect(parseReferences('+@{Lead bot}', index)).toEqual([
+            { kind: 'agent', key: 'agent-lead', name: 'Lead bot', text: '@{Lead bot}', addressed: true },
+        ]);
+        expect(parseReferences('@{Napsat text na web}', index)).toEqual([
+            { kind: 'text', text: '@{Napsat text na web}' },
+        ]);
+    });
+
     it.each([
         ['an unknown agent', '@Nobody here'],
         ['an e-mail address', 'mail copywriter@Copywriter.cz'],

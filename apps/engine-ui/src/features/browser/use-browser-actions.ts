@@ -1,5 +1,5 @@
-import { BrowserOrigin, BrowserTabId, LiveSessionId, WalletSignInTarget } from '@ptbk/engine-api';
-import type { BrowserHelpRequestId, ProblemCode, ReadBrowserSession } from '@ptbk/engine-api';
+import { BrowserHelpRequestId, BrowserOrigin, BrowserTabId, LiveSessionId, WalletSignInTarget } from '@ptbk/engine-api';
+import type { ProblemCode, ReadBrowserSession } from '@ptbk/engine-api';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { useCallback, useRef } from 'react';
 
@@ -29,6 +29,7 @@ export const SIGN_IN_ACTION = 'browser.sign-in';
 const PROBLEM_MESSAGES: Partial<Record<ProblemCode, () => string>> = {
     'browser-tab-full': m.browser_error_tab_full,
     'browser-tab-controlled': m.browser_error_tab_controlled,
+    'browser-help-resolved': m.browser_help_no_longer_available,
     'browser-busy': m.browser_error_busy,
     'wallet-sign-in-incomplete': m.browser_finish_sign_in,
     'browser-origin-refused': m.browser_error_origin_refused,
@@ -51,7 +52,10 @@ function parsed<Value>(schema: { safeParse: (value: unknown) => { data?: Value }
 export const RERUN = {
     controlTab: (data: unknown) => {
         const tabId = parsed(BrowserTabId, data, 'tabId');
-        return tabId === undefined ? undefined : { tabId };
+        if (tabId === undefined || typeof data !== 'object' || data === null) return undefined;
+        if (!('expectedRequestId' in data)) return { tabId };
+        const expectedRequestId = parsed(BrowserHelpRequestId, data, 'expectedRequestId');
+        return expectedRequestId === undefined ? undefined : { tabId, expectedRequestId };
     },
     takeControl: (data: unknown) => {
         const sessionId = parsed(LiveSessionId, data, 'sessionId');
@@ -81,13 +85,14 @@ function useShowSession(): (opened: ReadBrowserSession, reserved?: LiveBrowserPo
             };
             // A close while the request was in flight is a cancellation, not a reason to reopen the session.
             if (reserved?.closed === true) {
-                endOpened();
+                if (opened.kind === 'sign-in') endOpened();
                 return;
             }
             const popup = alreadyInWindow ? null : reserved === undefined ? windows?.open(opened.id) : reserved;
             if (popup != null) {
                 if (reserved !== undefined) popup.show(opened.id);
-                popup.onClose(endOpened);
+                // Closing an ordinary viewer detaches its channel. Only the explicit End action gives up control.
+                if (opened.kind === 'sign-in') popup.onClose(endOpened);
                 return;
             }
             const current = sessions.current();
@@ -96,7 +101,9 @@ function useShowSession(): (opened: ReadBrowserSession, reserved?: LiveBrowserPo
             } else if (desktopLiveBrowserBridge(browser) === undefined) {
                 // On desktop, wait for the viewer route: native IPC checks the sender's exact session path.
                 const openChannel = createAppLiveChannels(browser);
-                sessions.show(createLiveSession({ engineApi, openChannel }, opened));
+                sessions.show(createLiveSession({ engineApi, openChannel }, opened), {
+                    end: current?.getView().session.kind === 'sign-in',
+                });
             }
             void navigate({
                 to: '/browser/$sessionId',
@@ -142,6 +149,10 @@ interface TabInput {
     readonly tabId: BrowserTabId;
 }
 
+interface ControlTabInput extends TabInput {
+    readonly expectedRequestId?: BrowserHelpRequestId;
+}
+
 interface SignInInput {
     readonly origin: string;
     readonly wallet?: WalletSignInTarget;
@@ -169,22 +180,32 @@ export function useWatchTab() {
 /** The one click on a help request: control of the tab (step-up), which answers its open help request. */
 export function useControlTab() {
     const engineApi = useEngineApi();
-    const launch = useViewerLaunch<TabInput>();
+    const launch = useViewerLaunch<ControlTabInput>();
     const mutation = useStepUpAwareMutation({
-        mutationFn: (input: TabInput) =>
-            launch.request(input, async () => unwrap(await engineApi.browser.control(input.tabId, signal()))),
+        mutationFn: (input: ControlTabInput) =>
+            launch.request(input, async () =>
+                unwrap(
+                    await engineApi.browser.control(
+                        input.tabId,
+                        signal(),
+                        input.expectedRequestId === undefined
+                            ? undefined
+                            : { expectedRequestId: input.expectedRequestId },
+                    ),
+                ),
+            ),
         invalidates: INVALIDATES,
         errorMessage: problemMessage,
         onSuccess: launch.open,
         resumeAs: {
             action: CONTROL_TAB_ACTION,
-            data: ({ tabId }) => ({ tabId }),
+            data: (input) => input,
             rerun: RERUN.controlTab,
         },
     });
     return {
         ...mutation,
-        mutate: (input: TabInput) => {
+        mutate: (input: ControlTabInput) => {
             launch.reserve(input);
             mutation.mutate(input);
         },

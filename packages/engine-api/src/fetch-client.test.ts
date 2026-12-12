@@ -159,6 +159,30 @@ async function collect<T>(items: AsyncIterable<T>): Promise<T[]> {
 const signal = (): AbortSignal => new AbortController().signal;
 
 describe('createFetchEngineApiClient', () => {
+    it('reads the project brief tolerantly and sends the exact shown timestamp to discuss', async () => {
+        const at = '2026-12-10T18:21:18+01:00';
+        const text = '**Still shipping.**';
+        const { client, calls } = setup(({ url }) => {
+            if (url.endsWith('/refresh')) return json({ accepted: true, extra: true });
+            if (url.endsWith('/discuss')) return json({ chatId: 'Discuss the brief', extra: true });
+            return json({ brief: { at, text, extra: true }, generating: false, extra: true });
+        });
+        expect(await client.projectBrief.get(signal())).toEqual({
+            kind: 'ok',
+            data: { brief: { at, text }, generating: false },
+        });
+        expect(await client.projectBrief.refresh(signal())).toEqual({ kind: 'ok', data: { accepted: true } });
+        expect(await client.projectBrief.discuss({ at }, signal())).toEqual({
+            kind: 'ok',
+            data: { chatId: 'Discuss the brief' },
+        });
+        expect(calls.map(({ url, init }) => [url, init.method, init.body])).toEqual([
+            [`${BASE_URL}${ENGINE_API_PREFIX}/project-brief`, 'GET', null],
+            [`${BASE_URL}${ENGINE_API_PREFIX}/project-brief/refresh`, 'POST', null],
+            [`${BASE_URL}${ENGINE_API_PREFIX}/project-brief/discuss`, 'POST', JSON.stringify({ at })],
+        ]);
+    });
+
     it('sends a same-origin request and returns validated data', async () => {
         const { client, calls } = setup(() => json(agent));
         const response = await client.agents.get(AgentId.parse('a1'), signal());

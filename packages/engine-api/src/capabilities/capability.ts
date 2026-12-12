@@ -17,6 +17,8 @@ export const KNOWN_CAPABILITIES = {
     /** The engine's task inventory: definitions, occurrences and relations, read-only. */
     tasks: { id: 'tasks', version: 1 },
     files: { id: 'files', version: 1 },
+    /** Attach a member's uploads to saved chat messages, even without the full Files inventory. */
+    chatAttachments: { id: 'chat-attachments', version: 1 },
     triggers: { id: 'triggers', version: 1 },
     integrations: { id: 'integrations', version: 1 },
     /** Test conversations against an unsaved book; an engine without it simply has no live test chat in the editor. */
@@ -89,6 +91,8 @@ export const KNOWN_CAPABILITIES = {
      * for sending those counts in the heartbeat. Without it the UI shows no inbox and the heartbeat no `attention`.
      */
     notifications: { id: 'notifications', version: 1 },
+    /** Chatter's project-wide status, shared by the Console and Home. */
+    projectBrief: { id: 'project-brief', version: 1 },
 } as const satisfies Readonly<Record<string, CapabilityRef>>;
 
 export type KnownCapability = (typeof KNOWN_CAPABILITIES)[keyof typeof KNOWN_CAPABILITIES];

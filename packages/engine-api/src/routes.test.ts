@@ -83,6 +83,7 @@ const CAPABILITY_BY_PATH = [
     ['/wallet', KNOWN_CAPABILITIES.wallet],
     ['/ai-tools', KNOWN_CAPABILITIES.aiTools],
     ['/updates', KNOWN_CAPABILITIES.updates],
+    ['/project-brief', KNOWN_CAPABILITIES.projectBrief],
     ['/me/notifications', KNOWN_CAPABILITIES.notifications],
     ['/me/profile', KNOWN_CAPABILITIES.memberProfile],
     ['/settings/dashboard-attention', KNOWN_CAPABILITIES.notifications],
@@ -217,7 +218,7 @@ describe('capability routes', () => {
                     : [route.capability?.id],
             ),
         );
-        // `file-scanning` adds no route: it changes what `files@1` reports; `live-video` will extend live audio.
+        // These capabilities extend existing routes without adding any of their own.
         expect([...covered].sort()).toEqual(
             [...Object.values(KNOWN_CAPABILITIES), ...Object.values(RESERVED_CAPABILITIES)]
                 .filter((ref) => ref !== KNOWN_CAPABILITIES.fileScanning && ref !== RESERVED_CAPABILITIES.liveVideo)

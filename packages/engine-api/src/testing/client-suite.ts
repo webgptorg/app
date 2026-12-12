@@ -1123,6 +1123,7 @@ export function engineApiClientSuite(makeEngine: MakeEngine): void {
                 { id: 'runs', version: 1 },
                 { id: 'tasks', version: 1 },
                 { id: 'files', version: 1 },
+                { id: 'chat-attachments', version: 1 },
                 { id: 'triggers', version: 1 },
                 { id: 'integrations', version: 1 },
                 { id: 'test-chat', version: 1 },
@@ -1138,6 +1139,7 @@ export function engineApiClientSuite(makeEngine: MakeEngine): void {
                 { id: 'ai-tools', version: 1 },
                 { id: 'updates', version: 1 },
                 { id: 'notifications', version: 1 },
+                { id: 'project-brief', version: 1 },
             ]);
             expect(info.engineId).toMatch(/^[a-z2-7]{26}$/);
             const first = ok(

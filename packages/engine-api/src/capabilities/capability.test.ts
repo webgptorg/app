@@ -61,6 +61,7 @@ describe('supports', () => {
             'runs@1',
             'tasks@1',
             'files@1',
+            'chat-attachments@1',
             'triggers@1',
             'integrations@1',
             'test-chat@1',
@@ -81,6 +82,7 @@ describe('supports', () => {
             'ai-tools@1',
             'updates@1',
             'notifications@1',
+            'project-brief@1',
         ]);
     });
 });

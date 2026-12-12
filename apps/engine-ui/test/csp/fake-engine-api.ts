@@ -11,6 +11,7 @@ import {
     RunId,
     TaskId,
     TriggerId,
+    UploadFileBody,
     createProblem,
     encodeSseMessage,
     ENGINE_API_PREFIX,
@@ -155,6 +156,14 @@ const BROWSER_ROUTES: readonly (readonly ['GET' | 'POST', RegExp, number, Call])
 
 /** The routes the visited pages call, with the success status the contract gives each; anything else answers 404. */
 const ROUTES: readonly (readonly ['GET' | 'POST' | 'PUT' | 'PATCH', RegExp, number, Call])[] = [
+    ['GET', /^\/project-brief$/, 200, (api, _, __, ___, signal) => api.projectBrief.get(signal)],
+    ['POST', /^\/project-brief\/refresh$/, 200, (api, _, __, ___, signal) => api.projectBrief.refresh(signal)],
+    [
+        'POST',
+        /^\/project-brief\/discuss$/,
+        200,
+        (api, _, __, body, signal) => api.projectBrief.discuss(body as never, signal),
+    ],
     ['GET', /^\/engine$/, 200, (api, _, __, ___, signal) => api.engine.get(signal)],
     ['GET', /^\/me$/, 200, (api, _, __, ___, signal) => api.me.get(signal)],
     ['GET', /^\/me\/profile$/, 200, (api, _, __, ___, signal) => api.me.getProfile(signal)],
@@ -1037,6 +1046,7 @@ export async function routeFakeEngineApi(
         readonly member?: InMemoryMember;
         readonly onboarding?: 'pending';
         readonly capabilities?: readonly CapabilityRef[];
+        readonly projectBrief?: InMemorySeed['projectBrief'];
         /** Advertises `browser-tab@1` and serves its channel over a routed WebSocket. */
         readonly liveBrowser?: boolean;
         /** Links the engine to a dashboard, which brings "Report a problem". */
@@ -1059,6 +1069,7 @@ export async function routeFakeEngineApi(
                 mode: options.dashboardUrl === undefined ? 'local' : 'tunnel',
             },
             ...(options.onboarding === undefined ? {} : { onboarding: options.onboarding }),
+            ...(options.projectBrief === undefined ? {} : { projectBrief: options.projectBrief }),
             security: SECURITY_OVERVIEW,
             integrationSecrets: [
                 { id: 'secret-github', name: 'GITHUB_TOKEN', scope: { kind: 'engine' }, status: 'active' },
@@ -1169,6 +1180,20 @@ export async function routeFakeEngineApi(
         if (path === '/events') {
             // A stream that ends at once: the app reconnects with backoff, and the page still goes network-idle.
             await route.fulfill({ status: 200, contentType: 'text/event-stream', body: '' });
+            return;
+        }
+        if (request.method() === 'POST' && path === '/files') {
+            const multipart = new Request(request.url(), {
+                method: 'POST',
+                headers: { 'content-type': request.headers()['content-type'] ?? '' },
+                body: new Uint8Array(request.postDataBuffer() ?? []),
+            });
+            const form = await multipart.formData();
+            const upload = UploadFileBody.safeParse(Object.fromEntries(form));
+            const response = upload.success
+                ? await engineApi.files.upload(upload.data, signal)
+                : { kind: 'problem' as const, problem: createProblem('validation-failed') };
+            await fulfil(route, response, 201);
             return;
         }
         const content = CONTENT.exec(path);

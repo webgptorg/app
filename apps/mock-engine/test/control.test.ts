@@ -185,6 +185,7 @@ describe('control listener: simulation (M-07)', () => {
                 'runs@1',
                 'tasks@1',
                 'files@1',
+                'chat-attachments@1',
                 'triggers@1',
                 'integrations@1',
                 'test-chat@1',
@@ -200,6 +201,7 @@ describe('control listener: simulation (M-07)', () => {
                 'ai-tools@1',
                 'updates@1',
                 'notifications@1',
+                'project-brief@1',
             ],
             simulation: { mode: 'paused', speed: 1, now: '2026-10-01T00:00:00.000Z' },
         });

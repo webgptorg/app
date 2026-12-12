@@ -44,6 +44,7 @@ import { createProblem } from '../problem';
 import { FAKE_FRAME_HEIGHT, FAKE_FRAME_WIDTH, renderFakeFrame } from './fake-frame';
 import { fail, invalid, notFound, ok, time } from './kit';
 import type { Actor, EngineContext, HandlerContext, HandlerResult, Handlers } from './kit';
+import { linkBrowserHelp } from './threads';
 
 /**
  * The in-memory engine's live browser (`browser-tab@1`): a fake browser whose tabs are records, a screencast of small
@@ -369,6 +370,15 @@ function releaseControl(ctx: EngineContext, tab: TabRecord, outcome: BrowserHelp
     resolveHelp(ctx, tab, blocked ? 'blocked-origin' : outcome, by);
 }
 
+/** Losing the viewer is not a decision. A new controlling session can continue the same handoff. */
+function detachControl(ctx: EngineContext, tab: TabRecord): void {
+    tab.controller = null;
+    tab.allowed = new Set();
+    tab.agentState = 'waiting';
+    const request = tab.helpRequestId === null ? undefined : ctx.state.browser.helpRequests.get(tab.helpRequestId);
+    if (request?.status === 'in-progress') updateHelp(ctx, request, { status: 'pending' });
+}
+
 function endSession(ctx: EngineContext, session: SessionRecord, reason: LiveEndReason, by: MemberId | null): void {
     if (session.status === 'ended') return;
     const { browser } = ctx.state;
@@ -397,7 +407,13 @@ function endSession(ctx: EngineContext, session: SessionRecord, reason: LiveEndR
         browser.tabs.delete(tab.id);
         return;
     }
-    if (tab.controller === session.id) releaseControl(ctx, tab, HELP_OUTCOME_BY_END[reason], by);
+    if (tab.controller === session.id) {
+        if (reason === 'not-attached' || reason === 'expired' || reason === 'idle' || reason === 'protocol-error') {
+            detachControl(ctx, tab);
+        } else {
+            releaseControl(ctx, tab, HELP_OUTCOME_BY_END[reason], by);
+        }
+    }
     broadcast(ctx, tab, { state: true, page: true, frame: true });
     tabChanged(ctx, tab);
 }
@@ -619,9 +635,12 @@ export const LIVE_HANDLERS: Pick<Handlers, LiveRoute> = {
         if (watchers.length >= MAX_BROWSER_PARTICIPANTS - 1) return full();
         return openSession(ctx, tab, 'watching');
     }),
-    controlBrowserTab: swept(({ params }, ctx) => {
+    controlBrowserTab: swept(({ params, query }, ctx) => {
         const tab = agentTab(ctx, params.tabId);
         if (!tab) return notFound('browser tab');
+        if (query.expectedRequestId !== undefined && tab.helpRequestId !== query.expectedRequestId) {
+            return fail('browser-help-resolved');
+        }
         if (tab.controller !== null) return controlled();
         return openSession(ctx, tab, 'controlling');
     }),
@@ -1045,6 +1064,7 @@ export function requestBrowserHelp(
     tab.helpRequestId = request.id;
     if (controller) controller.helpRequestId = request.id;
     else tab.agentState = 'waiting';
+    if (request.chatId !== null) linkBrowserHelp(ctx, request.chatId, request.id);
     ctx.publish({ type: 'browser-help.changed', requestId: request.id });
     broadcast(ctx, tab, { state: true });
     tabChanged(ctx, tab);
