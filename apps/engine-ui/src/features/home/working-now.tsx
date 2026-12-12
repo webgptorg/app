@@ -16,6 +16,7 @@ import { chatName } from '../chat/chat-name';
 import { AgentLink, ENTITY_REQUIREMENTS, EntityChip } from '../entities/entity-chip';
 import { runTitle } from '../runs/run-format';
 import { runListQueryOptions } from '../runs/runs-queries';
+import { taskCopy, taskDisplayName } from '../tasks/task-copy';
 import { useAgentLook } from './use-agent-look';
 import { useHomeTasks } from './use-home-tasks';
 
@@ -97,13 +98,13 @@ function ChatWork({ chat, working }: { readonly chat: ReadChat; readonly working
 }
 
 function TaskWork({ task }: { readonly task: ReadTask }) {
-    const detail = task.progress?.summary ?? task.stateReason;
+    const detail = task.progress?.summary ?? (task.stateReason === null ? null : taskCopy(task.stateReason));
     return (
         <WorkRow
             leading={<ListTodo aria-hidden />}
             title={
                 <>
-                    <EntityChip kind="task" id={task.id} name={task.name} />
+                    <EntityChip kind="task" id={task.id} name={taskDisplayName(task)} />
                     {task.agentId === null ? null : (
                         <EntityChip kind="agent" id={task.agentId} name={task.agentName ?? task.agentId} />
                     )}

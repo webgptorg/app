@@ -185,6 +185,7 @@ describe('control listener: simulation (M-07)', () => {
                 'runs@1',
                 'tasks@1',
                 'files@1',
+                'chat-attachments@1',
                 'triggers@1',
                 'integrations@1',
                 'test-chat@1',

@@ -7,6 +7,7 @@ import { useAllows } from '../../app/registry/use-visible-features';
 import { useNow } from '../../app/ticker';
 import { AI_TOOLS_MANAGE } from '../ai-tools/ai-tools-queries';
 import { m } from '../../paraglide/messages';
+import { chatSystemCopy } from './chat-system-copy';
 import type { RecheckView, WaitingView } from './message-views';
 import { tintStyle } from './references/agent-color';
 import { formatClock } from './references/elapsed';
@@ -190,7 +191,7 @@ export function RecheckCard({ view }: { readonly view: RecheckView }) {
                 <StatusDot tone="trouble" />
                 <span className="text-sm font-medium">{title}</span>
             </div>
-            <p className="text-sm break-words text-text-muted">{view.cause}</p>
+            <p className="text-sm break-words text-text-muted">{chatSystemCopy(view.cause)}</p>
             {view.aiToolId === null ? null : <SignInAgain aiToolId={view.aiToolId} />}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="meta">

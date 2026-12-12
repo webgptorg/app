@@ -36,6 +36,7 @@ import { useEngineApi } from '../../app/engine-api-context';
 import { isInvalidCursor, isPageLevelFailure } from '../../app/list-errors';
 import { useAllows } from '../../app/registry/use-visible-features';
 import { m } from '../../paraglide/messages';
+import { memberDisplayName } from '../session/member-display-name';
 import { engineInfoQueryOptions } from '../engine/engine-queries';
 import { useCurrentMember } from '../session/use-current-member';
 import { usePermissions } from '../session/use-permissions';
@@ -75,9 +76,9 @@ function useMemberColumns(myId: string): DataTableColumnDef<Member>[] {
                 meta: { icon: <UserRound className={ICON} />, priority: 0, grow: true },
                 cell: ({ row }) => (
                     <span className="flex min-w-0 items-center gap-2.5">
-                        <Avatar name={row.original.displayName} size="sm" />
+                        <Avatar name={memberDisplayName(row.original)} size="sm" />
                         {/* Display names are whatever the person or their organization chose: text only. */}
-                        <span className="min-w-0 truncate font-medium">{row.original.displayName}</span>
+                        <span className="min-w-0 truncate font-medium">{memberDisplayName(row.original)}</span>
                         {row.original.id === myId ? (
                             <span className="shrink-0 text-xs text-text-muted">{m.members_you()}</span>
                         ) : null}
@@ -249,7 +250,7 @@ export function MembersPage() {
                     columns={columns}
                     data={list.data?.items ?? NO_MEMBERS}
                     getRowId={(member) => member.id}
-                    getRowLabel={(member) => member.displayName}
+                    getRowLabel={memberDisplayName}
                     visibilityStorage={{ storage, key: MEMBER_COLUMNS_STORAGE_KEY }}
                     page={paging.page}
                     onPageChange={paging.onPageChange}

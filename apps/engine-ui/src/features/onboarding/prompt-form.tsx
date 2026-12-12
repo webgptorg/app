@@ -1,10 +1,9 @@
-import { MAX_ONBOARDING_SECRET_LENGTH } from '@ptbk/engine-api';
+import { MAX_ONBOARDING_FILES, MAX_ONBOARDING_SECRET_LENGTH } from '@ptbk/engine-api';
 import type {
     OnboardingAlternative,
     OnboardingAnswer,
     OnboardingDetail,
     OnboardingPrompt,
-    ReadOnboardingPrompt,
     UnsupportedOnboardingPrompt,
 } from '@ptbk/engine-api';
 import { Banner, Button, buttonClassName, CopyButton, ExternalLink, Input, Spinner, Textarea } from '@ptbk/ui';
@@ -18,9 +17,13 @@ import { useEngineApi } from '../../app/engine-api-context';
 import { engineInfoQueryOptions } from '../engine/engine-queries';
 
 import { m } from '../../paraglide/messages';
+import { getLocale } from '../../paraglide/runtime';
+import { OriginalDiagnostic } from '../../app/original-diagnostic';
+import { fileIntake } from '../files/file-intake';
+import { onboardingCopy } from './onboarding-copy';
+import type { OnboardingPromptView } from './onboarding-copy';
 import { OneTimeValue } from '../wallet/one-time-value';
-import { OnboardingUpload } from './onboarding-upload';
-import type { UploadedFile } from './onboarding-upload';
+import { OnboardingUpload, useOnboardingUpload } from './onboarding-upload';
 
 type HarnessLoginPrompt = Extract<OnboardingPrompt, { kind: 'harness-login' }>;
 type SecretPrompt = Extract<OnboardingPrompt, { kind: 'secret' }>;
@@ -45,7 +48,7 @@ type PromptFormProps<Prompt> = PromptActions & { readonly prompt: Prompt };
  * One prompt as the engine sent it. Its texts are the engine's and render as plain text. Only the kind and its fields
  * decide what renders, never the step's title or position, so the engine may ask its steps in any order.
  */
-export function PromptForm({ prompt, ...actions }: PromptFormProps<ReadOnboardingPrompt>) {
+export function PromptForm({ prompt, ...actions }: PromptFormProps<OnboardingPromptView>) {
     switch (prompt.kind) {
         case 'text':
             return <TextPrompt prompt={prompt} {...actions} />;
@@ -58,16 +61,18 @@ export function PromptForm({ prompt, ...actions }: PromptFormProps<ReadOnboardin
                     {...actions}
                     answers={
                         <>
-                            <Button
-                                size="lg"
-                                variant="secondary"
-                                disabled={actions.busy}
-                                onClick={() => {
-                                    actions.onAnswer({ kind: 'confirm', confirmed: false });
-                                }}
-                            >
-                                {prompt.declineLabel}
-                            </Button>
+                            {prompt.hideDecline ? null : (
+                                <Button
+                                    size="lg"
+                                    variant="secondary"
+                                    disabled={actions.busy}
+                                    onClick={() => {
+                                        actions.onAnswer({ kind: 'confirm', confirmed: false });
+                                    }}
+                                >
+                                    {prompt.declineLabel}
+                                </Button>
+                            )}
                             <Button
                                 size="lg"
                                 variant="primary"
@@ -119,8 +124,14 @@ function Frame({
 }) {
     const handle = (event: SubmitEvent<HTMLFormElement>) => {
         event.preventDefault();
-        onSubmit?.();
+        // Keyboard submission via requestSubmit does not go through the disabled Continue button.
+        if (!busy && submit?.disabled !== true) onSubmit?.();
     };
+    // Keep an engine-offered way past a credential prompt next to its main action, even if the form is incomplete.
+    // Sign-in links still belong with the alternative methods because they leave this tab.
+    const inline = (alternative: OnboardingAlternative) =>
+        (prompt.kind === 'harness-login' || prompt.kind === 'secret') && alternative.href === null;
+    const inlineActions = prompt.alternatives.filter(inline);
     const forward =
         answers ??
         (submit === undefined ? null : (
@@ -139,8 +150,12 @@ function Frame({
     return (
         <form className="flex flex-col gap-6" onSubmit={handle} noValidate>
             {children}
-            {prompt.error === null ? null : <Banner tone="danger">{prompt.error}</Banner>}
-            {forward === null && !prompt.canGoBack ? null : (
+            {prompt.error === null ? null : (
+                <Banner tone="danger">
+                    <PromptDiagnostic text={prompt.error} fallback={m.onboarding_answer_refused()} />
+                </Banner>
+            )}
+            {forward === null && inlineActions.length === 0 && !prompt.canGoBack ? null : (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     {prompt.canGoBack ? (
                         <Button size="lg" variant="ghost" disabled={busy} onClick={onBack} className="-ms-3 gap-2">
@@ -148,12 +163,28 @@ function Frame({
                             {m.onboarding_back()}
                         </Button>
                     ) : null}
-                    {forward === null ? null : (
-                        <div className="ms-auto flex flex-wrap justify-end gap-2">{forward}</div>
+                    {forward === null && inlineActions.length === 0 ? null : (
+                        <div className="ms-auto flex flex-wrap items-start justify-end gap-2">
+                            {inlineActions.map((alternative) => (
+                                <div key={alternative.id} className="flex flex-col items-start gap-1">
+                                    <AlternativeButton
+                                        alternative={alternative}
+                                        size="lg"
+                                        busy={busy}
+                                        onAlternative={onAlternative}
+                                    />
+                                </div>
+                            ))}
+                            {forward}
+                        </div>
                     )}
                 </div>
             )}
-            <Alternatives alternatives={prompt.alternatives} busy={busy} onAlternative={onAlternative} />
+            <Alternatives
+                alternatives={prompt.alternatives.filter((alternative) => !inline(alternative))}
+                busy={busy}
+                onAlternative={onAlternative}
+            />
         </form>
     );
 }
@@ -165,6 +196,17 @@ function Question({ prompt }: { readonly prompt: OnboardingPrompt }) {
             <p className="text-base [overflow-wrap:anywhere]">{prompt.question}</p>
             {prompt.hint === null ? null : <p className="text-sm text-text-muted">{prompt.hint}</p>}
             <PromptDetails details={prompt.details} />
+        </div>
+    );
+}
+
+function PromptDiagnostic({ text, fallback }: { readonly text: string; readonly fallback: string }) {
+    const translated = onboardingCopy(text);
+    if (getLocale() !== 'cs' || translated !== text) return <>{translated}</>;
+    return (
+        <div className="space-y-1">
+            <p>{fallback}</p>
+            <OriginalDiagnostic text={text} />
         </div>
     );
 }
@@ -207,15 +249,12 @@ function Alternatives({
                 {alternatives.map((alternative) => (
                     <li key={alternative.id} className="flex flex-col items-start gap-1">
                         {alternative.href === null ? (
-                            <Button
+                            <AlternativeButton
+                                alternative={alternative}
                                 size="sm"
-                                disabled={busy}
-                                onClick={() => {
-                                    onAlternative(alternative.id);
-                                }}
-                            >
-                                {alternative.label}
-                            </Button>
+                                busy={busy}
+                                onAlternative={onAlternative}
+                            />
                         ) : (
                             // The reader admits only a path on the engine's own origin here.
                             <a
@@ -229,7 +268,7 @@ function Alternatives({
                                 <span className="sr-only">{` ${m.onboarding_alternative_new_tab_sr()}`}</span>
                             </a>
                         )}
-                        {alternative.description === null ? null : (
+                        {alternative.href === null || alternative.description === null ? null : (
                             <p className="text-xs [overflow-wrap:anywhere] text-text-muted">
                                 {alternative.description}
                             </p>
@@ -241,6 +280,40 @@ function Alternatives({
                 ))}
             </ul>
         </div>
+    );
+}
+
+function AlternativeButton({
+    alternative,
+    size,
+    busy,
+    onAlternative,
+}: {
+    readonly alternative: OnboardingAlternative;
+    readonly size: 'sm' | 'lg';
+    readonly busy: boolean;
+    readonly onAlternative: (alternativeId: string) => void;
+}) {
+    const descriptionId = useId();
+    return (
+        <>
+            <Button
+                type="button"
+                size={size}
+                disabled={busy}
+                aria-describedby={alternative.description === null ? undefined : descriptionId}
+                onClick={() => {
+                    onAlternative(alternative.id);
+                }}
+            >
+                {alternative.label}
+            </Button>
+            {alternative.description === null ? null : (
+                <p id={descriptionId} className="text-xs [overflow-wrap:anywhere] text-text-muted">
+                    {alternative.description}
+                </p>
+            )}
+        </>
     );
 }
 
@@ -260,6 +333,7 @@ function AnswerBox({
     required,
     code = false,
     onChange,
+    onFiles,
 }: {
     readonly id: string;
     readonly describedBy: string | undefined;
@@ -270,6 +344,7 @@ function AnswerBox({
     /** A code to paste: monospace, and no autocomplete or spell check that would change it. */
     readonly code?: boolean;
     readonly onChange: (value: string) => void;
+    readonly onFiles?: ((files: readonly File[]) => void) | undefined;
 }) {
     const box = useRef<HTMLTextAreaElement>(null);
     // `field-sizing: content` would do this in CSS, but not in every browser the engine supports. The height goes
@@ -281,6 +356,7 @@ function AnswerBox({
         if (element.scrollHeight > element.clientHeight) element.style.height = `${String(element.scrollHeight)}px`;
     }, [value]);
     const control = {
+        ...fileIntake(onFiles),
         id,
         value,
         placeholder,
@@ -323,8 +399,7 @@ function TextPrompt({
     onAlternative,
 }: PromptFormProps<Extract<OnboardingPrompt, { kind: 'text' }>>) {
     const [text, setText] = useState(prompt.initial);
-    const [files, setFiles] = useState<readonly UploadedFile[]>([]);
-    const [uploading, setUploading] = useState(false);
+    const upload = useOnboardingUpload(MAX_ONBOARDING_FILES);
     const id = useId();
     const hintId = useId();
     const blank = text.trim() === '';
@@ -334,9 +409,9 @@ function TextPrompt({
             busy={busy}
             onBack={onBack}
             onAlternative={onAlternative}
-            submit={{ disabled: uploading || (prompt.required && blank) }}
+            submit={{ disabled: upload.uploading > 0 || (prompt.required && blank) }}
             onSubmit={() => {
-                onAnswer({ kind: 'text', text, fileIds: files.map(({ id: fileId }) => fileId) });
+                onAnswer({ kind: 'text', text, fileIds: upload.files.map(({ id: fileId }) => fileId) });
             }}
         >
             <div className="flex flex-col gap-2">
@@ -353,6 +428,13 @@ function TextPrompt({
                     placeholder={prompt.placeholder ?? undefined}
                     required={prompt.required}
                     onChange={setText}
+                    onFiles={
+                        prompt.attachments
+                            ? (files) => {
+                                  if (!busy) upload.add(files);
+                              }
+                            : undefined
+                    }
                 />
                 {prompt.hint === null ? null : (
                     <p id={hintId} className="text-sm text-text-muted">
@@ -360,9 +442,7 @@ function TextPrompt({
                     </p>
                 )}
             </div>
-            {prompt.attachments ? (
-                <OnboardingUpload maxFiles={20} files={files} onChange={setFiles} onBusyChange={setUploading} />
-            ) : null}
+            {prompt.attachments ? <OnboardingUpload upload={upload} busy={busy} /> : null}
         </Frame>
     );
 }
@@ -454,26 +534,20 @@ function UploadPrompt({
     onBack,
     onAlternative,
 }: PromptFormProps<Extract<OnboardingPrompt, { kind: 'upload' }>>) {
-    const [files, setFiles] = useState<readonly UploadedFile[]>([]);
-    const [uploading, setUploading] = useState(false);
+    const upload = useOnboardingUpload(prompt.maxFiles);
     return (
         <Frame
             prompt={prompt}
             busy={busy}
             onBack={onBack}
             onAlternative={onAlternative}
-            submit={{ disabled: uploading || (prompt.required && files.length === 0) }}
+            submit={{ disabled: upload.uploading > 0 || (prompt.required && upload.files.length === 0) }}
             onSubmit={() => {
-                onAnswer({ kind: 'upload', fileIds: files.map(({ id }) => id) });
+                onAnswer({ kind: 'upload', fileIds: upload.files.map(({ id }) => id) });
             }}
         >
             <Question prompt={prompt} />
-            <OnboardingUpload
-                maxFiles={prompt.maxFiles}
-                files={files}
-                onChange={setFiles}
-                onBusyChange={setUploading}
-            />
+            <OnboardingUpload upload={upload} busy={busy} />
         </Frame>
     );
 }
@@ -644,7 +718,11 @@ function HarnessLogin({ prompt, busy, onAnswer, onBack, onAlternative }: PromptF
                         </Button>
                     }
                 >
-                    {prompt.diagnostic ?? m.onboarding_login_failed_body()}
+                    {prompt.diagnostic === null ? (
+                        m.onboarding_login_failed_body()
+                    ) : (
+                        <PromptDiagnostic text={prompt.diagnostic} fallback={m.onboarding_login_failed_body()} />
+                    )}
                 </Banner>
             ) : null}
             <p className="text-xs text-text-muted">{m.onboarding_login_trust()}</p>

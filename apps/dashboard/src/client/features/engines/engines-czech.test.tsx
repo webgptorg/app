@@ -18,10 +18,10 @@ describe('engines in Czech', () => {
         vi.restoreAllMocks();
     });
 
-    it('starts a new project from the projects list and explains the team step', async () => {
+    it('names the project without presenting a separate team-creation step', async () => {
         const app = renderApp({
             path: '/engines',
-            session: session({ locale: 'cs', permissions: ['org.read', 'team.read', 'team.manage'] }),
+            session: session({ locale: 'cs', permissions: ['org.read', 'team.read', 'engine.link'] }),
             script: (api) => {
                 api.on(
                     apiRoutes.listTeams,
@@ -42,16 +42,22 @@ describe('engines in Czech', () => {
                 );
             },
         });
-        expect(await screen.findByText('V tomto týmu zatím nejsou žádné projekty.')).toBeTruthy();
-        expect(screen.getByRole('link', { name: 'Připojit projekt' })).toBeTruthy();
+        const emptyTeams = await screen.findByRole('list', { name: 'Týmy bez projektů' });
+        expect(within(emptyTeams).getByRole('link', { name: 'Připojit projekt' })).toBeTruthy();
+        expect(screen.queryByText('V tomto týmu zatím nejsou žádné projekty.')).toBeNull();
         await app.user.click(screen.getByRole('button', { name: 'Nový projekt' }));
         const dialog = screen.getByRole('dialog', {
             name: 'Nový projekt',
-            description: 'Nejdřív založíte tým pro nový projekt. Projekt připojíte v dalším kroku.',
+            description: 'V dalším kroku projekt připojíte.',
         });
-        expect(within(dialog).getByLabelText('Název týmu')).toBeTruthy();
-        expect(within(dialog).getByRole('button', { name: 'Vytvořit tým' })).toBeTruthy();
+        const name = within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Název projektu' });
+        expect(document.activeElement).toBe(name);
+        expect([name.selectionStart, name.selectionEnd]).toEqual([0, name.value.length]);
+        expect(within(dialog).getByRole('button', { name: 'Pokračovat' })).toBeTruthy();
+        expect(dialog.textContent).not.toMatch(/tým|klient|oddělení/i);
+        await app.user.click(within(dialog).getByRole('button', { name: 'Zrušit' }));
         expect(app.api.callsTo(apiRoutes.createTeam)).toEqual([]);
+        expect(app.api.callsTo(apiRoutes.createLinkCode)).toEqual([]);
     });
 
     it('renders the list, the engine page and the remove dialog without missing texts', async () => {

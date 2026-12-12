@@ -8,13 +8,14 @@ import { useState } from 'react';
 
 import { useEngineApi } from '../../app/engine-api-context';
 import { m } from '../../paraglide/messages';
+import { memberDisplayName } from '../session/member-display-name';
 import { roleLabel } from '../shell/role-label';
 import { memberDetailQueryOptions } from './members-queries';
 import type { MemberMutations } from './use-member-mutations';
 
 function CreatorName({ memberId }: { readonly memberId: MemberId }) {
     const member = useQuery(memberDetailQueryOptions(useEngineApi(), memberId));
-    return <>{member.data?.displayName ?? m.invites_creator_unknown()}</>;
+    return <>{member.data === undefined ? m.invites_creator_unknown() : memberDisplayName(member.data)}</>;
 }
 
 function InviteRow({ invite, onRevoke }: { readonly invite: Invite; readonly onRevoke: (() => void) | null }) {

@@ -3,13 +3,13 @@ import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { apiRoutes, type TeamView } from '../../../shared/api/routes';
-import { teamNameSchema } from '../../../shared/team-name';
 import { expectNoAxeViolations } from '../../testing/axe';
 import {
     AUTHENTICATION_OPTIONS,
     AUTHENTICATION_RESPONSE,
     ENGINE_ID,
     engineView,
+    linkCodeView,
     NOW,
     REGISTRATION_OPTIONS,
     session,
@@ -171,11 +171,13 @@ describe('teams list', () => {
         expect(await screen.findByRole('heading', { name: 'Projects' })).toBeTruthy();
         expect(app.history.location.pathname).toBe('/engines');
         const list = await screen.findByRole('list', { name: 'Projects' });
-        const [first, second] = groupsOf(list);
-        if (first === undefined || second === undefined) throw new Error('two teams');
+        const [first] = groupsOf(list);
+        if (first === undefined) throw new Error('one connected project');
         expect(within(first).getByText('Online')).toBeTruthy();
-        expect(within(second).getByText('No projects in this team yet.')).toBeTruthy();
-        expect(within(second).queryByRole('button', { name: /Open/ })).toBeNull();
+        expect(within(list).queryByRole('link', { name: 'Contoso' })).toBeNull();
+        const empty = screen.getByRole('list', { name: 'Teams without projects' });
+        expect(within(empty).getByRole('link', { name: 'Contoso' })).toBeTruthy();
+        expect(within(empty).queryByRole('button', { name: /Open/ })).toBeNull();
         await expectNoAxeViolations(app.container);
         await app.user.click(within(first).getByRole('button', { name: 'Open Northwind' }));
         await waitFor(() => {
@@ -267,47 +269,41 @@ describe('teams list', () => {
         expect(app.navigations).toEqual([]);
     });
 
-    it('starts a new project by creating its team and goes on to link the project', async () => {
+    it('continues with the chosen project name and issues a link code without creating a team', async () => {
         const app = renderApp({
             path: '/teams',
             session: ADMIN,
             script: (api) => {
-                api.on(apiRoutes.createTeam, ({ body }) => {
-                    const created = team({ name: teamNameSchema.parse(body.name), engineIds: [], memberCount: 1 });
-                    api.on(apiRoutes.listTeams, ok({ teams: [created] }));
-                    api.on(
-                        apiRoutes.getTeam,
-                        ok({ team: created, members: [], removing: [], refused: [], invites: [] }),
-                    );
-                    return ok({ team: created });
-                });
                 api.on(
-                    apiRoutes.teamLinkEligibility,
+                    apiRoutes.linkEligibility,
                     ok({
-                        eligibility: 'engine-limit',
+                        eligibility: 'allowed',
                         linkCodeTtlS: 2_592_000,
                         installGuideUrl: 'https://docs.example.test/install',
                     }),
                 );
+                api.on(apiRoutes.createLinkCode, ok(linkCodeView()));
+                api.on(apiRoutes.getLinkCode, ok({ status: 'pending', expiresAt: NOW + 60_000 }));
             },
         });
         expect(await screen.findByRole('heading', { name: 'No projects yet' })).toBeTruthy();
         await app.user.click(screen.getByRole('button', { name: 'New project' }));
         const dialog = screen.getByRole('dialog', { name: 'New project' });
-        const name = within(dialog).getByLabelText<HTMLInputElement>('Team name');
+        const name = within(dialog).getByLabelText<HTMLInputElement>('Project name');
         expect(name.value).toMatch(/^project-2026-10-(19|20|21)$/);
-        const suggested = name.value;
-        await app.user.click(within(dialog).getByRole('button', { name: 'Create team' }));
+        await app.user.type(name, 'Brno production', { skipClick: true });
+        expect(name.value).toBe('Brno production');
+        await app.user.click(within(dialog).getByRole('button', { name: 'Continue' }));
         await waitFor(() => {
             expect(app.history.location.pathname).toBe('/engines/new');
         });
-        expect(app.history.location.search).toContain(`team=${TEAM_ID}`);
-        expect(app.api.callsTo(apiRoutes.createTeam)).toEqual([{ body: { name: suggested } }]);
         expect(await screen.findByRole('heading', { name: 'Link a project', level: 1 })).toBeTruthy();
-        const breadcrumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
-        expect((await within(breadcrumbs).findByRole('link', { name: suggested })).getAttribute('href')).toBe(
-            `/teams/${TEAM_ID}`,
-        );
+        await waitFor(() => {
+            expect(app.history.location.search).toBe(`?link=${linkCodeView().linkCodeId}`);
+        });
+        expect(app.api.callsTo(apiRoutes.createLinkCode)).toMatchObject([{ body: { projectName: 'Brno production' } }]);
+        expect(await screen.findByText('Brno production')).toBeTruthy();
+        expect(app.api.callsTo(apiRoutes.createTeam)).toEqual([]);
     });
 
     it('shows the project name when the link flow is opened directly', async () => {

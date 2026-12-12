@@ -83,7 +83,7 @@ describe('bootstrap', () => {
         app = await bootstrap(container, browser);
 
         await waitFor(() => {
-            expect(assign).toHaveBeenCalledExactlyOnceWith(`${SIGN_IN_PATH}?next=%2Fagents%3Fsort%3Dname`);
+            expect(assign).toHaveBeenCalledExactlyOnceWith(`${SIGN_IN_PATH}?next=%2Fagents%3Fsort%3Dname&lang=en`);
         });
     });
 

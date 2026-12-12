@@ -5,6 +5,7 @@ import {
     ConfirmDialog,
     EmptyState,
     ErrorState,
+    Input,
     RelativeTime,
     Section,
     Skeleton,
@@ -12,16 +13,19 @@ import {
     StatusPill,
 } from '@ptbk/ui';
 import type { MenuEntry, StatusTone } from '@ptbk/ui';
-import { getRouteApi } from '@tanstack/react-router';
-import { Ban, Eye, Globe, KeyRound, Plus, Upload } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { getRouteApi, useLocation } from '@tanstack/react-router';
+import { Ban, Eye, Globe, KeyRound, Plus, Search, Upload } from 'lucide-react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 
 import { cx } from '../../app/cx';
 import { ManualSignInButton } from '../browser/manual-sign-in-button';
 import { m } from '../../paraglide/messages';
+import { getLocale } from '../../paraglide/runtime';
+import { OriginalDiagnostic } from '../../app/original-diagnostic';
 import { AgentAvatar } from '../agents/agent-avatar';
 import { usePermissions } from '../session/use-permissions';
 import { Page } from '../shell/page';
+import { WaitingTaskLinks } from '../tasks/waiting-task-links';
 import type { LoginDialogTarget } from './login-dialog';
 import { useResumedStepUp } from '../step-up/step-up';
 import { SAVE_LOGIN_ACTION, useWalletMutations } from './use-wallet-mutations';
@@ -31,6 +35,9 @@ import { useAgentLookByName } from './use-agent-look-by-name';
 import { WalletTrust } from './wallet-trust';
 import { siteName } from './wallet-origin';
 import { useWallet } from './wallet-queries';
+import { matchesWalletRecord, walletRecordAnchor } from './wallet-record-search';
+import { walletRequestHeadline } from './wallet-request-copy';
+import { walletVerificationCopy } from './wallet-verification-copy';
 
 const route = getRouteApi('/wallet');
 
@@ -69,6 +76,12 @@ function notReadyLine(wallet: ReadWalletOverview): string {
     }
 }
 
+function VerificationReason({ reason }: { readonly reason: string }) {
+    const copy = walletVerificationCopy(reason);
+    if (getLocale() === 'cs' && copy === reason) return <OriginalDiagnostic text={reason} />;
+    return <span className="text-xs text-text-muted">{copy}</span>;
+}
+
 function LoginRow({
     record,
     canManage,
@@ -91,7 +104,11 @@ function LoginRow({
             : [m.wallet_fields({ labels: record.fields.map(({ label }) => label).join(', ') })]),
     ].join(' · ');
     return (
-        <li id={'wallet-' + record.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3">
+        <li
+            id={walletRecordAnchor(record.id)}
+            tabIndex={-1}
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3 focus:outline-2 focus:-outline-offset-2 focus:outline-focus"
+        >
             <span
                 aria-hidden
                 className="flex size-8 shrink-0 items-center justify-center rounded-control bg-hover text-text-muted"
@@ -113,7 +130,7 @@ function LoginRow({
                     <span className="text-xs [overflow-wrap:anywhere] text-text-muted">{details}</span>
                 )}
                 {record.verification !== null && record.verification.state !== 'verified' ? (
-                    <span className="text-xs text-text-muted">{record.verification.reason}</span>
+                    <VerificationReason reason={record.verification.reason} />
                 ) : null}
             </div>
             {/* On phones the time wraps under the name, aligned with it, instead of squeezing the row. */}
@@ -153,25 +170,6 @@ function LoginRow({
     );
 }
 
-/** "Sales Follow-up needs a login for app.hubspot.com", in the words of the request's problem. */
-function requestHeadline(request: ReadWalletRequest): string {
-    const agent = request.agents[0] ?? m.wallet_request_system_agent();
-    const site = siteName(request.origin);
-    switch (request.problem) {
-        case 'rejected':
-            return m.wallet_request_rejected({ agent, site });
-        case 'field':
-            return m.wallet_request_field({ agent, site });
-        case 'code':
-            return m.wallet_request_code({ agent, site });
-        case 'locked':
-            return m.wallet_request_locked({ agent, site });
-        case 'missing':
-        case 'unknown':
-            return m.wallet_request_missing({ agent, site });
-    }
-}
-
 /** Only these can be answered here; a one-time code and an unlock happen on the server. */
 function answerable(request: ReadWalletRequest): boolean {
     return request.problem === 'missing' || request.problem === 'rejected' || request.problem === 'field';
@@ -191,6 +189,7 @@ function RequestItem({
     record,
     canManage,
     ready,
+    targeted,
     mutations,
     onAnswer,
 }: {
@@ -198,6 +197,7 @@ function RequestItem({
     readonly record: ReadWalletRecord | undefined;
     readonly canManage: boolean;
     readonly ready: boolean;
+    readonly targeted: boolean;
     readonly mutations: WalletMutations;
     readonly onAnswer: () => void;
 }) {
@@ -205,6 +205,11 @@ function RequestItem({
     const canAnswer = canManage && ready && answerable(request);
     const seen = request.seenAt !== null;
     const agent = request.agents[0] ?? m.wallet_request_system_agent();
+    const row = useRef<HTMLLIElement>(null);
+    useEffect(() => {
+        if (!targeted) return;
+        row.current?.focus();
+    }, [targeted]);
     const items: MenuEntry[] = [
         ...(seen
             ? []
@@ -236,9 +241,12 @@ function RequestItem({
     return (
         <li
             id={'wallet-' + request.id}
+            ref={row}
+            tabIndex={targeted ? -1 : undefined}
             className={cx(
                 'soft-surface flex flex-wrap items-start gap-x-3 gap-y-2 px-4 py-3',
                 STATUS_TINT_CLASSES[seen ? 'neutral' : 'warning'],
+                targeted && 'outline outline-focus',
             )}
         >
             <span className="mt-0.5 flex shrink-0">
@@ -247,14 +255,18 @@ function RequestItem({
             <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     {/* Agent, task and site names come from the engine: text nodes only. */}
-                    <span className="text-sm font-medium [overflow-wrap:anywhere]">{requestHeadline(request)}</span>
+                    <span className="text-sm font-medium [overflow-wrap:anywhere]">
+                        {walletRequestHeadline(request)}
+                    </span>
                     {seen ? (
                         <StatusPill tone="neutral" variant="quiet">
                             {m.wallet_request_seen()}
                         </StatusPill>
                     ) : null}
                 </span>
-                {request.tasks.length === 0 ? null : (
+                {request.linkedTasks?.length ? (
+                    <WaitingTaskLinks tasks={request.linkedTasks} />
+                ) : request.tasks.length === 0 ? null : (
                     <span className="text-sm [overflow-wrap:anywhere] text-text-muted">
                         {m.wallet_request_for({ tasks: request.tasks.join(', ') })}
                     </span>
@@ -331,6 +343,7 @@ type Pending =
 export function WalletPage() {
     const search = route.useSearch();
     const navigate = route.useNavigate();
+    const hash = useLocation({ select: (location) => location.hash });
     const { can } = usePermissions();
     const canManage = can('wallet.manage');
     const wallet = useWallet();
@@ -347,6 +360,16 @@ export function WalletPage() {
     const resumedSave = useResumedStepUp(SAVE_LOGIN_ACTION, parseResumedSave);
     const [resumeDone, setResumeDone] = useState(false);
     const records = wallet.data?.records ?? NO_RECORDS;
+    const [loginFilter, setLoginFilter] = useState('');
+    const focusedRecord = hash === '' ? undefined : records.find(({ id }) => walletRecordAnchor(id) === hash)?.id;
+    // A pick from the palette can arrive while a different filter is open on this very page.
+    const filter = focusedRecord === undefined ? loginFilter : '';
+    const visibleRecords =
+        filter.trim() === '' ? records : records.filter((record) => matchesWalletRecord(filter, record));
+    useEffect(() => {
+        // The row may render after the router has already tried to scroll to the fragment.
+        if (focusedRecord !== undefined) document.getElementById(walletRecordAnchor(focusedRecord))?.focus();
+    }, [focusedRecord]);
     const resumedTarget: LoginDialogTarget | null =
         resumedSave === undefined || resumeDone || !canManage || !ready
             ? null
@@ -415,6 +438,7 @@ export function WalletPage() {
                                             record={record}
                                             canManage={canManage}
                                             ready={ready}
+                                            targeted={search.request === request.id}
                                             mutations={mutations}
                                             onAnswer={() => {
                                                 setPending({
@@ -431,10 +455,10 @@ export function WalletPage() {
                     {ready ? (
                         <Section
                             title={m.wallet_logins_title()}
-                            {...(wallet.data.records.length === 0 ? {} : { count: wallet.data.records.length })}
+                            {...(records.length === 0 ? {} : { count: visibleRecords.length })}
                             divided={wallet.data.pending.length > 0}
                         >
-                            {wallet.data.records.length === 0 ? (
+                            {records.length === 0 ? (
                                 <EmptyState
                                     variant="inline"
                                     icon={<KeyRound />}
@@ -442,21 +466,51 @@ export function WalletPage() {
                                     description={m.wallet_empty_body()}
                                 />
                             ) : (
-                                <ul className="-mt-1 flex flex-col divide-y divide-hairline">
-                                    {wallet.data.records.map((record) => (
-                                        <LoginRow
-                                            key={record.id}
-                                            record={record}
-                                            canManage={canManage}
-                                            onUpdate={() => {
-                                                setPending({ kind: 'login', target: { record } });
-                                            }}
-                                            onRemove={() => {
-                                                setPending({ kind: 'remove', record });
+                                <>
+                                    <div className="relative w-full sm:max-w-sm">
+                                        <Search
+                                            aria-hidden
+                                            className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-text-muted"
+                                        />
+                                        <Input
+                                            type="search"
+                                            aria-label={m.wallet_search_logins()}
+                                            placeholder={m.wallet_search_logins()}
+                                            value={filter}
+                                            autoComplete="off"
+                                            autoCapitalize="none"
+                                            spellCheck={false}
+                                            className="w-full ps-9"
+                                            onChange={(event) => {
+                                                setLoginFilter(event.currentTarget.value);
+                                                if (focusedRecord !== undefined) {
+                                                    void navigate({ hash: '', replace: true, resetScroll: false });
+                                                }
                                             }}
                                         />
-                                    ))}
-                                </ul>
+                                    </div>
+                                    {visibleRecords.length === 0 ? (
+                                        <p role="status" className="text-sm text-text-muted">
+                                            {m.wallet_search_no_results()}
+                                        </p>
+                                    ) : (
+                                        <ul className="-mt-1 flex flex-col divide-y divide-hairline">
+                                            {visibleRecords.map((record) => (
+                                                <LoginRow
+                                                    key={record.id}
+                                                    record={record}
+                                                    canManage={canManage}
+                                                    onUpdate={() => {
+                                                        setPending({ kind: 'login', target: { record } });
+                                                    }}
+                                                    onRemove={() => {
+                                                        setPending({ kind: 'remove', record });
+                                                    }}
+                                                />
+                                            ))}
+                                        </ul>
+                                    )}
+                                </>
                             )}
                         </Section>
                     ) : null}

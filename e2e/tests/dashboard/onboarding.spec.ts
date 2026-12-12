@@ -240,7 +240,7 @@ test('Journey 1: sign up, start the trial, link a fresh engine, become its owner
         // The cross-site link leaves the SameSite=Strict cookie behind; the sign-in page finds the session itself. The
         // engine has no project yet, so the UI goes on to its setup.
         await expect(appPage).toHaveURL(`https://${identity.hostname}/onboarding`);
-        await expect(appPage.getByRole('heading', { level: 1, name: 'Your project' })).toBeVisible();
+        await expect(appPage.getByRole('heading', { level: 1, name: 'About your project' })).toBeVisible();
         expect(await meStatus(appPage)).toBe(200);
         await appPage.close();
     });

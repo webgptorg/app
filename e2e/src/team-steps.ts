@@ -160,8 +160,9 @@ export async function linkTeamEngine(
 
     await page.goto(`${DASHBOARD_ORIGIN}/engines`);
     await page.getByRole('button', { name: 'New project' }).click();
-    await page.getByLabel('Team name').fill(team);
-    await page.getByRole('button', { name: 'Create team' }).click();
+    const create = page.getByRole('dialog', { name: 'New project' });
+    await create.getByLabel('Project name').fill(team);
+    await create.getByRole('button', { name: 'Continue' }).click();
     await expect(page).toHaveURL(/\/engines\/new\?.*link=[a-z2-7]{26}/);
     const linkCode = devInstallLinkCode((await page.getByRole('tabpanel').locator('code').textContent()) ?? '');
 

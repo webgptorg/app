@@ -2,8 +2,9 @@ const PRODUCTION_CSP = [
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self'",
-    // Also makes "the dashboard never fetches engine data" browser-enforced.
-    "connect-src 'self'",
+    // Also makes "the dashboard never fetches engine data" browser-enforced. clientcare receives the feedback this tab
+    // sends there itself, so a report never passes through the Worker (ADR 0030).
+    "connect-src 'self' https://clientcare.contember.com",
     "frame-src 'none'",
     "frame-ancestors 'none'",
     "object-src 'none'",
@@ -21,7 +22,7 @@ const VITE_DEV_SERVER_CSP = [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline'",
     "style-src 'self' 'unsafe-inline'",
-    "connect-src 'self' ws: wss:",
+    "connect-src 'self' ws: wss: https://clientcare.contember.com",
     "frame-src 'none'",
     "frame-ancestors 'none'",
     "object-src 'none'",
