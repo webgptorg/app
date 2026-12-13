@@ -237,10 +237,10 @@ bun run --filter @ptbk/e2e dev:smoke                      # E2E_DEV_BROWSER_CHAN
 
 ### Real engine in the local stack
 
-`--engine real` (E-03) runs the real engine from a checkout of [webgptorg/promptbook](https://github.com/webgptorg/promptbook) (branch `reborn/2026-10`) in place of the mock: the same dashboard, relays, release store and Chrome line, and the dashboard's New engine page links it the same way. It builds and runs the engine's code, so run it only on a machine where that is allowed (for us: a throwaway VM, never a laptop that must not run engine code). The default `up`, every e2e scenario and CI keep the mock.
+`--engine real` (E-03) runs the real engine from a checkout of [webgptorg/promptbook](https://github.com/webgptorg/promptbook) (branch `main`) in place of the mock: the same dashboard, relays, release store and Chrome line, and the dashboard's New engine page links it the same way. It builds and runs the engine's code, so run it only on a machine where that is allowed (for us: a throwaway VM, never a laptop that must not run engine code). The default `up`, every e2e scenario and CI keep the mock.
 
 ```sh
-git clone --branch reborn/2026-10 https://github.com/webgptorg/promptbook.git ../promptbook   # or PTBK_ENGINE_DIR=<checkout>
+git clone --branch main https://github.com/webgptorg/promptbook.git ../promptbook   # or PTBK_ENGINE_DIR=<checkout>
 bun run dev:stack up --no-system --engine real   # builds the engine, checks its isolation, starts it, prints the Chrome line
 bun run dev:link <code>                          # the command the New engine page shows; prints the owner's setup link
 bun run dev:stack logs real-engine               # the engine's service logs
