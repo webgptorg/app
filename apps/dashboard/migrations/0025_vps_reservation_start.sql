@@ -1,0 +1,1 @@
+ALTER TABLE `link_codes` ADD `vps_started_at` integer;
