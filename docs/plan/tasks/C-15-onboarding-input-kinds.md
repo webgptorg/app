@@ -11,7 +11,7 @@ A paired engine that has no project yet can run its whole setup through the sign
 
 ## Context
 
-Reborn already pairs before init (`ptbk init --prepare-only --link`, `specs/app/onboarding.md` on `reborn/2026-10`) and drives `onboarding@1`. But two things bypass the contract. API-key entry is a private `api-key` action on its own `/_ptbk/harness-terminal` page. The native terminal is reached through a `confirm` prompt whose hint names that path. Pavol will simplify his initializer later, so the UI must not depend on the steps, only on the kinds. Contract changes go in place, with a dated AGENT_BRIEF entry, until E-02.
+Reborn already pairs before init (`ptbk init --prepare-only --link`, `specs/app/onboarding.md` on `main`) and drives `onboarding@1`. But two things bypass the contract. API-key entry is a private `api-key` action on its own `/_ptbk/harness-terminal` page. The native terminal is reached through a `confirm` prompt whose hint names that path. Pavol will simplify his initializer later, so the UI must not depend on the steps, only on the kinds. Contract changes go in place, with a dated AGENT_BRIEF entry, until E-02.
 
 Decisions (Seb, 2026-11-19):
 

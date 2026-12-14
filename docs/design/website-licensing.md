@@ -1,6 +1,6 @@
 # Website licensing and account handoff
 
-Refs: D-30. Owner decisions: 13 November 2026. Website implementation: `webgptorg/ptbk-landing-page-aldaron`, engine: `reborn/2026-10`.
+Refs: D-30. Owner decisions: 13 November 2026. Website implementation: `webgptorg/ptbk-landing-page-aldaron`, engine implementation: `webgptorg/promptbook` (`main`).
 
 ## License API
 
