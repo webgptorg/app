@@ -107,36 +107,65 @@ const hostnameShape = {
     claimRegistered: z.boolean().nullable().default(null),
 };
 
+/** Engine scheduling reasons contain no host diagnostics or other projects' identity. */
+const ENGINE_UPDATE_REASONS = [
+    'waiting',
+    'paused',
+    'setup',
+    'checking',
+    'draining',
+    'shared-work',
+    'shared-policy',
+    'shared-unavailable',
+    'shared-update',
+    'registry',
+    'keep-awake',
+    'retry',
+] as const;
+
+const engineUpdateProgressShape = {
+    reason: z.enum(ENGINE_UPDATE_REASONS),
+    since: Timestamp.optional(),
+    /** When to begin reserving a window if there has been no idle opportunity, not a promised install time. */
+    reserveAt: Timestamp.optional(),
+    recheckAt: Timestamp.optional(),
+    activeWork: z.int().nonnegative().optional(),
+};
+
+const engineUpdateShape = {
+    status: z.enum(['none', 'available', 'pending', 'installing']),
+    policy: UpdatePolicyName,
+    pinnedVersion: SemVer.nullable(),
+    availableVersion: SemVer.nullable(),
+    eligibleAt: Timestamp.nullable(),
+    /**
+     * `updates@1`: when the engine last learned which engine version is the newest published one, so "no update"
+     * means it checked; `null` when it does not check (and from engines without the capability).
+     */
+    checkedAt: Timestamp.nullable().default(null),
+    /**
+     * `updates@1`: the one shell line the owner runs on the host to update the engine the way it was installed, at
+     * most `MAX_UPDATE_COMMAND_LENGTH` characters with no line breaks; `null` when the engine cannot tell. Shown as
+     * text to copy, never run by the UI.
+     */
+    command: z
+        .string()
+        .min(1)
+        .max(MAX_UPDATE_COMMAND_LENGTH)
+        .regex(/^[^\p{Cc}]+$/u)
+        .nullable()
+        .default(null),
+    /** An engine can omit progress, including when it predates the maintenance-window scheduler. */
+    progress: z.strictObject(engineUpdateProgressShape).optional(),
+};
+
 const securityOverviewShape = {
     engine: z.strictObject({
         version: SemVer,
         releaseLogIndex: RekorLogIndex.nullable(),
         releaseLogEntryUuid: RekorEntryUuid.nullable().default(null),
     }),
-    update: z.strictObject({
-        status: z.enum(['none', 'available', 'pending', 'installing']),
-        policy: UpdatePolicyName,
-        pinnedVersion: SemVer.nullable(),
-        availableVersion: SemVer.nullable(),
-        eligibleAt: Timestamp.nullable(),
-        /**
-         * `updates@1`: when the engine last learned which engine version is the newest published one, so "no update"
-         * means it checked; `null` when it does not check (and from engines without the capability).
-         */
-        checkedAt: Timestamp.nullable().default(null),
-        /**
-         * `updates@1`: the one shell line the owner runs on the host to update the engine the way it was installed, at
-         * most `MAX_UPDATE_COMMAND_LENGTH` characters with no line breaks; `null` when the engine cannot tell. Shown as
-         * text to copy, never run by the UI.
-         */
-        command: z
-            .string()
-            .min(1)
-            .max(MAX_UPDATE_COMMAND_LENGTH)
-            .regex(/^[^\p{Cc}]+$/u)
-            .nullable()
-            .default(null),
-    }),
+    update: z.strictObject(engineUpdateShape),
     ui: z.strictObject(uiStatusShape),
     tls: z.strictObject({
         /** Compare with the fingerprint the browser's padlock shows. */
@@ -191,6 +220,12 @@ export type SecurityOverview = z.infer<typeof SecurityOverview>;
 export const SecurityOverviewReader = toTolerant(
     z.strictObject({
         ...securityOverviewShape,
+        update: z.strictObject({
+            ...engineUpdateShape,
+            progress: z
+                .strictObject({ ...engineUpdateProgressShape, reason: openEnum(ENGINE_UPDATE_REASONS) })
+                .optional(),
+        }),
         ui: z.strictObject({
             ...uiStatusShape,
             lastUpdateCheck: z.strictObject(uiUpdateCheckReaderShape).nullable().default(null),

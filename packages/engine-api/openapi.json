@@ -29690,6 +29690,44 @@
                     "type": "null"
                   }
                 ]
+              },
+              "progress": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "waiting",
+                      "paused",
+                      "setup",
+                      "checking",
+                      "draining",
+                      "shared-work",
+                      "shared-policy",
+                      "shared-unavailable",
+                      "shared-update",
+                      "registry",
+                      "keep-awake",
+                      "retry"
+                    ]
+                  },
+                  "since": {
+                    "$ref": "#/components/schemas/Timestamp"
+                  },
+                  "reserveAt": {
+                    "$ref": "#/components/schemas/Timestamp"
+                  },
+                  "recheckAt": {
+                    "$ref": "#/components/schemas/Timestamp"
+                  },
+                  "activeWork": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": ["reason"],
+                "additionalProperties": false
               }
             },
             "required": ["status", "policy", "pinnedVersion", "availableVersion", "eligibleAt", "checkedAt", "command"],

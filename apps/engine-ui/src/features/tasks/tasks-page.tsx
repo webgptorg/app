@@ -185,9 +185,17 @@ function columns(): DataTableColumnDef<ReadTask>[] {
             header: m.tasks_column_updated(),
             enableSorting: false,
             meta: { icon: <CalendarClock className="size-3.5" />, priority: 4, numeric: true },
-            cell: ({ row }) => (
-                <RelativeTime value={new Date(row.original.updatedAt)} className="whitespace-nowrap text-text-muted" />
-            ),
+            cell: ({ row }) => {
+                const at = new Date(row.original.updatedAt);
+                // Older engines used the Unix epoch when a built-in task had neither a file nor a run.
+                return row.original.kind === 'engine' && at.getTime() === 0 ? (
+                    <span className="text-text-muted" title={m.security_value_unknown()}>
+                        —
+                    </span>
+                ) : (
+                    <RelativeTime value={at} className="whitespace-nowrap text-text-muted" />
+                );
+            },
         }),
     ];
 }

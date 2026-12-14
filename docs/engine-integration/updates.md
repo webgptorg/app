@@ -24,6 +24,8 @@ Everything is in `GET /security` (`security.read`), next to what it already repo
 
 Compute `nextCheckAt` from the timer you actually armed, not from a formula. A `nextCheckAt` in the past then shows that the timer did not fire, which is exactly what went wrong on 2026-11-24. The UI says "Late: it was due …" and offers "Check now".
 
+`update.progress` is optional and describes the engine, not the signed UI bundle. It carries an allowlisted reason and may include `since`, `reserveAt`, `recheckAt` and an `activeWork` count. `reserveAt` is when the engine starts preparing maintenance if it has no idle opportunity before then. It is not the time when installation is guaranteed to complete or a release verification delay. Present unknown reasons without failing the page. Never expose raw host diagnostics or other projects' identity here.
+
 `update.command` is shown as text to copy. For a running npm-managed ptbk project, `ptbk update` (or `npx --no-install ptbk update` for a project-local install) requests a one-time update without changing the project's automatic policy. Run it in the project folder on the host. A bundled desktop engine may report the newest version with no host command. Its application installer owns replacement. Never put anything in the command that an owner should not run, and never a secret.
 
 ## Check now
