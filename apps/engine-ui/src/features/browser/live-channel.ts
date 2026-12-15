@@ -2,6 +2,7 @@ import { ENGINE_API_PREFIX, LIVE_CHANNEL_PATH, LIVE_CHANNEL_SUBPROTOCOL } from '
 import type { LiveSessionId } from '@ptbk/engine-api';
 
 import type { AppBrowser } from '../../app/browser-context';
+import { isDesktopOrigin } from '../../app/desktop-origin';
 
 /** What a live session's channel reports: text messages as strings, media as bytes, then one `onClose`. */
 export interface LiveChannelHandlers {
@@ -36,13 +37,7 @@ export function desktopLiveBrowserBridge(
     browser: Pick<AppBrowser, 'location' | 'windowScope'>,
 ): DesktopLiveBrowserBridge | undefined {
     // The Electron project origin is virtual: its HTTP adapter cannot upgrade a native WebSocket.
-    const origin = URL.parse(browser.location.origin);
-    if (
-        origin?.protocol !== 'https:' ||
-        origin.host !== 'desktop.localhost' ||
-        origin.origin !== browser.location.origin
-    )
-        return undefined;
+    if (!isDesktopOrigin(browser.location.origin)) return undefined;
     const bridge = browser.windowScope?.ptbkDesktopLiveBrowser;
     return typeof bridge?.open === 'function' ? bridge : undefined;
 }

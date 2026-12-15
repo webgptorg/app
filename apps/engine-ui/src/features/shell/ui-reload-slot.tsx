@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { useBrowser } from '../../app/browser-context';
+import { isDesktopOrigin } from '../../app/desktop-origin';
 import { useEngineEvents } from '../../app/engine-events-context';
 import { UI_VERSION } from '../../app/ui-version';
 import { m } from '../../paraglide/messages';
@@ -10,7 +11,7 @@ import { securityKeys } from '../security/security-keys';
 
 /**
  * After an update check (`updates.changed`), offers a web reload once the project serves a different UI bundle.
- * Desktop loads the UI packaged with the installer, so the engine's bundled web UI version cannot change that page.
+ * Desktop loads the UI packaged with the installer, independently of the web bundle the engine serves.
  */
 export function UiReloadSlot() {
     const { location } = useBrowser();
@@ -24,12 +25,7 @@ export function UiReloadSlot() {
             setServed(event.uiVersion);
         },
     });
-    if (
-        location.origin === 'https://desktop.localhost' ||
-        served === null ||
-        served === UI_VERSION ||
-        served === dismissed
-    )
+    if (served === null || served === UI_VERSION || served === dismissed || isDesktopOrigin(location.origin))
         return null;
     return (
         <Banner
