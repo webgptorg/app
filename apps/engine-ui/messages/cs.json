@@ -2671,5 +2671,11 @@
   "book_diagnostic_multiple_entities": "Jeden Book může obsahovat jen jednu entitu. Druhá deklarace {keyword} není platná.",
   "book_diagnostic_name_required": "Za {keyword} na stejném řádku doplňte název, například {example}.",
   "book_diagnostic_wrong_header": "Book musí začínat deklarací AGENT <název>, TASK <název> nebo CHAT <název>, ne {keyword}.",
-  "chat_system_command_exited": "Příkaz skončil s kódem {code}."
+  "chat_system_command_exited": "Příkaz skončil s kódem {code}.",
+  "browser_clipboard_unsupported": "Přenos schránky vyžaduje aktualizovaný engine Promptbooku.",
+  "browser_clipboard_read_denied": "Místní schránku se nepodařilo přečíst. Povolte přístup ke schránce a zkuste to znovu.",
+  "browser_clipboard_write_denied": "Do místní schránky se nepodařilo zapsat. Povolte přístup ke schránce a zkuste to znovu.",
+  "browser_clipboard_too_large": "Text je pro přenos schránky příliš dlouhý (4 KiB včetně režie zprávy).",
+  "browser_clipboard_failed": "Přenos schránky se nezdařil. Ověřte, že zobrazenou stránku stále ovládáte, a zkuste to znovu.",
+  "browser_clipboard_empty": "Před kopírováním vyberte text na vzdálené stránce."
 }

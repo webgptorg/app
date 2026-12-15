@@ -22,8 +22,14 @@ export interface LiveBrowserTestEngine extends InMemoryLiveEngine {
  */
 export function createLiveBrowserTestEngine({
     channelVersion = 1,
+    clipboardText,
+    silentClipboard = false,
     ...options
-}: InMemoryEngineApiOptions & { readonly channelVersion?: 1 | 2 } = {}): LiveBrowserTestEngine {
+}: InMemoryEngineApiOptions & {
+    readonly channelVersion?: 1 | 2 | 3;
+    readonly clipboardText?: string;
+    readonly silentClipboard?: boolean;
+} = {}): LiveBrowserTestEngine {
     const engine = createInMemoryEngine({
         clock: { now: () => TEST_NOW },
         seed: {
@@ -71,10 +77,22 @@ export function createLiveBrowserTestEngine({
                 if (closed) return;
                 const message = LiveClientMessage.parse(JSON.parse(text));
                 sent.push(message);
+                if (message.type === 'clipboard' && silentClipboard) return;
+                if (message.type === 'clipboard' && clipboardText !== undefined) {
+                    queueMicrotask(() => {
+                        handlers.onMessage(
+                            JSON.stringify({
+                                type: 'clipboard-result',
+                                id: message.id,
+                                status: 'ok',
+                                ...(message.action === 'copy' ? { text: clipboardText } : {}),
+                            }),
+                        );
+                    });
+                    return;
+                }
                 peer.receive(
-                    message.type === 'hello' && channelVersion === 1
-                        ? JSON.stringify({ ...message, versions: [1] })
-                        : text,
+                    message.type === 'hello' ? JSON.stringify({ ...message, versions: [channelVersion] }) : text,
                 );
             },
             close: hangUp,

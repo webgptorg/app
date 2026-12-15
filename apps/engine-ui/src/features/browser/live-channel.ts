@@ -25,6 +25,9 @@ export type OpenLiveChannel = (sessionId: LiveSessionId, handlers: LiveChannelHa
 
 export interface DesktopLiveBrowserBridge {
     readonly open: (sessionId: string, receive: (event: unknown) => void) => LiveChannelConnection;
+    readonly setClipboardFocus?: (focused: boolean) => void;
+    readonly readClipboard?: () => Promise<string>;
+    readonly writeClipboard?: (text: string) => Promise<void>;
 }
 
 declare global {
