@@ -2,16 +2,18 @@ import { Banner, Button } from '@ptbk/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import { useBrowser } from '../../app/browser-context';
 import { useEngineEvents } from '../../app/engine-events-context';
 import { UI_VERSION } from '../../app/ui-version';
 import { m } from '../../paraglide/messages';
 import { securityKeys } from '../security/security-keys';
 
 /**
- * After an update check (`updates.changed`), offers a reload once the project serves another UI version than the one
- * this page was built as. Never reloads by itself: a half-written message would be lost.
+ * After an update check (`updates.changed`), offers a web reload once the project serves a different UI bundle.
+ * Desktop loads the UI packaged with the installer, so the engine's bundled web UI version cannot change that page.
  */
 export function UiReloadSlot() {
+    const { location } = useBrowser();
     const queryClient = useQueryClient();
     const [served, setServed] = useState<string | null>(null);
     const [dismissed, setDismissed] = useState<string | null>(null);
@@ -22,7 +24,13 @@ export function UiReloadSlot() {
             setServed(event.uiVersion);
         },
     });
-    if (served === null || served === UI_VERSION || served === dismissed) return null;
+    if (
+        location.origin === 'https://desktop.localhost' ||
+        served === null ||
+        served === UI_VERSION ||
+        served === dismissed
+    )
+        return null;
     return (
         <Banner
             tone="info"
