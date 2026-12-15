@@ -909,10 +909,22 @@ function receive(ctx: EngineContext, session: SessionRecord, data: string | Uint
         case 'input':
             receiveInput(ctx, session, tab, channel, message.event, 'frame' in message ? message.frame : undefined);
             return;
-        case 'clipboard':
+        case 'clipboard': {
+            if (chargeInput(ctx, session, channel) === null) return;
+            const blocked =
+                tab.controller !== session.id ||
+                visibleOrigin(tab) === null ||
+                !channel.visible ||
+                message.frame <= channel.invalidThroughSeq ||
+                channel.acked.get(message.frame) !== tab.viewRevision;
             // No real page or clipboard exists in the in-memory simulator.
-            send(session, { type: 'clipboard-result', id: message.id, status: 'unavailable' });
+            send(session, {
+                type: 'clipboard-result',
+                id: message.id,
+                status: blocked ? 'blocked' : 'unavailable',
+            });
             return;
+        }
         case 'navigate':
             receiveNavigation(ctx, session, tab, channel, message);
             return;
