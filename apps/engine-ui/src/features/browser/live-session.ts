@@ -489,11 +489,11 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
                 documentGeneration === pageGeneration &&
                 transferEpoch === clipboardEpoch;
             if (view.version !== LIVE_CLIPBOARD_CHANNEL_VERSION) return result('unavailable');
-            if (frame === null || !current() || pendingClipboard !== null) return result('blocked');
+            const hasPendingClipboard = () => pendingClipboard !== null;
+            if (frame === null || !current() || hasPendingClipboard()) return result('blocked');
             // Read only in the originating keyboard gesture, never when the connection starts.
             const text = action === 'paste' ? await readText() : undefined;
-            if (!current() || pendingClipboard !== null || id !== clipboardId || !budget(true))
-                return result('blocked');
+            if (!current() || hasPendingClipboard() || id !== clipboardId || !budget(true)) return result('blocked');
             const command: LiveClipboardCommand =
                 action === 'paste'
                     ? { type: 'clipboard', action, id, frame, text: text ?? '' }

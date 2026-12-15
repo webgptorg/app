@@ -189,12 +189,12 @@ function useForwardedInput(
                 }
                 return reply.text ?? '';
             };
-            let reported = false;
+            const feedback = { reported: false };
             const checked = async () => {
                 try {
                     return await copiedText();
                 } catch (error) {
-                    reported = true;
+                    feedback.reported = true;
                     throw error;
                 }
             };
@@ -209,7 +209,7 @@ function useForwardedInput(
                         );
                 } else if (desktop?.writeClipboard !== undefined) {
                     await desktop.writeClipboard(await checked());
-                } else if (typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard?.write === 'function') {
+                } else if (typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard.write === 'function') {
                     // Safari requires starting the write in the original activation; resolve data after the remote reply.
                     const data = checked().then((text) => new Blob([text], { type: 'text/plain' }));
                     void data.catch(() => undefined);
@@ -218,7 +218,7 @@ function useForwardedInput(
                     await navigator.clipboard.writeText(await checked());
                 }
             } catch (error) {
-                if (!reported)
+                if (!feedback.reported)
                     report(
                         error instanceof Error && error.message.includes('clipboard-too-large')
                             ? m.browser_clipboard_too_large()

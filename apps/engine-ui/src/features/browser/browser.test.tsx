@@ -339,18 +339,22 @@ describe('the live browser', () => {
         try {
             canvas().focus();
             fireEvent.keyDown(canvas(), { key: 'v', ctrlKey: true });
-            await waitFor(() =>
+            const acknowledged = engine.sent.findLast((message) => message.type === 'frame-ack');
+            expect(acknowledged).toBeDefined();
+            await waitFor(() => {
                 expect(engine.sent).toContainEqual({
                     type: 'clipboard',
                     action: 'paste',
                     id: 1,
-                    frame: expect.any(Number),
+                    frame: acknowledged?.seq,
                     text,
-                }),
-            );
+                });
+            });
             await flushLive();
             fireEvent.keyDown(canvas(), { key: 'c', metaKey: true });
-            await waitFor(() => expect(write).toHaveBeenCalledWith(text));
+            await waitFor(() => {
+                expect(write).toHaveBeenCalledWith(text);
+            });
             const count = engine.sent.filter((message) => message.type === 'clipboard').length;
             const address = screen.getByRole('textbox', { name: 'Remote browser address' });
             address.focus();

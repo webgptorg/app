@@ -76,7 +76,7 @@ export function createLiveBrowserTestEngine({
                 const message = LiveClientMessage.parse(JSON.parse(text));
                 sent.push(message);
                 if (message.type === 'clipboard' && clipboardText !== undefined) {
-                    queueMicrotask(() =>
+                    queueMicrotask(() => {
                         handlers.onMessage(
                             JSON.stringify({
                                 type: 'clipboard-result',
@@ -84,8 +84,8 @@ export function createLiveBrowserTestEngine({
                                 status: 'ok',
                                 ...(message.action === 'copy' ? { text: clipboardText } : {}),
                             }),
-                        ),
-                    );
+                        );
+                    });
                     return;
                 }
                 peer.receive(

@@ -115,19 +115,21 @@ describe('a live session over the in-memory engine', () => {
         drawer.release();
         await flushLive();
         const signal = new AbortController().signal;
-        const read = vi.fn(async () => text);
+        const read = vi.fn(() => Promise.resolve(text));
         expect(await session.clipboard('copy', read, signal)).toMatchObject({ status: 'ok', text });
         expect(read).not.toHaveBeenCalled();
         expect(await session.clipboard('paste', read, signal)).toMatchObject({ status: 'ok' });
+        const acknowledged = engine.sent.findLast((message) => message.type === 'frame-ack');
+        expect(acknowledged).toBeDefined();
         expect(engine.sent).toContainEqual({
             type: 'clipboard',
             action: 'paste',
             id: 2,
-            frame: expect.any(Number),
+            frame: acknowledged?.seq,
             text,
         });
         expect(JSON.stringify(session.getView())).not.toContain(text);
-        expect(await session.clipboard('paste', async () => '😀'.repeat(4096), signal)).toMatchObject({
+        expect(await session.clipboard('paste', () => Promise.resolve('😀'.repeat(4096)), signal)).toMatchObject({
             status: 'too-large',
         });
         let finishRead: (value: string) => void = () => undefined;
@@ -148,7 +150,7 @@ describe('a live session over the in-memory engine', () => {
     });
 
     it('does not read clipboard from a watcher or an old engine', async () => {
-        const read = vi.fn(async () => 'never read');
+        const read = vi.fn(() => Promise.resolve('never read'));
         const { session: watcher } = await open('watch', createLiveBrowserTestEngine({ channelVersion: 3 }));
         expect(await watcher.clipboard('paste', read, new AbortController().signal)).toMatchObject({
             status: 'blocked',
