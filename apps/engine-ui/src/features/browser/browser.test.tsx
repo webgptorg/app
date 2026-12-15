@@ -339,16 +339,24 @@ describe('the live browser', () => {
         try {
             canvas().focus();
             fireEvent.keyDown(canvas(), { key: 'v', ctrlKey: true });
-            await waitFor(() => expect(engine.sent).toContainEqual({ type: 'clipboard', action: 'paste', id: 1, frame: expect.any(Number), text }));
+            await waitFor(() =>
+                expect(engine.sent).toContainEqual({
+                    type: 'clipboard',
+                    action: 'paste',
+                    id: 1,
+                    frame: expect.any(Number),
+                    text,
+                }),
+            );
             await flushLive();
             fireEvent.keyDown(canvas(), { key: 'c', metaKey: true });
             await waitFor(() => expect(write).toHaveBeenCalledWith(text));
-            const count = engine.sent.filter(message => message.type === 'clipboard').length;
+            const count = engine.sent.filter((message) => message.type === 'clipboard').length;
             const address = screen.getByRole('textbox', { name: 'Remote browser address' });
             address.focus();
             fireEvent.keyDown(address, { key: 'c', ctrlKey: true });
             fireEvent.keyDown(address, { key: 'v', metaKey: true });
-            expect(engine.sent.filter(message => message.type === 'clipboard')).toHaveLength(count);
+            expect(engine.sent.filter((message) => message.type === 'clipboard')).toHaveLength(count);
             expect(read).toHaveBeenCalledTimes(1);
         } finally {
             read.mockRestore();

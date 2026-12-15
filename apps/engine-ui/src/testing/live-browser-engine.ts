@@ -24,7 +24,10 @@ export function createLiveBrowserTestEngine({
     channelVersion = 1,
     clipboardText,
     ...options
-}: InMemoryEngineApiOptions & { readonly channelVersion?: 1 | 2 | 3; readonly clipboardText?: string } = {}): LiveBrowserTestEngine {
+}: InMemoryEngineApiOptions & {
+    readonly channelVersion?: 1 | 2 | 3;
+    readonly clipboardText?: string;
+} = {}): LiveBrowserTestEngine {
     const engine = createInMemoryEngine({
         clock: { now: () => TEST_NOW },
         seed: {
@@ -73,13 +76,20 @@ export function createLiveBrowserTestEngine({
                 const message = LiveClientMessage.parse(JSON.parse(text));
                 sent.push(message);
                 if (message.type === 'clipboard' && clipboardText !== undefined) {
-                    queueMicrotask(() => handlers.onMessage(JSON.stringify({ type: 'clipboard-result', id: message.id, status: 'ok', ...(message.action === 'copy' ? { text: clipboardText } : {}) })));
+                    queueMicrotask(() =>
+                        handlers.onMessage(
+                            JSON.stringify({
+                                type: 'clipboard-result',
+                                id: message.id,
+                                status: 'ok',
+                                ...(message.action === 'copy' ? { text: clipboardText } : {}),
+                            }),
+                        ),
+                    );
                     return;
                 }
                 peer.receive(
-                    message.type === 'hello'
-                        ? JSON.stringify({ ...message, versions: [channelVersion] })
-                        : text,
+                    message.type === 'hello' ? JSON.stringify({ ...message, versions: [channelVersion] }) : text,
                 );
             },
             close: hangUp,

@@ -91,9 +91,12 @@ export interface KeyLike {
 export function clipboardShortcut(event: KeyLike): 'copy' | 'paste' | null {
     if (event.isComposing || event.shiftKey || event.altKey || event.ctrlKey === event.metaKey) return null;
     switch (event.key.toLowerCase()) {
-        case 'c': return 'copy';
-        case 'v': return 'paste';
-        default: return null;
+        case 'c':
+            return 'copy';
+        case 'v':
+            return 'paste';
+        default:
+            return null;
     }
 }
 

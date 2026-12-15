@@ -149,8 +149,14 @@ function useForwardedInput(
         let transfer: AbortController | null = null;
         const desktop = desktopLiveBrowserBridge(browser);
         const focusChanged = () => desktop?.setClipboardFocus?.(document.activeElement === element);
-        const cancelTransfer = () => { transfer?.abort(); transfer = null; };
-        const blurred = () => { cancelTransfer(); desktop?.setClipboardFocus?.(false); };
+        const cancelTransfer = () => {
+            transfer?.abort();
+            transfer = null;
+        };
+        const blurred = () => {
+            cancelTransfer();
+            desktop?.setClipboardFocus?.(false);
+        };
         const clipboard = async (action: 'copy' | 'paste') => {
             if (session.getView().version !== LIVE_CLIPBOARD_CHANNEL_VERSION) {
                 toast.show({ tone: 'warning', title: m.browser_clipboard_unsupported() });
@@ -160,9 +166,8 @@ function useForwardedInput(
             const controller = new AbortController();
             transfer = controller;
             const signal = controller.signal;
-            const readText = () => desktop?.readClipboard !== undefined
-                ? desktop.readClipboard()
-                : navigator.clipboard.readText();
+            const readText = () =>
+                desktop?.readClipboard !== undefined ? desktop.readClipboard() : navigator.clipboard.readText();
             const report = (title: string) => {
                 if (!signal.aborted) toast.show({ tone: 'warning', title });
             };
@@ -186,13 +191,22 @@ function useForwardedInput(
             };
             let reported = false;
             const checked = async () => {
-                try { return await copiedText(); }
-                catch (error) { reported = true; throw error; }
+                try {
+                    return await copiedText();
+                } catch (error) {
+                    reported = true;
+                    throw error;
+                }
             };
             try {
                 if (action === 'paste') {
                     const reply = await result;
-                    if (reply.status !== 'ok') report(reply.status === 'too-large' ? m.browser_clipboard_too_large() : m.browser_clipboard_failed());
+                    if (reply.status !== 'ok')
+                        report(
+                            reply.status === 'too-large'
+                                ? m.browser_clipboard_too_large()
+                                : m.browser_clipboard_failed(),
+                        );
                 } else if (desktop?.writeClipboard !== undefined) {
                     await desktop.writeClipboard(await checked());
                 } else if (typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard?.write === 'function') {
@@ -204,9 +218,14 @@ function useForwardedInput(
                     await navigator.clipboard.writeText(await checked());
                 }
             } catch (error) {
-                if (!reported) report(error instanceof Error && error.message.includes('clipboard-too-large')
-                    ? m.browser_clipboard_too_large()
-                    : action === 'paste' ? m.browser_clipboard_read_denied() : m.browser_clipboard_write_denied());
+                if (!reported)
+                    report(
+                        error instanceof Error && error.message.includes('clipboard-too-large')
+                            ? m.browser_clipboard_too_large()
+                            : action === 'paste'
+                              ? m.browser_clipboard_read_denied()
+                              : m.browser_clipboard_write_denied(),
+                    );
             } finally {
                 controller.abort();
                 if (transfer === controller) transfer = null;

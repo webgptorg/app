@@ -198,8 +198,19 @@ const commonClientMessages = [
 
 /** Clipboard is explicit, frame-bound and available only in v3. No system shortcuts or binary data. */
 export const LiveClipboardCommand = z.union([
-    z.strictObject({ type: z.literal('clipboard'), action: z.literal('copy'), id: Uint32.min(1), frame: Uint32.min(1) }),
-    z.strictObject({ type: z.literal('clipboard'), action: z.literal('paste'), id: Uint32.min(1), frame: Uint32.min(1), text: z.string() }),
+    z.strictObject({
+        type: z.literal('clipboard'),
+        action: z.literal('copy'),
+        id: Uint32.min(1),
+        frame: Uint32.min(1),
+    }),
+    z.strictObject({
+        type: z.literal('clipboard'),
+        action: z.literal('paste'),
+        id: Uint32.min(1),
+        frame: Uint32.min(1),
+        text: z.string(),
+    }),
 ]);
 export type LiveClipboardCommand = z.infer<typeof LiveClipboardCommand>;
 
@@ -301,7 +312,14 @@ export function parseLiveClientMessage(text: string, version?: LiveChannelVersio
         return { kind: 'invalid', reason: 'too-large' };
     const json = parseJson(text);
     if (json === undefined) return { kind: 'invalid', reason: 'not-json' };
-    const schema = version === undefined ? LiveClientMessage : version === 1 ? clientMessagesV1 : version === 2 ? clientMessagesV2 : clientMessagesV3;
+    const schema =
+        version === undefined
+            ? LiveClientMessage
+            : version === 1
+              ? clientMessagesV1
+              : version === 2
+                ? clientMessagesV2
+                : clientMessagesV3;
     const parsed = schema.safeParse(json);
     return parsed.success ? { kind: 'ok', message: parsed.data } : { kind: 'invalid', reason: 'schema' };
 }

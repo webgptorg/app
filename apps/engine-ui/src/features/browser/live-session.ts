@@ -186,7 +186,13 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
 
     const set = (change: Partial<LiveView>) => {
         view = { ...view, ...change };
-        if (view.mode !== 'controlling' || view.connection !== 'open' || view.blocked !== null || view.endReason !== null) cancelClipboard();
+        if (
+            view.mode !== 'controlling' ||
+            view.connection !== 'open' ||
+            view.blocked !== null ||
+            view.endReason !== null
+        )
+            cancelClipboard();
         for (const listener of [...listeners]) listener();
     };
     const send = (message: LiveClientMessage) => {
@@ -206,7 +212,8 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
     };
 
     const cancelClipboard = () => {
-        if (pendingClipboard !== null) pendingClipboard.complete({ type: 'clipboard-result', id: pendingClipboard.id, status: 'blocked' });
+        if (pendingClipboard !== null)
+            pendingClipboard.complete({ type: 'clipboard-result', id: pendingClipboard.id, status: 'blocked' });
     };
 
     const closeChannel = () => {
@@ -457,23 +464,36 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
         clipboard: async (action, readText, signal) => {
             clipboardId = (clipboardId % 0xffffffff) + 1;
             const id = clipboardId;
-            const result = (status: LiveClipboardResult['status']): LiveClipboardResult => ({ type: 'clipboard-result', id, status });
+            const result = (status: LiveClipboardResult['status']): LiveClipboardResult => ({
+                type: 'clipboard-result',
+                id,
+                status,
+            });
             const frame = shownFrame;
             const channelGeneration = generation;
             const documentGeneration = pageGeneration;
             const current = () =>
-                !disposed && !signal.aborted && pageVisible && drawer !== null && view.mode === 'controlling' &&
-                view.blocked === null && view.connection === 'open' && view.endReason === null &&
-                view.version === LIVE_CLIPBOARD_CHANNEL_VERSION && channelGeneration === generation &&
+                !disposed &&
+                !signal.aborted &&
+                pageVisible &&
+                drawer !== null &&
+                view.mode === 'controlling' &&
+                view.blocked === null &&
+                view.connection === 'open' &&
+                view.endReason === null &&
+                view.version === LIVE_CLIPBOARD_CHANNEL_VERSION &&
+                channelGeneration === generation &&
                 documentGeneration === pageGeneration;
             if (view.version !== LIVE_CLIPBOARD_CHANNEL_VERSION) return result('unavailable');
             if (frame === null || !current() || pendingClipboard !== null) return result('blocked');
             // Read only in the originating keyboard gesture, never when the connection starts.
             const text = action === 'paste' ? await readText() : undefined;
-            if (!current() || pendingClipboard !== null || id !== clipboardId || !budget(true)) return result('blocked');
-            const command: LiveClipboardCommand = action === 'paste'
-                ? { type: 'clipboard', action, id, frame, text: text ?? '' }
-                : { type: 'clipboard', action, id, frame };
+            if (!current() || pendingClipboard !== null || id !== clipboardId || !budget(true))
+                return result('blocked');
+            const command: LiveClipboardCommand =
+                action === 'paste'
+                    ? { type: 'clipboard', action, id, frame, text: text ?? '' }
+                    : { type: 'clipboard', action, id, frame };
             if (new TextEncoder().encode(JSON.stringify(command)).byteLength > MAX_LIVE_CONTROL_MESSAGE_BYTES)
                 return result('too-large');
             return new Promise<LiveClipboardResult>((resolve) => {
@@ -483,8 +503,12 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
                     if (pendingClipboard?.id === id) pendingClipboard = null;
                     resolve(current() ? response : result('blocked'));
                 };
-                const abort = () => { complete(result('blocked')); };
-                const timeout = setTimeout(() => { complete(result('unavailable')); }, 5_000);
+                const abort = () => {
+                    complete(result('blocked'));
+                };
+                const timeout = setTimeout(() => {
+                    complete(result('unavailable'));
+                }, 5_000);
                 pendingClipboard = { id, complete };
                 signal.addEventListener('abort', abort, { once: true });
                 send(command);

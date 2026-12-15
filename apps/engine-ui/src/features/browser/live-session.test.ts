@@ -105,7 +105,10 @@ describe('a live session over the in-memory engine', () => {
 
     it('transfers only explicit clipboard requests tied to an acknowledged frame, and rejects data after detach', async () => {
         const text = 'Příliš žluťoučký\n😀';
-        const { engine, session } = await open('control', createLiveBrowserTestEngine({ channelVersion: 3, clipboardText: text }));
+        const { engine, session } = await open(
+            'control',
+            createLiveBrowserTestEngine({ channelVersion: 3, clipboardText: text }),
+        );
         const drawer = createManualDrawer();
         const detach = session.attach(drawer, SIZE);
         await flushLive();
@@ -116,11 +119,26 @@ describe('a live session over the in-memory engine', () => {
         expect(await session.clipboard('copy', read, signal)).toMatchObject({ status: 'ok', text });
         expect(read).not.toHaveBeenCalled();
         expect(await session.clipboard('paste', read, signal)).toMatchObject({ status: 'ok' });
-        expect(engine.sent).toContainEqual({ type: 'clipboard', action: 'paste', id: 2, frame: expect.any(Number), text });
+        expect(engine.sent).toContainEqual({
+            type: 'clipboard',
+            action: 'paste',
+            id: 2,
+            frame: expect.any(Number),
+            text,
+        });
         expect(JSON.stringify(session.getView())).not.toContain(text);
-        expect(await session.clipboard('paste', async () => '😀'.repeat(4096), signal)).toMatchObject({ status: 'too-large' });
+        expect(await session.clipboard('paste', async () => '😀'.repeat(4096), signal)).toMatchObject({
+            status: 'too-large',
+        });
         let finishRead: (value: string) => void = () => undefined;
-        const pending = session.clipboard('paste', () => new Promise(resolve => { finishRead = resolve; }), signal);
+        const pending = session.clipboard(
+            'paste',
+            () =>
+                new Promise((resolve) => {
+                    finishRead = resolve;
+                }),
+            signal,
+        );
         detach();
         finishRead('must not send');
         expect(await pending).toMatchObject({ status: 'blocked' });
@@ -131,10 +149,14 @@ describe('a live session over the in-memory engine', () => {
     it('does not read clipboard from a watcher or an old engine', async () => {
         const read = vi.fn(async () => 'never read');
         const { session: watcher } = await open('watch', createLiveBrowserTestEngine({ channelVersion: 3 }));
-        expect(await watcher.clipboard('paste', read, new AbortController().signal)).toMatchObject({ status: 'blocked' });
+        expect(await watcher.clipboard('paste', read, new AbortController().signal)).toMatchObject({
+            status: 'blocked',
+        });
         watcher.dispose();
         const { session: legacy } = await open('control', createLiveBrowserTestEngine({ channelVersion: 2 }));
-        expect(await legacy.clipboard('paste', read, new AbortController().signal)).toMatchObject({ status: 'unavailable' });
+        expect(await legacy.clipboard('paste', read, new AbortController().signal)).toMatchObject({
+            status: 'unavailable',
+        });
         legacy.dispose();
         expect(read).not.toHaveBeenCalled();
     });
