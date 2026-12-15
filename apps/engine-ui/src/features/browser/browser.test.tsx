@@ -339,14 +339,15 @@ describe('the live browser', () => {
         try {
             canvas().focus();
             fireEvent.keyDown(canvas(), { key: 'v', ctrlKey: true });
-            const acknowledged = engine.sent.findLast((message) => message.type === 'frame-ack');
-            expect(acknowledged).toBeDefined();
+            const displayed = drawer.drawn.at(-1);
+            expect(displayed).toBeDefined();
+            expect(engine.sent).toContainEqual({ type: 'frame-ack', seq: displayed });
             await waitFor(() => {
                 expect(engine.sent).toContainEqual({
                     type: 'clipboard',
                     action: 'paste',
                     id: 1,
-                    frame: acknowledged?.seq,
+                    frame: displayed,
                     text,
                 });
             });

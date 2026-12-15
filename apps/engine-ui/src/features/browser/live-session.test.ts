@@ -119,13 +119,14 @@ describe('a live session over the in-memory engine', () => {
         expect(await session.clipboard('copy', read, signal)).toMatchObject({ status: 'ok', text });
         expect(read).not.toHaveBeenCalled();
         expect(await session.clipboard('paste', read, signal)).toMatchObject({ status: 'ok' });
-        const acknowledged = engine.sent.findLast((message) => message.type === 'frame-ack');
-        expect(acknowledged).toBeDefined();
+        const displayed = drawer.drawn.at(-1);
+        expect(displayed).toBeDefined();
+        expect(engine.sent).toContainEqual({ type: 'frame-ack', seq: displayed });
         expect(engine.sent).toContainEqual({
             type: 'clipboard',
             action: 'paste',
             id: 2,
-            frame: acknowledged?.seq,
+            frame: displayed,
             text,
         });
         expect(JSON.stringify(session.getView())).not.toContain(text);
