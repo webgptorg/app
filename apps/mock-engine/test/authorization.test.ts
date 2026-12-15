@@ -52,6 +52,8 @@ function validBody(route: RouteDefinition): unknown {
             return { name: 'Matrix engine' };
         case 'setUpdatePolicy':
             return { policy: 'auto' };
+        case 'prioritizeEngineUpdate':
+            return { version: '1.1.0' };
         case 'addWalletRecord':
         case 'updateWalletRecord':
             return { origin: 'https://matrix.example.com', username: unique('matrix'), password: 'matrix-value' };

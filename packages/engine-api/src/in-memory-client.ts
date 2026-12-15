@@ -1478,6 +1478,7 @@ const AUDITED: Partial<Record<EngineApiRouteId, AuditRule>> = {
     updateSettings: { action: 'settings.update', kind: null },
     setUpdatePolicy: { action: 'settings.update-policy', kind: null },
     checkForUiUpdate: { action: 'updates.ui-check', kind: null },
+    prioritizeEngineUpdate: { action: 'updates.engine-prioritize', kind: null },
     revokePasskey: { action: 'passkey.revoke', kind: 'passkey', param: 'passkeyId' },
     revokeSession: { action: 'session.revoke', kind: 'session', param: 'sessionId' },
     revokeMyPasskey: { action: 'passkey.revoke', kind: 'passkey', param: 'passkeyId' },
