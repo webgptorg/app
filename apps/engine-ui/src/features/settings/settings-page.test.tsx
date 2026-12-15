@@ -299,4 +299,19 @@ describe('settings: app updates (updates@1)', { timeout: TIMEOUT_MS }, () => {
         expect(await screen.findByText('A new version of the app is ready')).toBeDefined();
         expect(screen.getByText(/Reload to use version 2\.0\.0\./)).toBeDefined();
     });
+
+    it('updates desktop settings without offering to reload for the web bundle', async () => {
+        const engine = createSecurityEngine();
+        const getSecurity = vi.spyOn(engine.client.security, 'get');
+        renderWithProviders({ path: '/settings', origin: 'https://desktop.localhost', engineApi: engine.client });
+        await screen.findByRole('button', { name: 'Check now' });
+        const readsBeforeUpdate = getSecurity.mock.calls.length;
+
+        engine.controller.emit({ type: 'updates.changed', uiVersion: '0.2.9' });
+
+        await waitFor(() => {
+            expect(getSecurity.mock.calls.length).toBeGreaterThan(readsBeforeUpdate);
+        });
+        expect(screen.queryByText('A new version of the app is ready')).toBeNull();
+    });
 });
