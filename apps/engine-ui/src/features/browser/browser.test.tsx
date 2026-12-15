@@ -370,7 +370,9 @@ describe('the live browser', () => {
             write.mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'));
             fireEvent.keyDown(canvas(), { key: 'c', metaKey: true });
             expect(
-                await screen.findByText('Could not write to the local clipboard. Allow clipboard access and try again.'),
+                await screen.findByText(
+                    'Could not write to the local clipboard. Allow clipboard access and try again.',
+                ),
             ).toBeDefined();
         } finally {
             read.mockRestore();
