@@ -182,6 +182,7 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
     let queued: PendingFrame | null = null;
     let disposed = false;
     let clipboardId = 0;
+    let clipboardEpoch = 0;
     let pendingClipboard: { id: number; complete: (result: LiveClipboardResult) => void } | null = null;
 
     const set = (change: Partial<LiveView>) => {
@@ -212,6 +213,7 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
     };
 
     const cancelClipboard = () => {
+        clipboardEpoch += 1;
         if (pendingClipboard !== null)
             pendingClipboard.complete({ type: 'clipboard-result', id: pendingClipboard.id, status: 'blocked' });
     };
@@ -472,6 +474,7 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
             const frame = shownFrame;
             const channelGeneration = generation;
             const documentGeneration = pageGeneration;
+            const transferEpoch = clipboardEpoch;
             const current = () =>
                 !disposed &&
                 !signal.aborted &&
@@ -483,7 +486,8 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
                 view.endReason === null &&
                 view.version === LIVE_CLIPBOARD_CHANNEL_VERSION &&
                 channelGeneration === generation &&
-                documentGeneration === pageGeneration;
+                documentGeneration === pageGeneration &&
+                transferEpoch === clipboardEpoch;
             if (view.version !== LIVE_CLIPBOARD_CHANNEL_VERSION) return result('unavailable');
             if (frame === null || !current() || pendingClipboard !== null) return result('blocked');
             // Read only in the originating keyboard gesture, never when the connection starts.

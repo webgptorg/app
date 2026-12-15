@@ -140,6 +140,7 @@ describe('a live session over the in-memory engine', () => {
             signal,
         );
         detach();
+        session.attach(drawer, SIZE);
         finishRead('must not send');
         expect(await pending).toMatchObject({ status: 'blocked' });
         expect(JSON.stringify(engine.sent)).not.toContain('must not send');
