@@ -7,13 +7,15 @@ import { openEnum, toTolerant } from '../tolerant';
  * control messages: JSON with a `type`, parsed strictly by the engine (anything it does not know ends the channel with
  * `protocol-error`) and tolerantly by the browser. Binary messages are media: a fixed header, then the payload.
  *
- * The gateway session cookie authenticates the upgrade. Version 2 takes an explicit navigation address from the
+ * The gateway session cookie authenticates the upgrade. Version 3 adds explicit text clipboard transfers.
+ * Version 2 takes an explicit navigation address from the
  * controller, but the engine still reports navigation as an origin only, never a path, query or fragment.
  */
 
 /** Channel protocol versions, agreed in `hello` (the highest both speak), as in the tunnel handshake (ADR 0010 §2). */
 export const LIVE_NAVIGATION_CHANNEL_VERSION = 2;
-export const LIVE_CHANNEL_VERSIONS = [LIVE_NAVIGATION_CHANNEL_VERSION, 1] as const;
+export const LIVE_CLIPBOARD_CHANNEL_VERSION = 3;
+export const LIVE_CHANNEL_VERSIONS = [LIVE_CLIPBOARD_CHANNEL_VERSION, LIVE_NAVIGATION_CHANNEL_VERSION, 1] as const;
 export type LiveChannelVersion = (typeof LIVE_CHANNEL_VERSIONS)[number];
 /** A text message above this many UTF-8 bytes is a protocol error. */
 export const MAX_LIVE_CONTROL_MESSAGE_BYTES = 4096;
@@ -194,6 +196,21 @@ const commonClientMessages = [
     z.strictObject({ type: z.literal('end') }),
 ] as const;
 
+/** Clipboard is explicit, frame-bound and available only in v3. No system shortcuts or binary data. */
+export const LiveClipboardCommand = z.union([
+    z.strictObject({ type: z.literal('clipboard'), action: z.literal('copy'), id: Uint32.min(1), frame: Uint32.min(1) }),
+    z.strictObject({ type: z.literal('clipboard'), action: z.literal('paste'), id: Uint32.min(1), frame: Uint32.min(1), text: z.string() }),
+]);
+export type LiveClipboardCommand = z.infer<typeof LiveClipboardCommand>;
+
+export const LiveClipboardResult = z.strictObject({
+    type: z.literal('clipboard-result'),
+    id: Uint32.min(1),
+    status: z.enum(['ok', 'blocked', 'unavailable', 'too-large']),
+    text: z.string().optional(),
+});
+export type LiveClipboardResult = z.infer<typeof LiveClipboardResult>;
+
 const clientMessagesV1 = z.discriminatedUnion('type', [
     ...commonClientMessages,
     z.strictObject({ type: z.literal('input'), event: LiveInputEvent }),
@@ -205,7 +222,8 @@ const clientMessagesV2 = z.discriminatedUnion('type', [
 ]);
 
 /** Browser to engine. The negotiated version determines which of these strict message shapes is accepted. */
-export const LiveClientMessage = z.union([clientMessagesV1, clientMessagesV2]);
+const clientMessagesV3 = z.union([clientMessagesV2, LiveClipboardCommand]);
+export const LiveClientMessage = z.union([clientMessagesV1, clientMessagesV3]);
 export type LiveClientMessage = z.infer<typeof LiveClientMessage>;
 
 /** Why an input event did not reach the tab. The channel stays open. */
@@ -240,6 +258,7 @@ const engineMessages = [
     z.strictObject({ type: z.literal('end'), reason: LiveEndReason }),
     z.strictObject({ type: z.literal('navigation'), canGoBack: z.boolean(), canGoForward: z.boolean() }),
     z.strictObject({ type: z.literal('navigation-refused'), reason: z.enum(NAVIGATION_REFUSED_REASONS) }),
+    LiveClipboardResult,
 ] as const;
 
 /** Engine to browser, as the engine must send it. */
@@ -256,6 +275,7 @@ const tolerantEngineMessage = toTolerant(
         engineMessages[5].extend({ reason: openEnum(LIVE_END_REASONS) }),
         engineMessages[6],
         engineMessages[7].extend({ reason: openEnum(NAVIGATION_REFUSED_REASONS) }),
+        engineMessages[8],
     ]),
 );
 export type ReadLiveEngineMessage = z.output<typeof tolerantEngineMessage>;
@@ -281,7 +301,7 @@ export function parseLiveClientMessage(text: string, version?: LiveChannelVersio
         return { kind: 'invalid', reason: 'too-large' };
     const json = parseJson(text);
     if (json === undefined) return { kind: 'invalid', reason: 'not-json' };
-    const schema = version === undefined ? LiveClientMessage : version === 1 ? clientMessagesV1 : clientMessagesV2;
+    const schema = version === undefined ? LiveClientMessage : version === 1 ? clientMessagesV1 : version === 2 ? clientMessagesV2 : clientMessagesV3;
     const parsed = schema.safeParse(json);
     return parsed.success ? { kind: 'ok', message: parsed.data } : { kind: 'invalid', reason: 'schema' };
 }

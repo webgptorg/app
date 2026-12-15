@@ -87,6 +87,16 @@ export interface KeyLike {
     readonly getModifierState?: (key: string) => boolean;
 }
 
+/** Only unmodified Ctrl/Cmd+C and Ctrl/Cmd+V; other system shortcuts stay local. */
+export function clipboardShortcut(event: KeyLike): 'copy' | 'paste' | null {
+    if (event.isComposing || event.shiftKey || event.altKey || event.ctrlKey === event.metaKey) return null;
+    switch (event.key.toLowerCase()) {
+        case 'c': return 'copy';
+        case 'v': return 'paste';
+        default: return null;
+    }
+}
+
 const NAMED_KEYS: ReadonlySet<string> = new Set(LIVE_NAMED_KEYS);
 
 /**

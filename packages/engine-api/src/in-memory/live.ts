@@ -281,7 +281,7 @@ function sendState(browser: InMemoryBrowser, session: SessionRecord, tab: TabRec
 }
 
 function sendNavigation(session: SessionRecord, tab: TabRecord): void {
-    if (session.channel?.version !== LIVE_NAVIGATION_CHANNEL_VERSION) return;
+    if ((session.channel?.version ?? 0) < LIVE_NAVIGATION_CHANNEL_VERSION) return;
     const available = tab.controller === session.id && allowedNavigationPage(tab, tab.page);
     send(session, {
         type: 'navigation',
@@ -874,7 +874,7 @@ function receive(ctx: EngineContext, session: SessionRecord, data: string | Uint
         }
         case 'view':
             channel.visible = message.visible;
-            if (channel.version === LIVE_NAVIGATION_CHANNEL_VERSION) {
+            if ((channel.version ?? 0) >= LIVE_NAVIGATION_CHANNEL_VERSION) {
                 if (!message.visible) channel.invalidThroughSeq = tab.tick;
                 else if (tab.controller === session.id) resizeViewport(ctx, tab, message);
             }
@@ -884,7 +884,7 @@ function receive(ctx: EngineContext, session: SessionRecord, data: string | Uint
             const revision = channel.unacked.get(message.seq);
             if (revision === undefined) return;
             channel.unacked.delete(message.seq);
-            if (channel.version === LIVE_NAVIGATION_CHANNEL_VERSION) {
+            if ((channel.version ?? 0) >= LIVE_NAVIGATION_CHANNEL_VERSION) {
                 channel.acked.set(message.seq, revision);
                 const oldest = channel.acked.keys().next().value;
                 if (channel.acked.size > MAX_ACKED_VIEWPORTS && oldest !== undefined) channel.acked.delete(oldest);
@@ -908,6 +908,10 @@ function receive(ctx: EngineContext, session: SessionRecord, data: string | Uint
         }
         case 'input':
             receiveInput(ctx, session, tab, channel, message.event, 'frame' in message ? message.frame : undefined);
+            return;
+        case 'clipboard':
+            // No real page or clipboard exists in the in-memory simulator.
+            send(session, { type: 'clipboard-result', id: message.id, status: 'unavailable' });
             return;
         case 'navigate':
             receiveNavigation(ctx, session, tab, channel, message);

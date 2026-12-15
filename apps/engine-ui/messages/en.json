@@ -2604,5 +2604,11 @@
   "book_diagnostic_multiple_entities": "A Book defines one entity. The second {keyword} declaration is invalid.",
   "book_diagnostic_name_required": "{keyword} needs a name on the same line, for example {example}.",
   "book_diagnostic_wrong_header": "A Book starts with AGENT <name>, TASK <name> or CHAT <name>, not {keyword}.",
-  "chat_system_command_exited": "Command exited with code {code}."
+  "chat_system_command_exited": "Command exited with code {code}.",
+  "browser_clipboard_unsupported": "Clipboard transfer requires an updated Promptbook engine.",
+  "browser_clipboard_read_denied": "Could not read the local clipboard. Allow clipboard access and try again.",
+  "browser_clipboard_write_denied": "Could not write to the local clipboard. Allow clipboard access and try again.",
+  "browser_clipboard_too_large": "This text is too large for a clipboard transfer (4 KiB including message overhead).",
+  "browser_clipboard_failed": "Clipboard transfer failed. Check that you still control the displayed page and try again.",
+  "browser_clipboard_empty": "Select text on the remote page before copying."
 }

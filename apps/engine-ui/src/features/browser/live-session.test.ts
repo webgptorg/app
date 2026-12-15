@@ -52,7 +52,7 @@ const acks = (engine: LiveBrowserTestEngine) =>
 describe('a live session over the in-memory engine', () => {
     it('says hello, reports the tab and acknowledges each frame it draws', async () => {
         const { engine, session } = await open('watch');
-        expect(engine.sent[0]).toEqual({ type: 'hello', versions: [2, 1] });
+        expect(engine.sent[0]).toEqual({ type: 'hello', versions: [3, 2, 1] });
         expect(session.getView()).toMatchObject({
             connection: 'open',
             version: 1,
@@ -101,6 +101,42 @@ describe('a live session over the in-memory engine', () => {
         expect(new Set(acks(engine)).size).toBe(acks(engine).length);
         expect(drawer.drawn.length).toBeLessThan(acks(engine).length);
         session.dispose();
+    });
+
+    it('transfers only explicit clipboard requests tied to an acknowledged frame, and rejects data after detach', async () => {
+        const text = 'Příliš žluťoučký\n😀';
+        const { engine, session } = await open('control', createLiveBrowserTestEngine({ channelVersion: 3, clipboardText: text }));
+        const drawer = createManualDrawer();
+        const detach = session.attach(drawer, SIZE);
+        await flushLive();
+        drawer.release();
+        await flushLive();
+        const signal = new AbortController().signal;
+        const read = vi.fn(async () => text);
+        expect(await session.clipboard('copy', read, signal)).toMatchObject({ status: 'ok', text });
+        expect(read).not.toHaveBeenCalled();
+        expect(await session.clipboard('paste', read, signal)).toMatchObject({ status: 'ok' });
+        expect(engine.sent).toContainEqual({ type: 'clipboard', action: 'paste', id: 2, frame: expect.any(Number), text });
+        expect(JSON.stringify(session.getView())).not.toContain(text);
+        expect(await session.clipboard('paste', async () => '😀'.repeat(4096), signal)).toMatchObject({ status: 'too-large' });
+        let finishRead: (value: string) => void = () => undefined;
+        const pending = session.clipboard('paste', () => new Promise(resolve => { finishRead = resolve; }), signal);
+        detach();
+        finishRead('must not send');
+        expect(await pending).toMatchObject({ status: 'blocked' });
+        expect(JSON.stringify(engine.sent)).not.toContain('must not send');
+        session.dispose();
+    });
+
+    it('does not read clipboard from a watcher or an old engine', async () => {
+        const read = vi.fn(async () => 'never read');
+        const { session: watcher } = await open('watch', createLiveBrowserTestEngine({ channelVersion: 3 }));
+        expect(await watcher.clipboard('paste', read, new AbortController().signal)).toMatchObject({ status: 'blocked' });
+        watcher.dispose();
+        const { session: legacy } = await open('control', createLiveBrowserTestEngine({ channelVersion: 2 }));
+        expect(await legacy.clipboard('paste', read, new AbortController().signal)).toMatchObject({ status: 'unavailable' });
+        legacy.dispose();
+        expect(read).not.toHaveBeenCalled();
     });
 
     it('sends no input while watching', async () => {
