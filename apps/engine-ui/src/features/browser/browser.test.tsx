@@ -358,6 +358,20 @@ describe('the live browser', () => {
             fireEvent.keyDown(address, { key: 'v', metaKey: true });
             expect(engine.sent.filter((message) => message.type === 'clipboard')).toHaveLength(count);
             expect(read).toHaveBeenCalledTimes(1);
+
+            canvas().focus();
+            read.mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'));
+            fireEvent.keyDown(canvas(), { key: 'v', ctrlKey: true });
+            expect(
+                await screen.findByText('Could not read the local clipboard. Allow clipboard access and try again.'),
+            ).toBeDefined();
+            expect(engine.sent.filter((message) => message.type === 'clipboard')).toHaveLength(count);
+
+            write.mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'));
+            fireEvent.keyDown(canvas(), { key: 'c', metaKey: true });
+            expect(
+                await screen.findByText('Could not write to the local clipboard. Allow clipboard access and try again.'),
+            ).toBeDefined();
         } finally {
             read.mockRestore();
             write.mockRestore();
