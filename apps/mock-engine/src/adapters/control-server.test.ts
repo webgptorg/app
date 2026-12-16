@@ -466,6 +466,14 @@ describe('updates@1 levers', () => {
             availableVersion: '0.2.0',
             command: 'npm install --global ptbk@0.2.0',
         });
+        expect((await put({ enginePending: true })).status).toBe(204);
+        const owner = ownerClient(runtime);
+        const signal = AbortSignal.timeout(5_000);
+        expect(await owner.updates.prioritizeEngine('0.2.0', signal)).toMatchObject({ kind: 'ok' });
+        expect(await owner.security.get(signal)).toMatchObject({
+            kind: 'ok',
+            data: { update: { status: 'pending', canPrioritize: false, prioritized: true } },
+        });
         expect((await put({ uiStoreFailing: true })).status).toBe(204);
         expect((await post('/__mock/updates/check', undefined)).body).toMatchObject({ outcome: 'unavailable' });
         expect((await put({ uiRelease: { version: 'nine' } })).status).toBe(400);

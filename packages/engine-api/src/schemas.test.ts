@@ -515,7 +515,7 @@ const securityV13 = {
 /** What a 1.3 answer parses to since API 1.10 defaults `eligibleAt`, and the `updates@1` fields. */
 const securityV13Parsed = {
     ...securityV13,
-    update: { ...securityV13.update, checkedAt: null, command: null },
+    update: { ...securityV13.update, checkedAt: null, command: null, canPrioritize: false, prioritized: false },
     ui: {
         ...securityV13.ui,
         lastUpdateCheck: { ...securityV13.ui.lastUpdateCheck, eligibleAt: null },

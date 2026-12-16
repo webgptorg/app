@@ -140,14 +140,34 @@ export function uiUpdaterOf(ctx: EngineContext): UiUpdater {
     );
 }
 
+/** A request can advance an offered update only while that same release is pending and eligible. */
+function engineUpdateCandidate(ctx: EngineContext): boolean {
+    const { update } = ctx.state.security;
+    return (
+        update.status === 'pending' &&
+        update.availableVersion !== null &&
+        (update.eligibleAt === null || Date.parse(update.eligibleAt) <= Date.parse(ctx.now()))
+    );
+}
+
 /** `GET /security` with what only the updater knows at the moment of the request. */
 export function securityView(ctx: EngineContext): SecurityOverview {
     const { security } = ctx.state;
-    if (!advertises(ctx, KNOWN_CAPABILITIES.updates)) return security;
-    return { ...security, ui: { ...security.ui, nextCheckAt: uiUpdaterOf(ctx).nextCheckAt() } };
+    const priority = advertises(ctx, KNOWN_CAPABILITIES.engineUpdatePriority) && engineUpdateCandidate(ctx);
+    return {
+        ...security,
+        update: {
+            ...security.update,
+            canPrioritize: priority && security.update.canPrioritize && !security.update.prioritized,
+            prioritized: priority && security.update.prioritized,
+        },
+        ui: advertises(ctx, KNOWN_CAPABILITIES.updates)
+            ? { ...security.ui, nextCheckAt: uiUpdaterOf(ctx).nextCheckAt() }
+            : security.ui,
+    };
 }
 
-export const UPDATES_HANDLERS: Pick<Handlers, 'checkForUiUpdate'> = {
+export const UPDATES_HANDLERS: Pick<Handlers, 'checkForUiUpdate' | 'prioritizeEngineUpdate'> = {
     checkForUiUpdate: async (_, ctx) => {
         const updater = uiUpdaterOf(ctx);
         if (updater.policy() === 'manual') return fail('update-policy-manual');
@@ -156,5 +176,17 @@ export const UPDATES_HANDLERS: Pick<Handlers, 'checkForUiUpdate'> = {
         if (last !== null && nowMs - last < UPDATE_CHECK_MIN_INTERVAL_MS) return fail('update-check-too-soon');
         ctx.state.updates.lastCheckNowAtMs = nowMs;
         return ok(await updater.checkNow(ctx.signal));
+    },
+    prioritizeEngineUpdate: ({ body }, ctx) => {
+        const { security } = ctx.state;
+        const { update } = security;
+        if (!engineUpdateCandidate(ctx) || update.availableVersion !== body.version) {
+            return fail('engine-update-not-pending');
+        }
+        if (update.prioritized) return ok(null);
+        if (!update.canPrioritize) return fail('engine-update-not-pending');
+        ctx.state.security = { ...security, update: { ...update, canPrioritize: false, prioritized: true } };
+        ctx.publish({ type: 'updates.changed', uiVersion: security.ui.version });
+        return ok(null);
     },
 };
