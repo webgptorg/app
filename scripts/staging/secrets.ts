@@ -87,7 +87,7 @@ export function generateStagingSecrets(relayHostnames: readonly string[]): Stagi
                 name: 'UI_STAGING_RELEASE_KEY',
                 value: releaseSeed,
                 goesTo: [
-                    'Password manager only, never GitHub: UI releases are signed with it from your machine.',
+                    'Password manager and, after activation, the main-only ui-staging environment. Never use in production.',
                     'Its public key (below) replaces releaseKeys[0] in apps/engine-ui/release/trust-policy.staging.json.',
                 ],
             },
