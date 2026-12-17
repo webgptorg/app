@@ -51,7 +51,7 @@
       "lucide-react": "1.56.0",
       "react": "19.3.1",
       "react-dom": "19.3.1",
-      "sigstore": "5.0.0",
+      "sigstore": "5.0.1",
       "stripe": "23.1.0",
       "tailwindcss": "4.3.5",
       "tsdown": "0.23.1",
