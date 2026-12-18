@@ -1,5 +1,5 @@
 # Windows PowerShell 5.1 and PowerShell 7. The dashboard supplies the release, never the pairing code.
-#   $env:PTBK_LINK='<pairing code>'; irm __PTBK_ORIGIN__/install.ps1 | iex
+# Windows PowerShell and Git Bash both call this script with PTBK_LINK in the environment.
 # A truncated download cannot run this enclosing script block. Throwing leaves the caller's console open.
 & {
     $ErrorActionPreference = 'Stop'
@@ -93,6 +93,102 @@
         return (@($directories) + $existing) -join $sep
     }
 
+    # The Promptbook EXE installer publishes the same target layout under terminal/install.lock.
+    # One ASCII target id selects immutable junctions, so both launchers resolve exactly the same CLI and Node.
+    # Relative launcher paths preserve Unicode profiles, independently of cmd.exe's current code page.
+    function Publish-ManagedPtbkLauncher([string] $Root, [string] $NodePath, [string] $Prefix) {
+        $bin = Join-Path $Root 'bin'
+        $launchers = Join-Path $Root 'launchers'
+        [IO.Directory]::CreateDirectory($bin) | Out-Null
+        [IO.Directory]::CreateDirectory($launchers) | Out-Null
+        $nodeDirectory = [IO.Path]::GetDirectoryName($NodePath)
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { $id = [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes("$nodeDirectory`n$Prefix"))).Replace('-', '').ToLowerInvariant() }
+        finally { $sha.Dispose() }
+        $target = Join-Path $launchers $id
+        if (-not [IO.Directory]::Exists($target)) {
+            $staging = Join-Path $launchers ('.' + [IO.Path]::GetRandomFileName())
+            [IO.Directory]::CreateDirectory($staging) | Out-Null
+            try {
+                Push-Location -LiteralPath $staging
+                try {
+                    New-Item -Path . -Name node -ItemType Junction -Target $nodeDirectory | Out-Null
+                    New-Item -Path . -Name cli -ItemType Junction -Target $Prefix | Out-Null
+                } finally { Pop-Location }
+                [IO.Directory]::Move($staging, $target)
+            } finally {
+                if ([IO.Directory]::Exists($staging)) {
+                    foreach ($name in @('node', 'cli')) {
+                        $link = Join-Path $staging $name
+                        if ([IO.Directory]::Exists($link)) { [IO.Directory]::Delete($link) }
+                    }
+                    [IO.Directory]::Delete($staging)
+                }
+            }
+        }
+        $cmd = @'
+@echo off
+setlocal DisableDelayedExpansion
+set "selection="
+set /p "selection=" < "%~dp0ptbk-target"
+if not defined selection goto unavailable
+setlocal EnableDelayedExpansion
+set "other=!selection!"
+for %%H in (0 1 2 3 4 5 6 7 8 9 a b c d e f) do set "other=!other:%%H=!"
+if defined other goto unavailable
+if "!selection:~63,1!"=="" goto unavailable
+if not "!selection:~64,1!"=="" goto unavailable
+endlocal
+set "target=%~dp0..\launchers\%selection%"
+set "PATH=%target%\node;%PATH%"
+"%target%\node\node.exe" "%target%\cli\node_modules\ptbk\bin\ptbk.js" %*
+exit /b %ERRORLEVEL%
+:unavailable
+>&2 echo Promptbook's Windows launcher selection is unavailable. Run the Promptbook installer again.
+exit /b 1
+'@
+        $bash = @'
+#!/usr/bin/env bash
+basedir=$(cd -- "$(dirname -- "$0")" && pwd) || exit 1
+if ! IFS= read -r selection < "$basedir/ptbk-target" || [[ ! $selection =~ ^[0-9a-f]{64}$ ]]; then
+    printf '%s\n' "Promptbook's Windows launcher selection is unavailable. Run the Promptbook installer again." >&2
+    exit 1
+fi
+target="$basedir/../launchers/$selection"
+export PATH="$target/node:$PATH"
+exec "$target/node/node.exe" "$target/cli/node_modules/ptbk/bin/ptbk.js" "$@"
+'@
+        $files = [ordered]@{
+            'ptbk.cmd' = ($cmd -replace '\r?\n', "`r`n") + "`r`n"
+            'ptbk' = ($bash -replace '\r?\n', "`n") + "`n"
+            'ptbk-target' = "$id`n"
+        }
+        # The target pointer is last: the launchers can keep reading the old selection until the new one is complete.
+        foreach ($name in $files.Keys) {
+            $path = Join-Path $bin $name
+            if ([IO.File]::Exists($path) -and [IO.File]::ReadAllText($path) -ceq $files[$name]) { continue }
+            $candidate = Join-Path $bin ('.' + [IO.Path]::GetRandomFileName())
+            $backup = $candidate + '.previous'
+            [IO.File]::WriteAllText($candidate, $files[$name], [Text.Encoding]::ASCII)
+            try {
+                if ([IO.File]::Exists($path)) { [IO.File]::Replace($candidate, $path, $backup) }
+                else { [IO.File]::Move($candidate, $path) }
+            } finally {
+                if ([IO.File]::Exists($candidate)) { [IO.File]::Delete($candidate) }
+                if ([IO.File]::Exists($backup)) { [IO.File]::Delete($backup) }
+            }
+        }
+    }
+
+    function Get-ManagedPtbkTargetDirectory([string] $part) {
+        $selectionFile = Join-Path $bin 'ptbk-target'
+        if (-not [IO.File]::Exists($selectionFile)) { return }
+        $selection = [IO.File]::ReadAllText($selectionFile).Trim()
+        if ($selection -cnotmatch '\A[0-9a-f]{64}\z') { return }
+        $junction = Get-Item -LiteralPath (Join-Path $root "launchers\$selection\$part") -ErrorAction SilentlyContinue
+        if ($junction) { return ($junction.Target | Select-Object -First 1) }
+    }
+
     foreach ($directory in @($tools, $cliRoot, $bin)) { [IO.Directory]::CreateDirectory($directory) | Out-Null }
     # Concurrent pastes, including from different Windows sessions, share the install, never the pairing link.
     $lockPath = Join-Path $root 'install.lock'
@@ -119,14 +215,29 @@
                 (Get-ProgramVersion (Join-Path $directory 'cmd\git.exe') @('--version')) -match '^git version '
             }
             $gitDir = Join-Path (Join-Path $tools $gitName) 'cmd'
-            $privateDirs += $gitDir
-        } else { $gitDir = Split-Path -LiteralPath $git.Source }
-        $systemNode = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-        $node = if ($systemNode) { $systemNode.Source }
-        $npm = if ($node) { Join-Path (Split-Path -LiteralPath $node) $npmEntry }
-        if ($node -and -not [IO.File]::Exists($npm)) {
-            $npmShim = Get-Command npm.cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($npmShim) { $npm = Join-Path (Split-Path -LiteralPath $npmShim.Source) $npmEntry }
+        } else {
+            $gitDir = Split-Path -LiteralPath $git.Source
+            # Git Bash can expose all of MinGW's bin. Persist Git for Windows' smaller cmd entry point instead.
+            if ((Split-Path -Leaf $gitDir) -eq 'bin') {
+                $gitRoot = Split-Path -LiteralPath $gitDir
+                if ((Split-Path -Leaf $gitRoot) -match '^mingw(32|64|arm64)$') { $gitRoot = Split-Path -LiteralPath $gitRoot }
+                $gitCmd = Join-Path $gitRoot 'cmd'
+                $candidate = Join-Path $gitCmd 'git.exe'
+                if ([IO.File]::Exists($candidate) -and (Get-ProgramVersion $candidate @('--version')) -match '^git version ') { $gitDir = $gitCmd }
+            }
+        }
+        # Repeated setup from another shell keeps the last verified runtime, even if its PATH offers a different Node.
+        $managedNode = Get-ManagedPtbkTargetDirectory 'node'
+        $node = if ($managedNode) { Join-Path $managedNode 'node.exe' }
+        $npm = if ($managedNode) { Join-Path $managedNode $npmEntry }
+        if (-not (Test-NodeRuntime $node $npm)) {
+            $systemNode = Get-Command node.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+            $node = if ($systemNode) { $systemNode.Source }
+            $npm = if ($node) { Join-Path (Split-Path -LiteralPath $node) $npmEntry }
+            if ($node -and -not [IO.File]::Exists($npm)) {
+                $npmShim = Get-Command npm.cmd -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($npmShim) { $npm = Join-Path (Split-Path -LiteralPath $npmShim.Source) $npmEntry }
+            }
         }
         if (-not (Test-NodeRuntime $node $npm)) {
             Install-Archive $nodeName "https://nodejs.org/dist/v24.22.3/$nodeName.zip" $nodeHash $nodeName {
@@ -136,15 +247,20 @@
             $nodeDir = Join-Path $tools $nodeName
             $node = Join-Path $nodeDir 'node.exe'
             $npm = Join-Path $nodeDir $npmEntry
-            $privateDirs += $nodeDir
         } else { $nodeDir = Split-Path -LiteralPath $node }
-        $env:PATH = Add-PathEntries $originalPath $privateDirs
+        if ($nodeDir -eq (Join-Path $tools $nodeName)) { $privateDirs += $nodeDir }
+        $runtimeDirs = @($nodeDir, $gitDir)
+        $env:PATH = Add-PathEntries $originalPath $runtimeDirs
 
-        # Preserve the original prefix after a project updates it in place. Reuse one sibling for this release.
-        foreach ($name in @($version, "$version.retry")) {
-            $prefix = Join-Path $cliRoot $name
-            $installed = Test-CliVersion $prefix
-            if ($installed -or -not [IO.Directory]::Exists($prefix)) { break }
+        # A matching install can come from the EXE or this script. Preserve older prefixes used by existing projects.
+        $prefix = Get-ManagedPtbkTargetDirectory 'cli'
+        $installed = $prefix -and (Test-CliVersion $prefix)
+        if (-not $installed) {
+            foreach ($name in @($version, "$version.retry")) {
+                $prefix = Join-Path $cliRoot $name
+                $installed = Test-CliVersion $prefix
+                if ($installed -or -not [IO.Directory]::Exists($prefix)) { break }
+            }
         }
         if (-not $installed) {
             Write-Host "Installing Promptbook $version..."
@@ -158,22 +274,15 @@
             Publish-Directory $stage $prefix (Join-Path $work 'previous-cli')
         }
         $cli = Join-Path $prefix $entry
-        # ASCII launchers relative to their own folder work on non-ASCII Windows profiles too.
-        $launcher = Join-Path $bin 'ptbk.cmd'
-        $candidate = Join-Path $work 'ptbk.cmd'
-        $prefixName = [IO.Path]::GetFileName($prefix)
-        $lines = @('@echo off', 'setlocal DisableDelayedExpansion')
-        if ($gitDir -eq (Join-Path $tools "$gitName\cmd")) { $lines += ('set "PATH=%~dp0..\tools\{0}\cmd;%PATH%"' -f $gitName) }
-        if ($nodeDir -eq (Join-Path $tools $nodeName)) { $lines += ('set "PATH=%~dp0..\tools\{0};%PATH%"' -f $nodeName) }
-        $lines += ('node.exe "%~dp0..\cli\{0}\{1}" %*' -f $prefixName, $entry)
-        [IO.File]::WriteAllText($candidate, ($lines -join "`r`n") + "`r`n", [Text.Encoding]::ASCII)
-        if ([IO.File]::Exists($launcher)) { [IO.File]::Replace($candidate, $launcher, (Join-Path $work 'previous.cmd')) }
-        else { [IO.File]::Move($candidate, $launcher) }
-        $paths = @($bin) + $privateDirs
+        Publish-ManagedPtbkLauncher $root $node $prefix
         $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+        $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+        # A Git found only in the calling Bash must also be available after opening a fresh Windows terminal.
+        if ("$machinePath;$userPath".Split([IO.Path]::PathSeparator) -notcontains $gitDir) { $privateDirs += $gitDir }
+        $paths = @($bin) + $privateDirs
         $updated = Add-PathEntries $userPath $paths
         if ($updated -cne $userPath) { [Environment]::SetEnvironmentVariable('Path', $updated, 'User') }
-        $env:PATH = Add-PathEntries $originalPath $paths
+        $env:PATH = Add-PathEntries $originalPath (@($bin) + $runtimeDirs)
     } catch {
         $env:PATH = $originalPath
         throw

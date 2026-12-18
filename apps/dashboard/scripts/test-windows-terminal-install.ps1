@@ -1,5 +1,6 @@
 # Native smoke for a disposable Windows runner. Fetch real prerequisites and the real published CLI.
 # Intercept only the last CLI handoff so a successful test cannot register a project with any dashboard.
+param([ValidateSet('powershell', 'git-bash')] [string] $FirstShell = 'powershell')
 $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSEdition -ne 'Desktop' -or $PSVersionTable.PSVersion.Minor -ne 1) { throw 'Run in Windows PowerShell 5.1.' }
 $version = '0.119.0-139'
@@ -12,13 +13,20 @@ function Invoke-RestMethod($Uri) {
     $rendered
 }
 $before = [Environment]::GetEnvironmentVariable('Path', 'User')
+$bash = Join-Path $env:ProgramFiles 'Git\bin\bash.exe'
+if (-not [IO.File]::Exists($bash)) { throw 'Git Bash is required on the test runner.' }
 $testDir = Join-Path ([IO.Path]::GetTempPath()) ('ptbk test [01] & ' + [char]0x17D + [guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($testDir) | Out-Null
 try {
     $env:LOCALAPPDATA = $testDir
-    $env:PATH = "$env:SystemRoot\system32;$PSHOME"
+    $cleanPath = "$env:SystemRoot\system32;$PSHOME"
+    $env:PATH = $cleanPath
     if (Get-Command git.exe,node.exe,npm.cmd,ptbk.cmd -ErrorAction SilentlyContinue) { throw 'Expected a clean terminal.' }
     $env:PTBK_TEST_RECORD = Join-Path $testDir 'pair.json'
+    $env:PTBK_TEST_SERVED_SCRIPT = Join-Path $testDir 'served.ps1'
+    [IO.File]::WriteAllText($env:PTBK_TEST_SERVED_SCRIPT, $rendered)
+    $env:PTBK_TEST_CODE = $code
+    $env:MSYS2_PATH_TYPE = 'inherit'
     $preload = Join-Path $testDir 'record-pair.cjs'
     [IO.File]::WriteAllText($preload, @'
 if (require('node:path').basename(process.argv[1] || '') === 'ptbk.js' && process.argv[2] === 'init') {
@@ -29,16 +37,47 @@ if (require('node:path').basename(process.argv[1] || '') === 'ptbk.js' && proces
     }));
     process.exit(0);
 }
+if (process.env.PTBK_TEST_LAUNCHER && process.argv[2] === '--version') {
+    const fs = require('node:fs');
+    fs.writeFileSync(process.env.PTBK_TEST_LAUNCHER, JSON.stringify({
+        node: fs.realpathSync(process.execPath), cli: fs.realpathSync(process.argv[1])
+    }));
+}
 '@)
     $env:NODE_OPTIONS = '--require="' + $preload.Replace('\', '/') + '"'
-    for ($i = 0; $i -lt 2; $i++) {
+    $bashSetup = Join-Path $testDir 'install-from-bash.sh'
+    $bashScript = @'
+PTBK_LINK="$PTBK_TEST_CODE" powershell.exe -NoProfile -Command '
+function Invoke-RestMethod { param($Uri, $ErrorAction)
+    if ($Uri -ne "https://install.example.test/install.ps1") { throw "Unexpected installer URL" }
+    [IO.File]::ReadAllText($env:PTBK_TEST_SERVED_SCRIPT)
+}
+iex (irm https://install.example.test/install.ps1 -ErrorAction Stop)'
+'@
+    [IO.File]::WriteAllText($bashSetup, ($bashScript -replace '\r?\n', "`n") + "`n")
+    $otherShell = if ($FirstShell -eq 'powershell') { 'git-bash' } else { 'powershell' }
+    foreach ($shell in @($FirstShell, $otherShell)) {
         if ([IO.File]::Exists($env:PTBK_TEST_RECORD)) { [IO.File]::Delete($env:PTBK_TEST_RECORD) }
-        $env:PTBK_LINK = $code; irm https://install.example.test/install.ps1 | iex
+        if ($shell -eq 'powershell') {
+            $env:PTBK_LINK = $code; irm https://install.example.test/install.ps1 | iex
+        } else {
+            & $bash --login $bashSetup
+            if ($LASTEXITCODE -ne 0) { throw 'Installation from Git Bash failed.' }
+        }
         $record = [IO.File]::ReadAllText($env:PTBK_TEST_RECORD) | ConvertFrom-Json
         if (($record.args -join ' ') -ne 'init --prepare-only --link-stdin' -or $record.link -cne "$origin/link#$code") { throw 'Incorrect handoff.' }
         $expected = Join-Path $testDir "Promptbook\terminal\cli\$version\node_modules\ptbk\bin\ptbk.js"
         if ($record.cli -ne $expected) { throw 'Used a CLI outside the selected installation.' }
-        if ((& ptbk.cmd --version) -cne $version -or $LASTEXITCODE -ne 0) { throw 'Launcher version mismatch.' }
+        # A child PowerShell cannot change the waiting parent shell's PATH. Rebuild the environment a new shell sees.
+        $env:PATH = "$cleanPath;" + [Environment]::GetEnvironmentVariable('Path', 'User')
+        $env:PTBK_TEST_LAUNCHER = Join-Path $testDir 'cmd-launcher.json'
+        if ((& ptbk.cmd --version) -cne $version -or $LASTEXITCODE -ne 0) { throw 'PowerShell launcher version mismatch.' }
+        $cmdLaunch = [IO.File]::ReadAllText($env:PTBK_TEST_LAUNCHER)
+        $env:PTBK_TEST_LAUNCHER = Join-Path $testDir 'bash-launcher.json'
+        if ((& $bash --login -c 'ptbk --version') -cne $version -or $LASTEXITCODE -ne 0) { throw 'Git Bash launcher version mismatch.' }
+        $bashLaunch = [IO.File]::ReadAllText($env:PTBK_TEST_LAUNCHER)
+        Remove-Item -LiteralPath Env:PTBK_TEST_LAUNCHER
+        if ($cmdLaunch -cne $bashLaunch) { throw 'The Windows shells selected different Node.js or CLI paths.' }
         if ((& git.exe --version) -notmatch '^git version ' -or $LASTEXITCODE -ne 0) { throw 'Git unavailable.' }
         if ((& node.exe --version) -notmatch '^v24\.' -or $LASTEXITCODE -ne 0) { throw 'Node.js unavailable.' }
     }
