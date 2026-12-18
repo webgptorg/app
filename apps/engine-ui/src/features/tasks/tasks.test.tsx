@@ -1,4 +1,4 @@
-import { KNOWN_CAPABILITIES, PERMISSIONS } from '@ptbk/engine-api';
+import { KNOWN_CAPABILITIES, PERMISSIONS, Timestamp } from '@ptbk/engine-api';
 import type { EngineApiClient } from '@ptbk/engine-api';
 import { createDemoSeed, createInMemoryEngineApiClient } from '@ptbk/engine-api/in-memory';
 import type { InMemoryEngineApiOptions } from '@ptbk/engine-api/in-memory';
@@ -42,6 +42,31 @@ function groups(): Record<string, (string | null)[]> {
 const firstRow = () => screen.findByRole('link', { name: 'Ship billing v2' });
 
 describe('tasks', { timeout: TIMEOUT_MS }, () => {
+    it('does not turn a legacy built-in task without a timestamp into decades of waiting', async () => {
+        const api = demoEngine();
+        const list = api.tasks.list.bind(api.tasks);
+        vi.spyOn(api.tasks, 'list').mockImplementation(async (...args) => {
+            const result = await list(...args);
+            return result.kind === 'ok'
+                ? {
+                      ...result,
+                      data: {
+                          ...result.data,
+                          items: result.data.items.map((task) =>
+                              task.kind === 'engine'
+                                  ? { ...task, updatedAt: Timestamp.parse('1970-01-01T00:00:00Z') }
+                                  : task,
+                          ),
+                      },
+                  }
+                : result;
+        });
+        renderWithProviders({ path: '/tasks', engineApi: api });
+        const row = await screen.findByRole('row', { name: /Update Promptbook/ });
+        expect(within(row).queryByText(/years ago/)).toBeNull();
+        expect(within(row).getByText('—')).toBeDefined();
+    });
+
     it("groups the engine's tasks into now, coming up and finished, in the engine's order", async () => {
         const { container } = renderWithProviders({ path: '/tasks', engineApi: demoEngine() });
         await firstRow();

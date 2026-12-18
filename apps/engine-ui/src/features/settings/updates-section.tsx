@@ -1,6 +1,17 @@
 import { SemVer, UPDATE_POLICIES } from '@ptbk/engine-api';
 import type { ReadSecurityOverview, UpdatePolicy } from '@ptbk/engine-api';
-import { Button, CodeText, Combobox, ErrorState, Input, Section, Skeleton, StatusPill, useLocale } from '@ptbk/ui';
+import {
+    Button,
+    CodeText,
+    Combobox,
+    ErrorState,
+    Input,
+    RelativeTime,
+    Section,
+    Skeleton,
+    StatusPill,
+    useLocale,
+} from '@ptbk/ui';
 import type { StatusTone } from '@ptbk/ui';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -9,6 +20,7 @@ import type { SyntheticEvent } from 'react';
 import { unwrap } from '../../app/api-errors';
 import { useEngineApi } from '../../app/engine-api-context';
 import { useStepUpAwareMutation } from '../../app/mutations';
+import { useNow } from '../../app/ticker';
 import { m } from '../../paraglide/messages';
 import { securityKeys } from '../security/security-keys';
 import { updateStatusLabel } from '../security/security-labels';
@@ -164,6 +176,48 @@ function PolicyForm({ current, runningVersion }: PolicyFormProps) {
     );
 }
 
+type UpdateProgress = NonNullable<ReadSecurityOverview['update']['progress']>;
+
+const UPDATE_PROGRESS_LABEL: Readonly<Record<UpdateProgress['reason'], () => string>> = {
+    waiting: m.updates_engine_wait_idle,
+    paused: m.updates_engine_wait_paused,
+    setup: m.updates_engine_wait_setup,
+    checking: m.updates_engine_wait_checking,
+    draining: m.updates_engine_wait_draining,
+    'shared-work': m.updates_engine_wait_shared_work,
+    'shared-policy': m.updates_engine_wait_shared_policy,
+    'shared-unavailable': m.updates_engine_wait_shared_unavailable,
+    'shared-update': m.updates_engine_wait_shared_update,
+    registry: m.updates_engine_wait_registry,
+    'keep-awake': m.updates_engine_wait_keep_awake,
+    retry: m.updates_engine_wait_retry,
+    unknown: m.security_value_unknown,
+};
+
+/** Show the engine's reason without echoing private host diagnostics or implying a mandatory manual install. */
+function EngineUpdateProgress({ progress }: { readonly progress: UpdateProgress }) {
+    const locale = useLocale();
+    const now = useNow();
+    const reserveAt = progress.reserveAt ? new Date(progress.reserveAt) : undefined;
+    const scheduled =
+        (progress.reason === 'waiting' || progress.reason === 'shared-work') && reserveAt && reserveAt.getTime() > now;
+    const recheckAt = progress.recheckAt ? new Date(progress.recheckAt) : undefined;
+    const reason = UPDATE_PROGRESS_LABEL[progress.reason]();
+    const hint = scheduled
+        ? m.updates_engine_window_at({ at: locale.formatDateTime(reserveAt) })
+        : recheckAt && recheckAt.getTime() > now
+          ? m.updates_engine_retry_at({ at: locale.formatDateTime(recheckAt) })
+          : undefined;
+    return (
+        <PropertyRow label={m.updates_engine_progress()} hint={hint}>
+            <div className="flex flex-col gap-1 text-text-muted sm:text-right">
+                <span>{reason}</span>
+                {progress.since ? <RelativeTime value={new Date(progress.since)} /> : null}
+            </div>
+        </PropertyRow>
+    );
+}
+
 function UpdateFacts({ overview: { engine, update } }: { readonly overview: ReadSecurityOverview }) {
     const locale = useLocale();
     return (
@@ -187,6 +241,7 @@ function UpdateFacts({ overview: { engine, update } }: { readonly overview: Read
                     <PrioritizeEngineUpdateButton update={update} />
                 </div>
             </PropertyRow>
+            {update.progress ? <EngineUpdateProgress progress={update.progress} /> : null}
             {update.checkedAt === null ? null : (
                 <PropertyRow label={m.updates_engine_checked_at()}>
                     <time dateTime={update.checkedAt} className="text-text-muted tabular-nums">
