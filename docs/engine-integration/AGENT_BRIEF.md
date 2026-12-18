@@ -133,6 +133,11 @@ The engine orders choices and may send `featured: false` for secondary integrati
   - **AT-15** On a Hetzner box: expire the Claude sign-in, send a chat message; the turn fails with `recheck.aiToolId: 'claude-code'`, the UI's "Sign in again" completes the sign-in in the browser, and the waiting recheck answers. No SSH involved.
   - **AT-16** Same box: switch Claude Code to an API key from Settings › AI tools, then back to the account, with the chat working after each switch.
 
+### Prioritize an engine update (`engine-update-priority@1`)
+
+- **Changed:** `GET /security` can report `update.canPrioritize` and `update.prioritized`; `POST /updates/engine/prioritize` uses `settings.manage` and the selected version to prioritize a pending release. See [updates.md](updates.md).
+- **Engine:** advertise this capability independently of the UI loader, keep the update policy and restart checks in force, and publish `updates.changed` when priority changes. A stale release request returns 409 `engine-update-not-pending`.
+
 ### 2026-11-24: Updates (updates@1) and the missing periodic UI check
 
 - **Bug first (0.119.0-132, the demo server, staging policy).** The periodic UI check did not run for about 15 hours. The UI state's `firstSeenAt` for 0.2.5 was written only on a manual restart at 2026-11-24T07:30:48Z, and that check refused it with `delay-not-elapsed`. The extra check at `eligibleAt` ([ENG-120](checklist.md#ui-loader-interface-5)) did not install it either; a second restart did. So neither timer fired. Find the bug with a test on a fake clock before changing anything: start under `auto`, let one interval pass, then another, and assert a check at each; then a delay refusal and the extra check at `eligibleAt`. Likely suspects: a timer armed only after a check that never settles, a rejected promise that skips re-arming, an unref'd or garbage-collected timer, or a `setTimeout` longer than 2^31 − 1 ms. UP-01 to UP-04 below are those tests.

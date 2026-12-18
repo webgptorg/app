@@ -138,6 +138,10 @@ const engineUpdateShape = {
     pinnedVersion: SemVer.nullable(),
     availableVersion: SemVer.nullable(),
     eligibleAt: Timestamp.nullable(),
+    /** The pending engine release can be prioritized now. Defaults to false on older engines. */
+    canPrioritize: z.boolean().default(false),
+    /** The waiting engine release already has elevated priority. Defaults to false on older engines. */
+    prioritized: z.boolean().default(false),
     /**
      * `updates@1`: when the engine last learned which engine version is the newest published one, so "no update"
      * means it checked; `null` when it does not check (and from engines without the capability).

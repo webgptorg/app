@@ -22841,6 +22841,130 @@
         }
       }
     },
+    "/updates/engine/prioritize": {
+      "post": {
+        "operationId": "prioritizeEngineUpdate",
+        "summary": "Prioritize an eligible pending engine update",
+        "description": "Requires a pending release offered for prioritization in GET /security. The version must match the pending release so a stale request cannot apply to a different release. A manual policy requires an already approved one-time update. Repeating an accepted request for the same pending release is safe. Policy, eligibility, verification and safe restart checks still apply. An unavailable or stale offer returns 409 `engine-update-not-pending`. Audited as `updates.engine-prioritize`.",
+        "tags": ["updates"],
+        "x-required-permission": "settings.manage",
+        "x-capability": {
+          "id": "engine-update-priority",
+          "version": 1,
+          "label": "engine-update-priority@1"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "$ref": "#/components/schemas/SemVer"
+                  }
+                },
+                "required": ["version"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Success, no content."
+          },
+          "400": {
+            "description": "Problem: `validation-failed`.",
+            "x-problem-codes": ["validation-failed"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem: `unauthenticated`.",
+            "x-problem-codes": ["unauthenticated"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Problem: `forbidden`.",
+            "x-problem-codes": ["forbidden"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Problem: `capability-not-supported`.",
+            "x-problem-codes": ["capability-not-supported"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Problem: `engine-update-not-pending`.",
+            "x-problem-codes": ["engine-update-not-pending"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Problem: `rate-limited`.",
+            "x-problem-codes": ["rate-limited"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Problem: `internal-error`.",
+            "x-problem-codes": ["internal-error"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Problem: `unavailable`.",
+            "x-problem-codes": ["unavailable"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/me/notifications": {
       "get": {
         "operationId": "listMyNotifications",
@@ -25984,6 +26108,7 @@
           "settings.dashboard-removals",
           "settings.dashboard-attention",
           "updates.ui-check",
+          "updates.engine-prioritize",
           "wallet.record.save",
           "wallet.record.update",
           "wallet.record.delete",
@@ -28474,6 +28599,7 @@
               "ai-tool-not-installed",
               "ai-tool-sign-in-stale",
               "update-policy-manual",
+              "engine-update-not-pending",
               "payload-too-large",
               "unsupported-media-type",
               "invalid-book",
@@ -29666,6 +29792,14 @@
                   }
                 ]
               },
+              "canPrioritize": {
+                "default": false,
+                "type": "boolean"
+              },
+              "prioritized": {
+                "default": false,
+                "type": "boolean"
+              },
               "checkedAt": {
                 "default": null,
                 "anyOf": [
@@ -29730,7 +29864,17 @@
                 "additionalProperties": false
               }
             },
-            "required": ["status", "policy", "pinnedVersion", "availableVersion", "eligibleAt", "checkedAt", "command"],
+            "required": [
+              "status",
+              "policy",
+              "pinnedVersion",
+              "availableVersion",
+              "eligibleAt",
+              "canPrioritize",
+              "prioritized",
+              "checkedAt",
+              "command"
+            ],
             "additionalProperties": false
           },
           "ui": {

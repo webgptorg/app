@@ -53,7 +53,9 @@ describe('tasks', { timeout: TIMEOUT_MS }, () => {
                       data: {
                           ...result.data,
                           items: result.data.items.map((task) =>
-                          task.kind === 'engine' ? { ...task, updatedAt: Timestamp.parse('1970-01-01T00:00:00Z') } : task,
+                              task.kind === 'engine'
+                                  ? { ...task, updatedAt: Timestamp.parse('1970-01-01T00:00:00Z') }
+                                  : task,
                           ),
                       },
                   }

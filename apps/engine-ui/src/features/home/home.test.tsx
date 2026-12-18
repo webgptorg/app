@@ -632,6 +632,20 @@ describe('home', { timeout: TIMEOUT_MS }, () => {
         expect(screen.getByRole('link', { name: 'Review the update' }).getAttribute('href')).toBe('/settings');
     });
 
+    it('lets the owner prioritize the engine update from the home banner', async () => {
+        const engine = createHomeEngine();
+        const { update } = engine.controller.updateSecurity({});
+        engine.controller.updateSecurity({
+            update: { ...update, status: 'pending', availableVersion: '9.1.0', canPrioritize: true },
+        });
+        const { user } = renderWithProviders({ path: '/', engineApi: engine.client, locale: 'cs' });
+
+        await user.click(await screen.findByRole('button', { name: 'Aktualizovat hned' }));
+
+        expect(await screen.findByText(/Aktualizace má přednost/)).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Aktualizovat hned' })).toBeNull();
+    });
+
     it('shows the update banner on an engine.update-available event', async () => {
         const engine = createHomeEngine();
         renderWithProviders({ path: '/', engineApi: engine.client });

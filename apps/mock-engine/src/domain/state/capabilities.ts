@@ -24,6 +24,7 @@ const MOCK_CAPABILITIES = {
     wallet: KNOWN_CAPABILITIES.wallet,
     'ai-tools': KNOWN_CAPABILITIES.aiTools,
     updates: KNOWN_CAPABILITIES.updates,
+    'engine-update-priority': KNOWN_CAPABILITIES.engineUpdatePriority,
     notifications: KNOWN_CAPABILITIES.notifications,
     'project-brief': KNOWN_CAPABILITIES.projectBrief,
 } as const satisfies Readonly<Record<string, CapabilityRef>>;
@@ -51,6 +52,7 @@ export const REBORN_CAPABILITY_NAMES: readonly MockCapabilityName[] = [
     'onboarding',
     'wallet',
     'project-brief',
+    'engine-update-priority',
 ];
 
 export const MOCK_PROFILES = ['reborn', 'full'] as const;

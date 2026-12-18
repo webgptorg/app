@@ -53,6 +53,58 @@ describe('settings', { timeout: TIMEOUT_MS }, () => {
 });
 
 describe('settings: updates', { timeout: TIMEOUT_MS }, () => {
+    it('advances the offered engine version and reports the priority until installation can start', async () => {
+        const { user, engine } = renderSettings();
+        const { update } = engine.controller.updateSecurity({});
+        engine.controller.updateSecurity({
+            update: { ...update, status: 'pending', availableVersion: '1.1.0', canPrioritize: true },
+        });
+        const prioritize = vi.spyOn(engine.client.updates, 'prioritizeEngine');
+
+        await user.click(await screen.findByRole('button', { name: 'Update now' }));
+
+        expect(prioritize).toHaveBeenCalledExactlyOnceWith('1.1.0', expect.any(AbortSignal));
+        expect(await screen.findByText('Update priority raised.')).toBeDefined();
+        expect(
+            await within(updatesCard()).findByText(/install as soon as the engine can restart safely/),
+        ).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Check now' })).toBeDefined();
+    });
+
+    it('reports when the offered engine version is no longer pending', async () => {
+        const { user, engine } = renderSettings();
+        const { update } = engine.controller.updateSecurity({});
+        engine.controller.updateSecurity({
+            update: { ...update, status: 'pending', availableVersion: '1.1.0', canPrioritize: true },
+        });
+        vi.spyOn(engine.client.updates, 'prioritizeEngine').mockImplementation(() =>
+            problemResponse('engine-update-not-pending'),
+        );
+
+        await user.click(await screen.findByRole('button', { name: 'Update now' }));
+
+        expect(await screen.findByText('That version is no longer waiting to install.')).toBeDefined();
+        expect(screen.queryByText('Update priority raised.')).toBeNull();
+    });
+
+    it('has no action for an older engine response or without permission', async () => {
+        const legacy = renderSettings();
+        const { update } = legacy.engine.controller.updateSecurity({});
+        const offer = { ...update, status: 'pending' as const, availableVersion: '1.1.0' };
+        legacy.engine.controller.updateSecurity({ update: offer });
+        await screen.findByText('Update waiting to install');
+        expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull();
+        legacy.unmount();
+
+        const readOnly = renderSettings({
+            permissions: OWNER_PERMISSIONS.filter((permission) => permission !== 'settings.manage'),
+        });
+        readOnly.engine.controller.updateSecurity({ update: { ...offer, canPrioritize: true } });
+        await screen.findByText('Update waiting to install');
+        expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull();
+    });
+
     it('explains why an automatic engine update waits and whether new work can start', async () => {
         const { engine } = renderSettings();
         const { update } = engine.controller.updateSecurity({});
@@ -313,5 +365,20 @@ describe('settings: app updates (updates@1)', { timeout: TIMEOUT_MS }, () => {
         engine.controller.emit({ type: 'updates.changed', uiVersion: '2.0.0' });
         expect(await screen.findByText('A new version of the app is ready')).toBeDefined();
         expect(screen.getByText(/Reload to use version 2\.0\.0\./)).toBeDefined();
+    });
+
+    it('updates desktop settings without offering to reload for the web bundle', async () => {
+        const engine = createSecurityEngine();
+        const getSecurity = vi.spyOn(engine.client.security, 'get');
+        renderWithProviders({ path: '/settings', origin: 'https://desktop.localhost', engineApi: engine.client });
+        await screen.findByRole('button', { name: 'Check now' });
+        const readsBeforeUpdate = getSecurity.mock.calls.length;
+
+        engine.controller.emit({ type: 'updates.changed', uiVersion: '0.2.9' });
+
+        await waitFor(() => {
+            expect(getSecurity.mock.calls.length).toBeGreaterThan(readsBeforeUpdate);
+        });
+        expect(screen.queryByText('A new version of the app is ready')).toBeNull();
     });
 });
