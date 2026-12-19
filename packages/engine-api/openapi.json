@@ -16877,6 +16877,9 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "availability": {
+                            "$ref": "#/components/schemas/HarnessAvailability"
                           }
                         },
                         "required": ["id", "label", "status", "detail"],
@@ -18188,6 +18191,9 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "availability": {
+                            "$ref": "#/components/schemas/HarnessAvailability"
                           }
                         },
                         "required": ["id", "label", "status", "detail"],
@@ -19344,6 +19350,9 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "availability": {
+                            "$ref": "#/components/schemas/HarnessAvailability"
                           }
                         },
                         "required": ["id", "label", "status", "detail"],
@@ -25519,6 +25528,9 @@
           "checking": {
             "type": "boolean"
           },
+          "availability": {
+            "$ref": "#/components/schemas/HarnessAvailability"
+          },
           "status": {
             "type": "string",
             "enum": ["signed-in", "needs-sign-in", "error", "not-installed"]
@@ -25619,6 +25631,9 @@
                       "type": "null"
                     }
                   ]
+                },
+                "availability": {
+                  "$ref": "#/components/schemas/HarnessAvailability"
                 }
               },
               "required": ["id", "label", "status", "detail"],
@@ -26683,6 +26698,9 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "availability": {
+                    "$ref": "#/components/schemas/HarnessAvailability"
                   }
                 },
                 "required": ["cause", "nextAt", "rounds", "aiToolId"],
@@ -27600,6 +27618,25 @@
           }
         },
         "required": ["items", "nextCursor"],
+        "additionalProperties": false
+      },
+      "HarnessAvailability": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["quota", "temporary", "budget"]
+          },
+          "recheckAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "toolName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": ["kind"],
         "additionalProperties": false
       },
       "Hostname": {
