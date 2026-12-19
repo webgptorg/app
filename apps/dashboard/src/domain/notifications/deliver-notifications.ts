@@ -7,6 +7,7 @@ import {
     NOTIFICATION_SETTINGS_PATH,
     type NotificationChannel,
     type NotificationLink,
+    type NotificationPlace,
     type Reach,
 } from '../../shared/notifications/notification-kind';
 import {
@@ -187,11 +188,7 @@ async function deliverGroup(
             last + HOURLY_CAP_MS,
         );
     }
-    const resting = await restingUntil(deps, owed, now);
-    for (const [dueAt, ids] of resting) {
-        await deps.store.reschedule(ids, dueAt);
-    }
-    const rested = new Set([...resting.values()].flat());
+    const rested = await deferRepeats(deps, owed, now);
     // In the registry's order, so a merged email reads the same however its rows came due.
     const sending = owed
         .filter((row) => !held.includes(row) && !rested.has(row.id))
@@ -213,8 +210,7 @@ async function deliverStatus(
     if (!seed) return 'none';
     const { orgId, userId } = seed;
     const overrides = await deps.store.overrides(orgId, userId);
-    const places = new Map<NotificationId, ProjectPlace>();
-    const eligible: OpenNotificationRecord[] = [];
+    const eligible: (OpenNotificationRecord & { place: ProjectPlace; statusPlace: NotificationPlace })[] = [];
     const dropped: NotificationId[] = [];
     let recipient: NotificationRecipient | undefined;
     // Resolve visibility independently even when the recipient is an admin in another team.
@@ -235,13 +231,11 @@ async function deliverStatus(
         }
         if (recipient !== undefined && recipient.email !== person.email) return 'none';
         recipient = person;
-        places.set(row.id, place);
-        eligible.push(row);
+        const { label, hostname } = place.project;
+        eligible.push({ ...row, place, statusPlace: { orgName: place.orgName, project: { label, hostname } } });
     }
     if (dropped.length > 0) await deps.store.reschedule(dropped, null);
-    const resting = await restingUntil(deps, eligible, now);
-    for (const [at, ids] of resting) await deps.store.reschedule(ids, at);
-    const held = new Set([...resting.values()].flat());
+    const held = await deferRepeats(deps, eligible, now);
     const pending = await deps.store.pendingStatusIds(
         eligible.map((row) => row.id),
         now + RETRY_DELAY_MS,
@@ -251,8 +245,7 @@ async function deliverStatus(
         .sort((a, b) => a.openedAt - b.openedAt || a.id.localeCompare(b.id));
     const [first] = sending;
     if (!first || !recipient) return 'none';
-    const place = places.get(first.id);
-    if (!place) return 'none';
+    const place = first.place;
     const message = await composeEmail(
         deps,
         {
@@ -262,7 +255,7 @@ async function deliverStatus(
             engineId: first.engineId,
             place,
             rows: sending,
-            ...(sending.length > 1 ? { places } : {}),
+            digest: sending.length > 1,
         },
         now,
         signal,
@@ -294,11 +287,11 @@ async function sendPrepared(
 }
 
 /** The rows whose kind still waits after its last email in the same variant, by when that wait is over. */
-async function restingUntil(
+async function deferRepeats(
     deps: NotificationDeliveryDeps,
     rows: readonly OpenNotificationRecord[],
     now: number,
-): Promise<ReadonlyMap<number, NotificationId[]>> {
+): Promise<ReadonlySet<NotificationId>> {
     const resting = new Map<number, NotificationId[]>();
     for (const row of rows) {
         const gap = anyKind(row.kind).timing.repeatGapMs?.(row.variant) ?? null;
@@ -310,14 +303,8 @@ async function restingUntil(
             resting.set(last + gap, [...(resting.get(last + gap) ?? []), row.id]);
         }
     }
-    return resting;
-}
-
-function statusPlace(places: ReadonlyMap<NotificationId, ProjectPlace>, id: NotificationId) {
-    const place = places.get(id);
-    if (!place?.project) throw new Error('Missing authorized status project');
-    const { label, hostname } = place.project;
-    return { orgName: place.orgName, project: { label, hostname } };
+    for (const [at, ids] of resting) await deps.store.reschedule(ids, at);
+    return new Set([...resting.values()].flat());
 }
 
 async function composeEmail(
@@ -328,8 +315,8 @@ async function composeEmail(
         readonly engineId: EngineId | null;
         readonly person: NotificationRecipient;
         readonly place: ProjectPlace;
-        readonly places?: ReadonlyMap<NotificationId, ProjectPlace>;
-        readonly rows: readonly OpenNotificationRecord[];
+        readonly digest?: boolean;
+        readonly rows: readonly (OpenNotificationRecord & { readonly statusPlace?: NotificationPlace })[];
     },
     now: number,
     signal: AbortSignal,
@@ -348,7 +335,7 @@ async function composeEmail(
         openedAt: row.openedAt,
         updatedAt: row.updatedAt,
         link: linkUrl(anyKind(row.kind).copy.link(row), deps.dashboardOrigin, row.engineId, place),
-        ...(group.places === undefined ? {} : { statusPlace: statusPlace(group.places, row.id) }),
+        ...(group.digest === true ? { statusPlace: row.statusPlace as NotificationPlace } : {}),
     }));
     return {
         template: 'notifications',
@@ -357,7 +344,7 @@ async function composeEmail(
         place: {
             orgName: place.orgName,
             project:
-                group.places !== undefined || place.project === null
+                group.digest === true || place.project === null
                     ? null
                     : {
                           label: place.project.label,
