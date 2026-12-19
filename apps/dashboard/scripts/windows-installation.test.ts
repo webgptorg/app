@@ -74,6 +74,7 @@ function Get-Command { param($Name, $CommandType, $ErrorAction)
     }
 }
 function New-Object { param($TypeName)
+    if ($TypeName -eq 'Diagnostics.ProcessStartInfo') { return [Diagnostics.ProcessStartInfo]::new() }
     if ($TypeName -ne 'System.Net.WebClient') { throw "unexpected client: $TypeName" }
     $client = [pscustomobject]@{}
     $client | Add-Member ScriptMethod DownloadFile { param($Uri, $OutFile)
@@ -85,13 +86,19 @@ function New-Object { param($TypeName)
     $client
 }
 function Start-Process { throw 'unexpected installer process' }
-if ($env:OS -ne 'Windows_NT') {
-    # Test the target path and wrapper contents with equivalent links under portable PowerShell.
-    function New-Item { param($Path, $Name, $ItemType, $Target)
-        if ($ItemType -ne 'Junction') { throw 'unexpected item type' }
-        Microsoft.PowerShell.Management\\New-Item -Path $Path -Name $Name -ItemType SymbolicLink -Target $Target
-    }
-}
+`;
+
+// Portable PowerShell uses the same process boundary as Windows. The fixture emulates only cmd's mklink primitive.
+const cmdFixture = `#!/bin/sh
+[ "$1 $2 $3 $4" = '/d /v:off /s /c' ] || exit 83
+shift 4
+case "$*" in
+    'mklink /J node %PTBK_LAUNCHER_JUNCTION_TARGET%') entry=node ;;
+    'mklink /J cli %PTBK_LAUNCHER_JUNCTION_TARGET%') entry=cli ;;
+    *) exit 84 ;;
+esac
+test -d "$PTBK_LAUNCHER_JUNCTION_TARGET" || exit 85
+exec ln -s -- "$PTBK_LAUNCHER_JUNCTION_TARGET" "$entry"
 `;
 
 function fixture() {
@@ -104,7 +111,11 @@ function fixture() {
     mkdirSync(dirname(npm), { recursive: true });
     mkdirSync(cwd);
     if (process.platform === 'win32') copyFileSync(process.execPath, node);
-    else symlinkSync(process.execPath, node);
+    else {
+        symlinkSync(process.execPath, node);
+        mkdirSync(join(dir, 'System32'));
+        writeFileSync(join(dir, 'System32', 'cmd.exe'), cmdFixture, { mode: 0o755 });
+    }
     writeFileSync(npm, npmFixture);
     const cli = join(dir, 'fixture-cli.js');
     writeFileSync(cli, cliFixture);
@@ -135,6 +146,7 @@ try { ${line} } finally {
                 timeout: 30_000,
                 env: {
                     ...process.env,
+                    ...(process.platform === 'win32' ? {} : { SystemRoot: dir }),
                     LOCALAPPDATA: local,
                     PROCESSOR_ARCHITEW6432: '',
                     PROCESSOR_ARCHITECTURE: 'AMD64',

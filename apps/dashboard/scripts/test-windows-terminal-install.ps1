@@ -69,7 +69,9 @@ iex (irm https://install.example.test/install.ps1 -ErrorAction Stop)'
         $expected = Join-Path $testDir "Promptbook\terminal\cli\$version\node_modules\ptbk\bin\ptbk.js"
         if ($record.cli -ne $expected) { throw 'Used a CLI outside the selected installation.' }
         # A child PowerShell cannot change the waiting parent shell's PATH. Rebuild the environment a new shell sees.
-        $env:PATH = "$cleanPath;" + [Environment]::GetEnvironmentVariable('Path', 'User')
+        $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+        $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+        $env:PATH = "$cleanPath;$machinePath;$userPath"
         $env:PTBK_TEST_LAUNCHER = Join-Path $testDir 'cmd-launcher.json'
         if ((& ptbk.cmd --version) -cne $version -or $LASTEXITCODE -ne 0) { throw 'PowerShell launcher version mismatch.' }
         $cmdLaunch = [IO.File]::ReadAllText($env:PTBK_TEST_LAUNCHER)
@@ -79,12 +81,13 @@ iex (irm https://install.example.test/install.ps1 -ErrorAction Stop)'
         Remove-Item -LiteralPath Env:PTBK_TEST_LAUNCHER
         if ($cmdLaunch -cne $bashLaunch) { throw 'The Windows shells selected different Node.js or CLI paths.' }
         if ((& git.exe --version) -notmatch '^git version ' -or $LASTEXITCODE -ne 0) { throw 'Git unavailable.' }
-        if ((& node.exe --version) -notmatch '^v24\.' -or $LASTEXITCODE -ne 0) { throw 'Node.js unavailable.' }
+        $selectedNode = ($cmdLaunch | ConvertFrom-Json).node
+        if ((& $selectedNode --version) -notmatch '^v24\.' -or $LASTEXITCODE -ne 0) { throw 'Selected Node.js unavailable.' }
     }
     $bin = Join-Path $testDir 'Promptbook\terminal\bin'
     $saved = [Environment]::GetEnvironmentVariable('Path', 'User').Split(';')
     if (@($saved | Where-Object { $_ -eq $bin }).Count -ne 1) { throw 'User PATH is missing or duplicates the launcher.' }
-    Write-Host "Windows PowerShell 5.1 installed and reused the real ptbk $version and handed off the test link twice."
+    Write-Host "Both Windows shells installed or reused ptbk $version and handed off the test link, starting in $FirstShell."
 } finally {
     [Environment]::SetEnvironmentVariable('Path', $before, 'User')
     Remove-Item -LiteralPath $testDir -Recurse -Force -ErrorAction SilentlyContinue
