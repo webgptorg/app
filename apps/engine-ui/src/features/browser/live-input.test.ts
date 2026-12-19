@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+    clipboardShortcut,
     createClickCounter,
     createInputBudget,
     heldButton,
@@ -16,10 +17,21 @@ const key = (value: string, modifiers: Partial<Record<'shiftKey' | 'ctrlKey' | '
     liveKey({ key: value, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, ...modifiers });
 
 describe('live input', () => {
+    it('recognizes only explicit Ctrl/Cmd copy and paste, not mixed modifiers or composition', () => {
+        const base = { key: 'c', ctrlKey: false, metaKey: false, shiftKey: false, altKey: false };
+        expect(clipboardShortcut({ ...base, ctrlKey: true })).toBe('copy');
+        expect(clipboardShortcut({ ...base, metaKey: true, key: 'V' })).toBe('paste');
+        expect(clipboardShortcut(base)).toBeNull();
+        expect(clipboardShortcut({ ...base, ctrlKey: true, altKey: true })).toBeNull();
+        expect(clipboardShortcut({ ...base, ctrlKey: true, shiftKey: true })).toBeNull();
+        expect(clipboardShortcut({ ...base, ctrlKey: true, metaKey: true })).toBeNull();
+        expect(clipboardShortcut({ ...base, ctrlKey: true, isComposing: true })).toBeNull();
+        expect(clipboardShortcut({ ...base, ctrlKey: true, key: 'x' })).toBeNull();
+    });
     it('scales a point on the picture to the tab and clamps it to the viewport', () => {
         expect(toTabPoint(330, 220, BOX, VIEWPORT)).toEqual({ x: 640, y: 400 });
         expect(toTabPoint(0, 0, BOX, VIEWPORT)).toEqual({ x: 0, y: 0 });
-        expect(toTabPoint(2000, 2000, BOX, VIEWPORT)).toEqual({ x: 1280, y: 800 });
+        expect(toTabPoint(2000, 2000, BOX, VIEWPORT)).toEqual({ x: 1279.99, y: 799.99 });
         expect(toTabPoint(10.5, 20, BOX, VIEWPORT)).toEqual({ x: 1, y: 0 });
         expect(toTabPoint(1, 1, { ...BOX, width: 0 }, VIEWPORT)).toBeNull();
     });

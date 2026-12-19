@@ -1,7 +1,9 @@
+import { FeedbackLauncher } from '@ptbk/ui';
 import { useQuery } from '@tanstack/react-query';
 import { createContext, lazy, Suspense, use, useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { m } from '../../paraglide/messages';
 import { useEngineApi } from '../../app/engine-api-context';
 import { engineInfoQueryOptions } from '../engine/engine-queries';
 import { reportTarget } from './report-problem';
@@ -32,6 +34,17 @@ export function ReportProblemHost({ children }: { readonly children: ReactNode }
             }
         >
             {children}
+            {/* From xl only: narrower, the chat column reaches the corner and the pill would sit on Send; the account
+            menu keeps "Report a problem" there. */}
+            {target === null || open ? null : (
+                <FeedbackLauncher
+                    label={m.report_problem_launcher()}
+                    className="max-xl:hidden"
+                    onOpen={() => {
+                        setOpen(true);
+                    }}
+                />
+            )}
             {target === null || !open ? null : (
                 <Suspense fallback={null}>
                     <ReportProblemDialog

@@ -120,7 +120,7 @@ export function engineDir(env: Readonly<Record<string, string | undefined>>, rep
 
 /** Why `dir` cannot be built as the engine, from its package.json (null when there is none); null when it can. */
 export function engineCheckoutProblem(dir: string, packageJson: string | null): string | null {
-    const advice = `set ${ENGINE_DIR_VARIABLE} to a checkout of webgptorg/promptbook (branch reborn/2026-10)`;
+    const advice = `set ${ENGINE_DIR_VARIABLE} to a checkout of webgptorg/promptbook (branch main)`;
     if (packageJson === null) return `${dir} has no package.json; ${advice}`;
     try {
         const manifest = JSON.parse(packageJson) as { name?: unknown; scripts?: Record<string, unknown> } | null;

@@ -237,10 +237,10 @@ bun run --filter @ptbk/e2e dev:smoke                      # E2E_DEV_BROWSER_CHAN
 
 ### Real engine in the local stack
 
-`--engine real` (E-03) runs the real engine from a checkout of [webgptorg/promptbook](https://github.com/webgptorg/promptbook) (branch `reborn/2026-10`) in place of the mock: the same dashboard, relays, release store and Chrome line, and the dashboard's New engine page links it the same way. It builds and runs the engine's code, so run it only on a machine where that is allowed (for us: a throwaway VM, never a laptop that must not run engine code). The default `up`, every e2e scenario and CI keep the mock.
+`--engine real` (E-03) runs the real engine from a checkout of [webgptorg/promptbook](https://github.com/webgptorg/promptbook) (branch `main`) in place of the mock: the same dashboard, relays, release store and Chrome line, and the dashboard's New engine page links it the same way. It builds and runs the engine's code, so run it only on a machine where that is allowed (for us: a throwaway VM, never a laptop that must not run engine code). The default `up`, every e2e scenario and CI keep the mock.
 
 ```sh
-git clone --branch reborn/2026-10 https://github.com/webgptorg/promptbook.git ../promptbook   # or PTBK_ENGINE_DIR=<checkout>
+git clone --branch main https://github.com/webgptorg/promptbook.git ../promptbook   # or PTBK_ENGINE_DIR=<checkout>
 bun run dev:stack up --no-system --engine real   # builds the engine, checks its isolation, starts it, prints the Chrome line
 bun run dev:link <code>                          # the command the New engine page shows; prints the owner's setup link
 bun run dev:stack logs real-engine               # the engine's service logs
@@ -296,8 +296,8 @@ GitHub Actions in `.github/workflows`:
 
 - `ci.yml`: install, then `bun run check` as one step (generate, lint, format, types, tests, plan), so whatever runs locally runs in CI; `engine-ui-csp`, which runs the built engine UI in Chromium under the engine's CSP (`bun run --filter @ptbk/engine-ui test:csp`); `e2e`, the browser suite in Docker Compose ([End to end](#end-to-end); images are built from scratch every run, and `e2e/test-results/` is uploaded on failure); and a zizmor audit of the workflows themselves.
 - `commits.yml`: commitlint on every commit in a PR and on the PR title.
-- `ui-release.yml`: builds and signs the engine UI bundle on a `ui-v*` tag push; a maintainer publishes it (see [UI releases](#ui-releases)).
-- `deploy-dashboard.yml`, `rollback-dashboard.yml` and `release-relay.yml`: the signed relay image and its rollouts, and the dashboard deploys, which stay off without a paid plan's environments (`DASHBOARD_CI_DEPLOY`; [runbooks/deploy.md](runbooks/deploy.md#github-settings)); pull requests that are not drafts only build and dry-run them ([runbooks/deploy.md](runbooks/deploy.md)). A push to main deploys and releases only once the repository variable `STAGING_DEPLOY_ENABLED` is `true` ([staging runbook, Next: CI](staging-runbook.md#next-ci)); a dispatch from main always does. `ci.yml`'s `relay-deploy` job runs `infra/relay/test/deploy-test.sh`: the relay hosts' deploy script, signature refusals and a rolling deploy with a broken image, against two hosts in containers.
+- `ui-release.yml`, `ui-staging.yml` and `ui-staging-revocations.yml` build, attest, publish and maintain the [staging UI](#ui-releases).
+- `deploy-dashboard.yml`, `rollback-dashboard.yml` and `release-relay.yml`: the signed relay image and its rollouts, and the dashboard deploys, controlled by environment rules (`DASHBOARD_CI_DEPLOY`; [runbooks/deploy.md](runbooks/deploy.md#github-settings)); pull requests that are not drafts only build and dry-run them ([runbooks/deploy.md](runbooks/deploy.md)). A push to main releases the relay only once the repository variable `STAGING_DEPLOY_ENABLED` is `true` ([staging runbook, Next: CI](staging-runbook.md#next-ci)); a dispatch from main always does. `ci.yml`'s `relay-deploy` job runs `infra/relay/test/deploy-test.sh`: the relay hosts' deploy script, signature refusals and a rolling deploy with a broken image, against two hosts in containers.
 
 `ci.yml` runs on every pull request that is not a draft and on every push to main. The repository is public, so GitHub-hosted runners cost no minutes (the `run-ci` label that budgeted them from 2026-11-17 is gone since 2026-11-25). A pull request and a push to main run only what their files reach: the `changes` job (`scripts/ci-scope.ts`) maps each changed file to its workspace, adds every workspace that depends on it (including the undeclared ones: conformance runs the mock engine, e2e builds most apps), and attributes a `bun.lock` change to the workspaces that install a changed entry. `check` then runs the root `check` script with tests only for those workspaces, and each heavy job runs only if it exercises one of them (or `infra/` for the infra jobs). Markdown, `docs/`, `.github/` other than `ci.yml`, `.vscode/` and `.husky/` reach no workspace: `check` runs only Prettier and the plan and engine guide checks. Anything the script cannot attribute (a root config file, `scripts/`, `ci.yml` itself, a root dev tool in `bun.lock`) runs everything. Main has one concurrency group with `cancel-in-progress`, so a burst of merges collapses into one run of the newest commit. That run is scoped against the last main commit a CI run completed on, passed or failed (not cancelled, and not one whose jobs GitHub refused to start for billing), so it covers the commits of the runs it cancelled; without one, or after a force-push, it runs everything. A full run by hand, the only one that also runs e2e in Firefox: dispatch **CI** from main. Draft pull requests run nothing (`changes` is skipped, and every job with it), and `ci-passed` fails for them, so a draft never looks green; marking it ready for review starts the real run. `ci-passed` is the one status to require: skipped jobs count as passed, failed or cancelled ones fail it. A superseded run is cancelled, on a pull request and on main. `commits.yml` runs for drafts too: it takes seconds.
 
@@ -309,45 +309,21 @@ Workflow rules: actions pinned to full commit SHAs, `permissions: contents: read
 
 ## UI releases
 
-The engine UI ships as a signed bundle ([ADR 0003](adr/0003-ui-as-signed-bundle.md), task X-03). Pushing a tag is the only trigger, because C-06 pins the Sigstore build trigger to `push`: a manually dispatched run could never verify.
-
-| Tag                    | What runs                                                                                                                                      |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ui-v<version>`        | `<version>` must equal `apps/engine-ui/package.json`. Build, sign; a maintainer adds the staging signature, verifies and uploads to staging R2 |
-| `ui-v0.0.0-dryrun.<n>` | Dry run, `<n>` a positive integer: everything above except the upload. `0.0.0-dryrun.<n>` sorts below every real version                       |
-
-The workflow has three jobs:
-
-1. **build**: checks the tag, runs `check` and `test:csp`, then `pack` and `verify-reproducible` (two more builds in fresh worktrees with another TZ, locale, umask and path, compared byte for byte with the first).
-2. **sign** (the only job with `id-token: write`): signs the archive keylessly (`engine-ui.tar.zst.sigstore.json`), writes the C-06 `ReleaseEntry` payload bytes once (`release-payload.json`) and attests them with `sigstore.attest()`, which logs a DSSE entry in Rekor with an RFC 3161 timestamp (`release-provenance.sigstore.json`).
-3. **publish**, off until the org's plan has environments (repository variable `UI_CI_PUBLISH`, GitHub environment `release`); until then a maintainer runs the same scripts from their machine ([deploy runbook, UI releases](runbooks/deploy.md#ui-releases)): signs the payload's DSSE PAE with the staging release key, writes the `SignedRelease` (`release.json`), runs `release:verify` against the staging trust policy, and, unless it is a dry run, uploads `ui/<version>/engine-ui.tar.zst`, `ui/<version>/manifest.json`, `ui/<version>/engine-ui.tar.zst.sigstore.json`, `ui/<version>/trusted_root.json` (the pinned Sigstore trusted root it verifies against, for offline verifiers and mirrors) and `release-log/ui-<version>.json`. A version that exists is never overwritten: any existing key stops the upload, and every PUT carries `If-None-Match: *`. Last, it points `ui/latest.json` at the version, the one object it overwrites, unless that already names the same or a newer version.
-
-What the `release` environment would need, with a paid plan (no deploy secret is in GitHub until then):
-
-| Name                              | Kind     | Value                                                                                    |
-| --------------------------------- | -------- | ---------------------------------------------------------------------------------------- |
-| `UI_STAGING_RELEASE_KEY`          | secret   | base64url of the 32-byte Ed25519 seed whose public key is in `trust-policy.staging.json` |
-| `UI_STAGING_R2_ACCESS_KEY_ID`     | secret   | R2 API token access key ID, write access to the staging bucket only                      |
-| `UI_STAGING_R2_SECRET_ACCESS_KEY` | secret   | its secret                                                                               |
-| `UI_STAGING_R2_ENDPOINT`          | variable | `https://<account id>.r2.cloudflarestorage.com`                                          |
-| `UI_STAGING_R2_BUCKET`            | variable | the staging bucket name                                                                  |
-
-The environment allows deployments only from tags matching `ui-v*`.
+The [signed engine UI](adr/0003-ui-as-signed-bundle.md) has its own staging channel. After [one-time setup](runbooks/deploy.md#first-activation), the **Stage signed UI** workflow checks for UI changes since the published commit on every push to `main`. It waits for successful CI on that exact SHA. A Promptbook engine release, pre-release or desktop build does not trigger it. An engine feature may still require a matching engine update.
 
 ### Cutting a UI release
 
-```sh
-# bump apps/engine-ui/package.json "version", merge it, then on that commit of main:
-git tag ui-v0.2.0 && git push origin ui-v0.2.0
-# a dry run of the whole pipeline without the upload:
-git tag ui-v0.0.0-dryrun.4 && git push origin ui-v0.0.0-dryrun.4
-```
+| Tag                                     | Use                                                                                                                                       |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `ui-v<next-patch>-staging.<run number>` | Automatic regular staging release. For base `0.2.10`, `0.2.11-staging.42` sorts before `0.2.11`. No version commit required.              |
+| `ui-v0.0.0-dryrun.<n>`                  | Dispatch **Stage signed UI** on main with the default dry run. The real tag tests signing and verification without writing to the mirror. |
+| `ui-v<version>`                         | Manual fallback. Merge the exact `apps/engine-ui/package.json` version first. Push the matching tag at the reviewed commit.               |
 
-Then publish it from your machine with the run's artifacts ([deploy runbook, UI releases](runbooks/deploy.md#ui-releases)); a dry run stops after `release:verify`. Engines on the staging trust policy (`"profile": "staging"`, 5-minute delays instead of 72 h and 24 h) install it about 5 minutes after publishing; a production engine refuses that policy.
+Only a tag push runs `ui-release.yml` with the Sigstore identity engines require. It builds, tests, checks reproducibility and signs keylessly. The coordinator on main adds the staging signature, verifies the bundle and publishes to R2. Standalone tags only produce artifacts. See [ADR 0031](adr/0031-automatic-staging-ui.md) and [operation, recovery and manual publication](runbooks/deploy.md#ui-releases). Production signing remains separate.
 
 ### Verifying a release
 
-Download `ui/<version>/engine-ui.tar.zst` and `ui/<version>/manifest.json`, and `release-log/ui-<version>.json` saved as `release.json`, into one directory (or download the `ui-bundle` and `ui-release` artifacts of a run), then:
+Download `ui/<version>/engine-ui.tar.zst` and `ui/<version>/manifest.json`, and `release-log/ui-<version>.json` saved as `release.json`, into one directory (or combine `ui-bundle` from the tag build with `ui-release` from its coordinator), then:
 
 ```sh
 bun run --filter @ptbk/engine-ui release:verify <dir> [--policy <trust policy>] [--trusted-root <file>]
@@ -357,9 +333,9 @@ It runs C-06's `verifyRelease` with the real Sigstore verifier (built on `@sigst
 
 ### Revocation list
 
-Engines install nothing without a fresh signed revocation list at `release-log/revocations.json` ([ui-loader.md](engine-integration/ui-loader.md#release-mirror-layout-v1)), so the first list goes up before the first release. It is signed by hand from a laptop, not in CI, because it runs on its own schedule rather than on a tag.
+Engines install nothing without a fresh signed revocation list at `release-log/revocations.json` ([ui-loader.md](engine-integration/ui-loader.md#release-mirror-layout-v1)), so the first list goes up before the first release. Bootstrap the first list manually. For staging, daily renewal runs while `UI_STAGING_AUTO=true`.
 
-Staging (decided 2026-11-06): the staging release key signs (the only key the staging policy's revocation rule lets sign, since the maintainer placeholders have no private halves), each list is valid for 30 days (C-06's maximum), and it is re-signed every 14 days, and at once when a version must be revoked. Production's signer and cadence are still open ([open points](engine-integration/README.md#open-points)).
+A staging list lasts 30 days. The daily job renews it when 16 days or less remain and requires the same signer. If paused or using another release key, renew manually every 14 days with the original signer. For an immediate revocation, pause automatic renewal, fetch the current list and follow the procedure below. Resume after checking the public list. Production's signer and cadence remain [open](engine-integration/README.md#open-points).
 
 ```sh
 # the list published now; on the very first issue skip this and pass --first instead of --previous

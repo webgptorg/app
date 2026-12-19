@@ -45,7 +45,13 @@ const noSubscription = () => () => undefined;
  * An agent stuck on a page only a human gets past: why, where, and its own short message, which is model output and
  * stays a text node. One click takes the tab over (behind step-up); declining sits in the overflow menu.
  */
-export function HelpRequestItem({ request }: { readonly request: ReadBrowserHelpRequest }) {
+export function HelpRequestItem({
+    request,
+    as: Container = 'li',
+}: {
+    readonly request: ReadBrowserHelpRequest;
+    readonly as?: 'li' | 'div';
+}) {
     const agent = useAgentName(request.agentId) ?? m.browser_an_agent();
     const canControl = useAllows(CONTROL_REQUIREMENT);
     const control = useControlTab();
@@ -53,8 +59,11 @@ export function HelpRequestItem({ request }: { readonly request: ReadBrowserHelp
     const dismiss = useDismissHelp();
     const own = useOwnSessionOn(request.tabId);
     const pending = request.status === 'pending';
+    const active = pending || request.status === 'in-progress';
     let action;
-    if (own !== null) {
+    if (!active) {
+        action = null;
+    } else if (own !== null) {
         action = (
             <ButtonLink to="/browser/$sessionId" params={{ sessionId: own }} size="sm">
                 {m.browser_open()}
@@ -66,7 +75,7 @@ export function HelpRequestItem({ request }: { readonly request: ReadBrowserHelp
                 size="sm"
                 loading={control.isPending}
                 onClick={() => {
-                    control.mutate({ tabId: request.tabId });
+                    control.mutate({ tabId: request.tabId, expectedRequestId: request.id });
                 }}
             >
                 {m.browser_help_take_over()}
@@ -87,7 +96,12 @@ export function HelpRequestItem({ request }: { readonly request: ReadBrowserHelp
     }
     const offersWatch = own === null && pending && canControl;
     return (
-        <li className={cx('soft-surface flex flex-wrap items-start gap-3 px-4 py-3', STATUS_TINT_CLASSES.warning)}>
+        <Container
+            className={cx(
+                'soft-surface flex w-full flex-wrap items-start gap-3 px-4 py-3',
+                active ? STATUS_TINT_CLASSES.warning : STATUS_TINT_CLASSES.neutral,
+            )}
+        >
             <span className="mt-0.5 flex shrink-0 [&>svg]:size-5 [&>svg]:text-tint">
                 <ReasonIcon reason={request.reason} />
             </span>
@@ -102,7 +116,13 @@ export function HelpRequestItem({ request }: { readonly request: ReadBrowserHelp
                 )}
             </span>
             <span className="flex shrink-0 items-center gap-1 self-center">
-                {pending ? null : (
+                {!active ? (
+                    <StatusPill tone="neutral" variant="quiet">
+                        {request.resolution?.outcome === 'handed-back'
+                            ? m.browser_help_handed_back()
+                            : m.browser_help_no_longer_available()}
+                    </StatusPill>
+                ) : pending ? null : (
                     <StatusPill tone="live" variant="quiet">
                         {m.browser_help_in_progress()}
                     </StatusPill>
@@ -142,7 +162,7 @@ export function HelpRequestItem({ request }: { readonly request: ReadBrowserHelp
                     />
                 ) : null}
             </span>
-        </li>
+        </Container>
     );
 }
 

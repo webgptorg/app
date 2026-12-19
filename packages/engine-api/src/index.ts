@@ -13,6 +13,7 @@ export * from './agents';
 export * from './events';
 export * from './folders';
 export * from './chats';
+export * from './reply-tool-action';
 export * from './members';
 export * from './api-tokens';
 export * from './settings';
@@ -37,6 +38,7 @@ export * from './capabilities/voice';
 export * from './capabilities/ai-tools';
 export * from './capabilities/updates';
 export * from './capabilities/notifications';
+export * from './capabilities/project-brief';
 export { stripUnknownFields, toTolerant } from './tolerant';
 
 export { createEngineApiClient, EngineApiContractError } from './client';

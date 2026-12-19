@@ -85,6 +85,8 @@ export interface EngineApiClient {
     /** The caller and their own credentials; none of these need a permission. */
     readonly me: {
         get(signal: AbortSignal): Result<'getMe'>;
+        getProfile(signal: AbortSignal): Result<'getMyProfile'>;
+        updateProfile(body: Body<'updateMyProfile'>, signal: AbortSignal): Result<'updateMyProfile'>;
         listPasskeys(query: Query<'listMyPasskeys'>, signal: AbortSignal): Result<'listMyPasskeys'>;
         revokePasskey(passkeyId: Param<'revokeMyPasskey', 'passkeyId'>, signal: AbortSignal): Result<'revokeMyPasskey'>;
         listSessions(query: Query<'listMySessions'>, signal: AbortSignal): Result<'listMySessions'>;
@@ -259,7 +261,11 @@ export interface EngineApiClient {
         openSignIn(body: Body<'openBrowserSignIn'>, signal: AbortSignal): Result<'openBrowserSignIn'>;
         listTabs(query: Query<'listBrowserTabs'>, signal: AbortSignal): Result<'listBrowserTabs'>;
         watch(tabId: Param<'watchBrowserTab', 'tabId'>, signal: AbortSignal): Result<'watchBrowserTab'>;
-        control(tabId: Param<'controlBrowserTab', 'tabId'>, signal: AbortSignal): Result<'controlBrowserTab'>;
+        control(
+            tabId: Param<'controlBrowserTab', 'tabId'>,
+            signal: AbortSignal,
+            query?: Query<'controlBrowserTab'>,
+        ): Result<'controlBrowserTab'>;
         getSession(
             sessionId: Param<'getBrowserSession', 'sessionId'>,
             signal: AbortSignal,
@@ -444,9 +450,17 @@ export interface EngineApiClient {
     readonly security: {
         get(signal: AbortSignal): Result<'getSecurityOverview'>;
     };
-    /** `updates@1`: the UI loader's normal check, run now; its result, or why it did not run. */
+    /** `project-brief@1`: the same project-wide status and actions as the Console. */
+    readonly projectBrief: {
+        get(signal: AbortSignal): Result<'getProjectBrief'>;
+        refresh(signal: AbortSignal): Result<'refreshProjectBrief'>;
+        discuss(body: Body<'discussProjectBrief'>, signal: AbortSignal): Result<'discussProjectBrief'>;
+    };
+
+    /** `updates@1` checks for the app bundle; `engine-update-priority@1` prioritizes a queued engine release. */
     readonly updates: {
         checkUi(signal: AbortSignal): Result<'checkForUiUpdate'>;
+        prioritizeEngine(version: string, signal: AbortSignal): Result<'prioritizeEngineUpdate'>;
     };
     /** `notifications@1`: the caller's own inbox. */
     readonly notifications: {
@@ -480,6 +494,8 @@ export function createEngineApiClient(transport: EngineApiTransport): EngineApiC
     return {
         me: {
             get: (signal) => call(R.getMe, {}, signal),
+            getProfile: (signal) => call(R.getMyProfile, {}, signal),
+            updateProfile: (body, signal) => call(R.updateMyProfile, { body }, signal),
             listPasskeys: (query, signal) => call(R.listMyPasskeys, { query }, signal),
             revokePasskey: (passkeyId, signal) => call(R.revokeMyPasskey, { params: { passkeyId } }, signal),
             listSessions: (query, signal) => call(R.listMySessions, { query }, signal),
@@ -576,7 +592,8 @@ export function createEngineApiClient(transport: EngineApiTransport): EngineApiC
             openSignIn: (body, signal) => call(R.openBrowserSignIn, { body }, signal),
             listTabs: (query, signal) => call(R.listBrowserTabs, { query }, signal),
             watch: (tabId, signal) => call(R.watchBrowserTab, { params: { tabId } }, signal),
-            control: (tabId, signal) => call(R.controlBrowserTab, { params: { tabId } }, signal),
+            control: (tabId, signal, query) =>
+                call(R.controlBrowserTab, { params: { tabId }, ...(query === undefined ? {} : { query }) }, signal),
             getSession: (sessionId, signal) => call(R.getBrowserSession, { params: { sessionId } }, signal),
             takeControl: (sessionId, signal) => call(R.takeBrowserControl, { params: { sessionId } }, signal),
             handBack: (sessionId, signal) => call(R.handBackBrowserTab, { params: { sessionId } }, signal),
@@ -664,7 +681,15 @@ export function createEngineApiClient(transport: EngineApiTransport): EngineApiC
             list: (query, signal) => call(R.listActivity, { query }, signal),
         },
         security: { get: (signal) => call(R.getSecurityOverview, {}, signal) },
-        updates: { checkUi: (signal) => call(R.checkForUiUpdate, {}, signal) },
+        projectBrief: {
+            get: (signal) => call(R.getProjectBrief, {}, signal),
+            refresh: (signal) => call(R.refreshProjectBrief, {}, signal),
+            discuss: (body, signal) => call(R.discussProjectBrief, { body }, signal),
+        },
+        updates: {
+            checkUi: (signal) => call(R.checkForUiUpdate, {}, signal),
+            prioritizeEngine: (version, signal) => call(R.prioritizeEngineUpdate, { body: { version } }, signal),
+        },
         notifications: {
             list: (query, signal) => call(R.listMyNotifications, { query }, signal),
             counts: (signal) => call(R.getMyNotificationCounts, {}, signal),

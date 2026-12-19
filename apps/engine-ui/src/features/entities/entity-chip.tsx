@@ -225,8 +225,7 @@ function KnownEntityChip(props: EntityChipProps) {
 }
 
 /**
- * The agent's card as every reference to it shows it, for a hovercard on something other than this chip (a chat
- * chip that mentions on click). A thread passes what the agent does there as `here`.
+ * The shared agent hovercard for a chip or a chat author's name. A thread passes what the agent does there as `here`.
  */
 export function agentHovercard(agentId: AgentId, name: string, here?: AgentCardHere): HovercardOptions {
     return {

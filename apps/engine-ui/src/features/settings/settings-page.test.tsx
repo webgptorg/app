@@ -53,10 +53,63 @@ describe('settings', { timeout: TIMEOUT_MS }, () => {
 });
 
 describe('settings: updates', { timeout: TIMEOUT_MS }, () => {
+    it('advances the offered engine version and reports the priority until installation can start', async () => {
+        const { user, engine } = renderSettings();
+        const { update } = engine.controller.updateSecurity({});
+        engine.controller.updateSecurity({
+            update: { ...update, status: 'pending', availableVersion: '1.1.0', canPrioritize: true },
+        });
+        const prioritize = vi.spyOn(engine.client.updates, 'prioritizeEngine');
+
+        await user.click(await screen.findByRole('button', { name: 'Update now' }));
+
+        expect(prioritize).toHaveBeenCalledExactlyOnceWith('1.1.0', expect.any(AbortSignal));
+        expect(await screen.findByText('Update priority raised.')).toBeDefined();
+        expect(
+            await within(updatesCard()).findByText(/install as soon as the engine can restart safely/),
+        ).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Check now' })).toBeDefined();
+    });
+
+    it('reports when the offered engine version is no longer pending', async () => {
+        const { user, engine } = renderSettings();
+        const { update } = engine.controller.updateSecurity({});
+        engine.controller.updateSecurity({
+            update: { ...update, status: 'pending', availableVersion: '1.1.0', canPrioritize: true },
+        });
+        vi.spyOn(engine.client.updates, 'prioritizeEngine').mockImplementation(() =>
+            problemResponse('engine-update-not-pending'),
+        );
+
+        await user.click(await screen.findByRole('button', { name: 'Update now' }));
+
+        expect(await screen.findByText('That version is no longer waiting to install.')).toBeDefined();
+        expect(screen.queryByText('Update priority raised.')).toBeNull();
+    });
+
+    it('has no action for an older engine response or without permission', async () => {
+        const legacy = renderSettings();
+        const { update } = legacy.engine.controller.updateSecurity({});
+        const offer = { ...update, status: 'pending' as const, availableVersion: '1.1.0' };
+        legacy.engine.controller.updateSecurity({ update: offer });
+        await screen.findByText('Update waiting to install');
+        expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull();
+        legacy.unmount();
+
+        const readOnly = renderSettings({
+            permissions: OWNER_PERMISSIONS.filter((permission) => permission !== 'settings.manage'),
+        });
+        readOnly.engine.controller.updateSecurity({ update: { ...offer, canPrioritize: true } });
+        await screen.findByText('Update waiting to install');
+        expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull();
+    });
+
     it('shows the running version and changes the policy', async () => {
         const { user, container } = renderSettings();
         await screen.findByRole('combobox', { name: 'Policy' });
-        expect(within(updatesCard()).getByText('Up to date')).toBeDefined();
+        expect(within(updatesCard()).getByText('Update status not confirmed')).toBeDefined();
+        expect(within(updatesCard()).queryByText('Up to date')).toBeNull();
         await expectNoAxeViolations(container);
 
         await choose(user, 'Policy', 'Pinned to a version');
@@ -265,9 +318,29 @@ describe('settings: app updates (updates@1)', { timeout: TIMEOUT_MS }, () => {
         });
         expect(await screen.findByText('npm install --global ptbk@1.1.0')).toBeDefined();
         expect(screen.getByRole('button', { name: 'Copy update command' })).toBeDefined();
-        expect(screen.getByText(/can't update itself from the browser/)).toBeDefined();
+        expect(screen.getByText(/Run this in the project folder/)).toBeDefined();
         expect(screen.getByText('The project now serves version 1.2.0. Reload this page to use it.')).toBeDefined();
         expect(within(updatesCard()).getByRole('button', { name: 'Reload' })).toBeDefined();
+    });
+
+    it('says the engine is current only after the engine reports a completed check', async () => {
+        const { engine } = renderSettings();
+        const { update } = engine.controller.updateSecurity({});
+        engine.controller.updateSecurity({ update: { ...update, checkedAt: TEST_NOW.toISOString() } });
+        await screen.findByText('Engine version last checked');
+        expect(within(updatesCard()).getByText('Up to date')).toBeDefined();
+        expect(within(updatesCard()).queryByText('Update status not confirmed')).toBeNull();
+    });
+
+    it('shows installer guidance when a newer engine exists but no host command is supported', async () => {
+        const { engine } = renderSettings();
+        const { update } = engine.controller.updateSecurity({});
+        engine.controller.updateSecurity({
+            update: { ...update, status: 'available', availableVersion: '1.1.0-10', command: null },
+        });
+        await screen.findByText(/Updates → Check for updates/);
+        expect(within(updatesCard()).getByText('1.1.0-10')).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Copy update command' })).toBeNull();
     });
 
     it('offers a reload on every page once a check installed another app version', async () => {
@@ -277,5 +350,20 @@ describe('settings: app updates (updates@1)', { timeout: TIMEOUT_MS }, () => {
         engine.controller.emit({ type: 'updates.changed', uiVersion: '2.0.0' });
         expect(await screen.findByText('A new version of the app is ready')).toBeDefined();
         expect(screen.getByText(/Reload to use version 2\.0\.0\./)).toBeDefined();
+    });
+
+    it('updates desktop settings without offering to reload for the web bundle', async () => {
+        const engine = createSecurityEngine();
+        const getSecurity = vi.spyOn(engine.client.security, 'get');
+        renderWithProviders({ path: '/settings', origin: 'https://desktop.localhost', engineApi: engine.client });
+        await screen.findByRole('button', { name: 'Check now' });
+        const readsBeforeUpdate = getSecurity.mock.calls.length;
+
+        engine.controller.emit({ type: 'updates.changed', uiVersion: '0.2.9' });
+
+        await waitFor(() => {
+            expect(getSecurity.mock.calls.length).toBeGreaterThan(readsBeforeUpdate);
+        });
+        expect(screen.queryByText('A new version of the app is ready')).toBeNull();
     });
 });

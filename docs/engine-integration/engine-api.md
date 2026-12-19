@@ -82,6 +82,12 @@ A chat is the engine's thread, its `CHAT` Book (Reborn `specs/cli/chats.md`): me
 - **Read and seen**: `POST /chats/{chatId}/read` sets the caller's `unread` to 0. `POST /chats/{chatId}/seen` with `{ messageIds }` marks the questions in those displayed messages seen for everyone; it answers nothing, resolves nothing and is idempotent. Both need only `chats.read`.
 - **Attention**: `unread` is not a demand; `questions` is. A thread needs the User while it has questions, and an unseen one is the stronger signal. Seen and answered are separate: a seen question keeps waiting until a saved answer (or its agent withdrawing it) removes it.
 
+#### Chat attachments
+
+An engine that advertises `chat-attachments@1` serves the upload, upload policy, metadata, download and draft deletion routes without needing the full `files@1` inventory. On a chat-only file service these routes handle only chat attachments. The client uploads each file to `POST /files` with purpose `attachment` and no `agentId`, then includes the returned IDs as `fileIds` in the same `POST /chats/{chatId}/messages` it uses for text. The field is optional. When present it must contain 1–10 distinct IDs and allows empty `content`. The file IDs are part of the idempotency check. Engines without the capability still accept the original text-only request.
+
+Every referenced file must be an attachment upload by the sending member, unbound or already in this thread. The engine requires `files.write` in addition to `chats.write` and refuses the whole message if any file doesn't qualify. A missing, foreign, wrong-purpose or differently bound ID answers 404 `not-found`. An infected file answers 409 `file-infected`. The saved message includes ordered `attachments: [{ id, name }]` so later reads can show the same files without parsing the message text. Downloads use the usual `files.read` route and are served as attachments, never embedded.
+
 #### What agents do in a thread
 
 Added 2026-11-13 (C-14). A thread shows what its agents are doing, not only what they wrote. Every field below is required in what the engine sends; the UI's readers default each one (`null`, `[]`) for an engine that predates them.
@@ -97,6 +103,7 @@ Added 2026-11-13 (C-14). A thread shows what its agents are doing, not only what
   - `tool`: the tool's name exactly as the harness reports it (`Read`, `Glob`, `mcp__ptbk__create_task`), 1 to 128 characters. It is set for a `tool` step and `null` for every other kind; the schema refuses both mismatches.
   - `text`: one line, at most `MAX_REPLY_STEP_TEXT_LENGTH` = 500 characters, whitespace runs collapsed: the tool's main argument, a reasoning excerpt or the note. It may be empty (a reasoning step with nothing to show).
   - `level`: `info`, `warning` or `error`.
+  - The App shows a localized label for known tools and generic activity for unknown ones, using [the shared tool classifier](../../packages/engine-api/src/reply-tool-action.ts). The chat card does not show tool identifiers or arguments. The Console uses the same classifier and can still show the identifier.
 - **A `progress` message's `content`** stays a readable rendering of its steps, so a client that ignores `steps` still shows something sensible. One line per step: `- thinking: <text>`, `- <tool> <text>`, `- <text>` for an `info` note and `- <level>: <text>` for any other note. Streamed partial text and an unfinished note may follow after a blank line. Reborn's `ReplyProgress.render()` already writes reasoning and tool lines this way.
 - **`Chat.working`** (`ChatWorking[]`, in the order the turns started; empty when nobody works) lists the agents writing a reply now:
   - `author`: the agent, already a member of the thread.
@@ -245,6 +252,16 @@ The prompt kinds are a fixed vocabulary the UI ships first. The engine composes 
 - Login codes, returned codes and secrets are transient: never logged, audited, put in a draft, Book, chat message, `error` or `diagnostic`. A secret the engine keeps for the project goes where its tools read it (Reborn: the project's ignored `.env`), never into Git.
 - Clients read a prompt of a kind they do not know as `unsupported` (`OnboardingStateReader`): the UI says the step needs a newer UI, names `ptbk onboarding` on the host, and keeps polling.
 
+## Project brief
+
+`project-brief@1` exposes the project's existing Chatter report to its signed engine UI. The Console and engine API read the same latest saved entry. The platform dashboard and heartbeat do not receive the report.
+
+- `GET /api/v1/project-brief` reads `{ brief: { text, at } | null, generating }`. The text is Markdown and `at` is the saved entry's original timestamp, including its offset. A read never schedules work.
+- `POST /api/v1/project-brief/refresh` requests Chatter's normal, coalesced refresh. A pause and unavailable tools behave the same as in the Console. The existing entry stays readable until it is replaced.
+- `POST /api/v1/project-brief/discuss` takes `{ at }` and seeds a new Chatter thread with exactly that saved entry, even if a newer one has arrived. It returns `{ chatId }` and makes no model call.
+
+All three routes require `settings.manage` because the summary is written for the project owner. Discuss also requires `chats.read` and `chats.write`. A report-seeded thread is likewise only available to project managers on the engine API, including its listing and events. Engines without the capability keep the original Home guide.
+
 ## Voice
 
 Capabilities `voice-input@1` and `voice-output@1` (2026-11-20, [voice.ts](../../packages/engine-api/src/capabilities/voice.ts), design and reasons in [voice.md](voice.md)), each on its own. Not rolled out: no engine advertises them yet.
@@ -342,3 +359,12 @@ The mock builds on two parts of `@ptbk/engine-api`, which are the behavioural re
 - **`@ptbk/engine-api/in-memory`** ([in-memory.ts](../../packages/engine-api/src/in-memory.ts)): the in-memory engine, which implements every route with the contract's observable rules (strict input, permission checks, cursor paging, soft delete, revision conflicts, Wallet logins without passwords, the audit chain, events filtered by permission with a bounded buffer, capability gating, streamed replies). `createInMemoryEngineCore(options)` serves one shared state per request `Actor` (member, session, client, permissions, step-up freshness) through `transport(actor)`, with an optional `Authorizer`. Handlers are in [in-memory/handlers.ts](../../packages/engine-api/src/in-memory/handlers.ts).
 - **`@ptbk/engine-api/http`** ([http.ts](../../packages/engine-api/src/http.ts)): the framework-agnostic HTTP binding. `serveEngineApiRoute(transport, route, params, request)` parses the query (a repeated parameter is 400), the body by media type and `Last-Event-ID`, and writes JSON, empty, attachment, SSE and problem+json answers; `createEngineApiHttpHandler(transport)` adds route matching under `ENGINE_API_PREFIX`, with literal segments before parameters. Source: [http/serve.ts](../../packages/engine-api/src/http/serve.ts).
 - **`@ptbk/engine-api/testing`**: `engineApiClientSuite`, the shared client behaviour suite that the in-memory and fetch clients run, and that the mock engine runs over real HTTP through a relay.
+
+## Member display names
+
+Engines advertising `member-profile@1` expose `GET /me/profile` and `PATCH /me/profile` to the signed-in member.
+A missing name is `null`, distinct from a legacy role or email label in `GET /me`. A fresh registration may carry an
+optional `ownerDisplayNameSuggestion` derived from the verified App account that made its link code. It is an editable
+hint for the first owner, not a credential, and carries no email or dashboard user ID. Re-linking never supplies a hint.
+A member can save a display name or dismiss the first-run suggestion. Both operations are scoped to that member in that
+engine and leave roles, permissions, sessions and passkeys untouched.

@@ -1,12 +1,10 @@
-import { AgentId } from '@ptbk/engine-api';
+import { replyToolAction } from '@ptbk/engine-api';
 import { Button, useHovercardHide } from '@ptbk/ui';
-import type { HovercardOptions } from '@ptbk/ui';
 import { AtSign } from 'lucide-react';
 
 import { m } from '../../../paraglide/messages';
 import { chatSystemCopy } from '../chat-system-copy';
 import { chatTaskCopy } from '../../tasks/task-copy';
-import { agentHovercard } from '../../entities/entity-chip';
 import type { AgentCardHere } from '../../entities/entity-cards';
 import { formatClock, useElapsedMs } from './elapsed';
 import { TaskChip } from './task-chip';
@@ -14,14 +12,32 @@ import type { ReadChatTask, ReadChatWorking, ReferenceAgent, ThreadReferences } 
 
 type Step = ReadChatWorking['steps'][number];
 
-/** One step as a line: a tool with its argument in mono, reasoning and notes as quiet prose. Text only. */
+/** Visible tool activity never includes the harness identifier or its arguments. */
+function toolActivityCopy(tool: Step['tool']): string {
+    switch (replyToolAction(tool)) {
+        case 'task.create':
+            return m.chat_action_create_task();
+        case 'file.read':
+            return m.chat_action_read_file();
+        case 'file.search':
+            return m.chat_action_search_files();
+        case 'file.edit':
+            return m.chat_action_edit_files();
+        case 'web.search':
+            return m.chat_action_search_web();
+        case 'web.open':
+            return m.chat_action_open_web();
+        case 'command.run':
+            return m.chat_action_run_command();
+        case undefined:
+            return m.chat_action_generic();
+    }
+}
+
+/** One plain-text progress line for both the thread and the agent's hover card. */
 export function StepLine({ step }: { readonly step: Step }) {
     if (step.kind === 'tool') {
-        return (
-            <span className="block truncate font-mono text-xs text-text-muted">
-                <span className="text-text">{step.tool}</span> {step.text}
-            </span>
-        );
+        return <span className="block truncate text-xs text-text">{toolActivityCopy(step.tool)}</span>;
     }
     return (
         <span className="line-clamp-2 block text-xs text-text-muted italic">
@@ -103,19 +119,4 @@ export function threadAgentHere(
             ),
         secondary: onMention === undefined ? undefined : <MentionButton onMention={onMention} />,
     };
-}
-
-/**
- * The agent's card, the same one every agent reference in the app opens, with what it does in this thread now and
- * Mention. `null` for a participant key that is not an agent ID, which has no card to show. Its name and steps are
- * agent data and render as text only.
- */
-export function threadAgentHovercard(
-    agent: ReferenceAgent,
-    references: ThreadReferences,
-    onMention?: () => void,
-): HovercardOptions | null {
-    const agentId = AgentId.safeParse(agent.key).data;
-    if (agentId === undefined) return null;
-    return agentHovercard(agentId, agent.name, threadAgentHere(agent, references, onMention));
 }

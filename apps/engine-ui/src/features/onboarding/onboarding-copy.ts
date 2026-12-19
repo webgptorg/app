@@ -147,6 +147,14 @@ function isProjectReview(prompt: Extract<ReadOnboardingPrompt, { kind: 'confirm'
     );
 }
 
+export function isProjectFinishConfirmation(prompt: ReadOnboardingPrompt): boolean {
+    return (
+        prompt.kind === 'confirm' &&
+        (isProjectReview(prompt) ||
+            (prompt.title === 'Finish setup' && prompt.question === 'Retry finishing the project setup?'))
+    );
+}
+
 /** Project and folder names, answer values and action IDs are content, not translatable UI labels. */
 export function onboardingPromptCopy(prompt: ReadOnboardingPrompt): OnboardingPromptView {
     if (prompt.kind === 'unsupported') return prompt;

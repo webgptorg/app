@@ -295,6 +295,8 @@ export const ListBrowserHelpRequestsQuery = z.strictObject({
 });
 
 export const BrowserTabParams = z.strictObject({ tabId: BrowserTabId });
+/** A handoff card must not silently answer a newer request on the same tab. */
+export const ControlBrowserTabQuery = z.strictObject({ expectedRequestId: BrowserHelpRequestId.optional() });
 export const BrowserSessionParams = z.strictObject({ sessionId: LiveSessionId });
 export const BrowserHelpRequestParams = z.strictObject({ requestId: BrowserHelpRequestId });
 
@@ -383,13 +385,15 @@ export const LIVE_ROUTES = {
         path: '/browser-tabs/{tabId}/control',
         summary: 'Open a session that takes over an agent’s tab; the agent pauses until it gets the tab back',
         description:
-            'Answers the tab’s open help request, if any. 409 `browser-tab-controlled` while someone else controls ' +
+            'Answers the tab’s open help request, if any. When `expectedRequestId` is given, 409 `browser-help-resolved` ' +
+            'unless that request is still open on this tab. 409 `browser-tab-controlled` while someone else controls ' +
             'the tab; never full, since watchers leave a place for the controller.',
         permission: 'browser.control',
         capability,
         params: BrowserTabParams,
+        query: ControlBrowserTabQuery,
         responses: created,
-        problems: ['browser-tab-controlled'],
+        problems: ['browser-tab-controlled', 'browser-help-resolved'],
         stepUp: true,
         draft: true,
     }),
@@ -443,12 +447,15 @@ export const LIVE_ROUTES = {
         method: 'POST',
         path: '/browser-sessions/{sessionId}/end',
         summary: 'End the session and close its channel; a controller’s agent resumes with the outcome `ended`',
-        description: 'Idempotent: an ended session answers as it is.',
+        description:
+            'Idempotent: an ended session answers as it is. 409 `browser-busy` if protected input cannot be cleared yet; ' +
+            'the handoff remains live in that case.',
         permission: 'browser.watch',
         capability,
         alternateCapability: KNOWN_CAPABILITIES.walletSignIn,
         params: BrowserSessionParams,
         responses: session,
+        problems: ['browser-busy'],
         draft: true,
     }),
     listBrowserHelpRequests: defineRoute({

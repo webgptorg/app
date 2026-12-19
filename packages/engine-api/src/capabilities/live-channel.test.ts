@@ -5,6 +5,7 @@ import {
     LiveEngineMessage,
     MAX_LIVE_CONTROL_MESSAGE_BYTES,
     MAX_LIVE_MEDIA_BYTES,
+    MAX_LIVE_NAVIGATION_URL_LENGTH,
     TabOrigin,
     agreeLiveChannelVersion,
     decodeLiveMedia,
@@ -27,6 +28,11 @@ describe('parseLiveClientMessage', () => {
         { type: 'input', event: { kind: 'key', action: 'down', key: 'é', shift: true } },
         { type: 'input', event: { kind: 'key', action: 'up', key: '😀', shift: false } },
         { type: 'input', event: { kind: 'key', action: 'down', key: ' ', shift: false } },
+        { type: 'input', frame: 2, event: { ...pointer, buttons: 3 } },
+        { type: 'navigate', action: 'go', url: 'https://example.com/account' },
+        { type: 'navigate', action: 'back' },
+        { type: 'navigate', action: 'forward' },
+        { type: 'navigate', action: 'reload' },
         { type: 'end' },
     ])('takes %j', (message) => {
         expect(parseLiveClientMessage(json(message))).toEqual({ kind: 'ok', message });
@@ -57,6 +63,16 @@ describe('parseLiveClientMessage', () => {
         ['a format character', { type: 'input', event: { kind: 'key', action: 'down', key: '‮', shift: false } }],
         ['a huge wheel delta', { type: 'input', event: { kind: 'wheel', x: 0, y: 0, deltaX: 0, deltaY: 1e9 } }],
         ['an array', [{ type: 'end' }]],
+        ['missing navigation address', { type: 'navigate', action: 'go' }],
+        ['empty navigation address', { type: 'navigate', action: 'go', url: '' }],
+        [
+            'oversized navigation address',
+            { type: 'navigate', action: 'go', url: 'x'.repeat(MAX_LIVE_NAVIGATION_URL_LENGTH + 1) },
+        ],
+        ['address attached to history navigation', { type: 'navigate', action: 'back', url: 'https://example.com' }],
+        ['unexpected navigation action', { type: 'navigate', action: 'exec' }],
+        ['pointer input with invalid buttons', { type: 'input', frame: 2, event: { ...pointer, buttons: 8 } }],
+        ['pointer input without a displayed frame', { type: 'input', frame: 0, event: pointer }],
     ])('refuses %s', (_name, message) => {
         expect(parseLiveClientMessage(json(message))).toEqual({ kind: 'invalid', reason: 'schema' });
     });
@@ -65,6 +81,31 @@ describe('parseLiveClientMessage', () => {
         expect(parseLiveClientMessage('{"type":')).toEqual({ kind: 'invalid', reason: 'not-json' });
         const padded = json({ type: 'end', pad: 'x'.repeat(MAX_LIVE_CONTROL_MESSAGE_BYTES) });
         expect(parseLiveClientMessage(padded)).toEqual({ kind: 'invalid', reason: 'too-large' });
+    });
+
+    it('negotiates clipboard only in v3 and strictly validates the frame, id and action', () => {
+        const paste = { type: 'clipboard', action: 'paste', id: 1, frame: 2, text: 'Příliš žluťoučký\n😀' };
+        expect(parseLiveClientMessage(json(paste), 1).kind).toBe('invalid');
+        expect(parseLiveClientMessage(json(paste), 2).kind).toBe('invalid');
+        expect(parseLiveClientMessage(json(paste), 3)).toEqual({ kind: 'ok', message: paste });
+        expect(parseLiveClientMessage(json({ ...paste, action: 'copy' }), 3).kind).toBe('invalid');
+        expect(parseLiveClientMessage(json({ ...paste, frame: 0 }), 3).kind).toBe('invalid');
+        expect(parseLiveClientMessage(json({ ...paste, id: -1 }), 3).kind).toBe('invalid');
+        expect(parseLiveClientMessage(json({ ...paste, text: '😀'.repeat(4096) }), 3).kind).toBe('invalid');
+        const result = { type: 'clipboard-result', id: 1, status: 'ok', text: paste.text };
+        expect(readLiveEngineMessage(json(result))).toEqual(result);
+    });
+
+    it('validates input against the negotiated version, never silently downgrading an input', () => {
+        const oldInput = { type: 'input', event: pointer };
+        const newInput = { type: 'input', frame: 1, event: { ...pointer, buttons: 1 } };
+        const navigation = { type: 'navigate', action: 'reload' };
+        expect(parseLiveClientMessage(json(oldInput), 1)).toMatchObject({ kind: 'ok' });
+        expect(parseLiveClientMessage(json(oldInput), 2)).toMatchObject({ kind: 'invalid' });
+        expect(parseLiveClientMessage(json(newInput), 1)).toMatchObject({ kind: 'invalid' });
+        expect(parseLiveClientMessage(json(newInput), 2)).toMatchObject({ kind: 'ok' });
+        expect(parseLiveClientMessage(json(navigation), 1)).toMatchObject({ kind: 'invalid' });
+        expect(parseLiveClientMessage(json(navigation), 2)).toMatchObject({ kind: 'ok' });
     });
 });
 
@@ -102,6 +143,17 @@ describe('readLiveEngineMessage', () => {
             type: 'end',
             reason: 'unknown',
         });
+        expect(
+            readLiveEngineMessage(json({ type: 'navigation', canGoBack: true, canGoForward: false, extra: true })),
+        ).toEqual({
+            type: 'navigation',
+            canGoBack: true,
+            canGoForward: false,
+        });
+        expect(readLiveEngineMessage(json({ type: 'navigation-refused', reason: 'unknown-variant' }))).toEqual({
+            type: 'navigation-refused',
+            reason: 'unknown',
+        });
     });
 
     it('skips unknown types, non-objects, oversized text and malformed known messages', () => {
@@ -130,7 +182,9 @@ describe('TabOrigin', () => {
 describe('agreeLiveChannelVersion', () => {
     it('picks the highest shared version, or none', () => {
         expect(agreeLiveChannelVersion([1, 7])).toBe(1);
-        expect(agreeLiveChannelVersion([2])).toBeNull();
+        expect(agreeLiveChannelVersion([1, 5, 2])).toBe(2);
+        expect(agreeLiveChannelVersion([1, 2, 3])).toBe(3);
+        expect(agreeLiveChannelVersion([4])).toBeNull();
     });
 });
 

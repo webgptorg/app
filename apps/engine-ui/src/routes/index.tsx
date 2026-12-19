@@ -6,6 +6,7 @@ import { isAllowed } from '../app/registry/visibility';
 import { HomeSearch } from '../features/home/activity/activity-areas';
 import { activityFeedQueryOptions } from '../features/home/activity/activity-queries';
 import { homeVariant } from '../features/home/home-variant';
+import { PROJECT_BRIEF_REQUIREMENT, projectBriefQueryOptions } from '../features/home/project-brief-queries';
 import { ONBOARDING_REQUIREMENT } from '../features/onboarding/onboarding-feature';
 import { onboardingQueryOptions } from '../features/onboarding/onboarding-queries';
 import { HOME_CHATS, HomePage, loadActivityFeed, loadHomeContent } from '../features/home/home-page';
@@ -56,6 +57,8 @@ export const Route = createFileRoute('/')({
             loadAccess(context),
             queryClient.query({ ...meQueryOptions(engineApi), staleTime: 'static' }),
         ]);
+        if (isAllowed(PROJECT_BRIEF_REQUIREMENT, access))
+            section(queryClient.query(projectBriefQueryOptions(engineApi)));
         if (access.can('chats.read')) section(queryClient.query(chatListQueryOptions(engineApi, HOME_CHATS)));
         if (isAllowed({ capability: KNOWN_CAPABILITIES.tasks, permission: 'tasks.read' }, access)) {
             for (const state of ['awaiting-user', 'active'] as const) {

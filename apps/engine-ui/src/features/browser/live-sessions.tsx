@@ -17,6 +17,8 @@ export interface LiveSessions {
      * writes. The same session shown again (StrictMode, a second read) keeps the one already running.
      */
     readonly show: (session: LiveSession, options?: { readonly end: boolean }) => void;
+    /** Moves an attachment to another window without ending the engine's session. */
+    readonly detach: (sessionId: LiveSession['id']) => void;
 }
 
 export function createLiveSessions(): LiveSessions & { readonly dispose: () => void } {
@@ -42,6 +44,12 @@ export function createLiveSessions(): LiveSessions & { readonly dispose: () => v
                 if (options.end) void previous.end().finally(previous.dispose);
                 else previous.dispose();
             }
+            for (const listener of [...listeners]) listener();
+        },
+        detach: (sessionId) => {
+            if (current?.id !== sessionId) return;
+            current.dispose();
+            current = null;
             for (const listener of [...listeners]) listener();
         },
         dispose: () => {

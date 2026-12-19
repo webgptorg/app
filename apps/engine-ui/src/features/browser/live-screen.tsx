@@ -1,4 +1,5 @@
-import { Spinner } from '@ptbk/ui';
+import { LIVE_CLIPBOARD_CHANNEL_VERSION } from '@ptbk/engine-api';
+import { Spinner, useToast } from '@ptbk/ui';
 import { EyeOff, MonitorX } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { ReactNode, RefObject } from 'react';
@@ -8,9 +9,19 @@ import { cx } from '../../app/cx';
 import { m } from '../../paraglide/messages';
 import { blockedLabel, endReasonLabel } from './browser-labels';
 import { createCanvasDrawer } from './canvas-drawer';
-import { createClickCounter, heldButton, liveKey, pressedButton, toTabPoint, wheelDelta } from './live-input';
+import {
+    clipboardShortcut,
+    createClickCounter,
+    fittedTabBox,
+    heldButton,
+    liveKey,
+    pressedButton,
+    toTabPoint,
+    wheelDelta,
+} from './live-input';
 import type { TabViewport } from './live-input';
 import type { LiveSession, LiveView } from './live-session';
+import { desktopLiveBrowserBridge } from './live-channel';
 
 /** Until the engine reports the tab's viewport: the fake and most laptops are 16:10. */
 const DEFAULT_VIEWPORT: TabViewport = { width: 1280, height: 800 };
@@ -56,8 +67,8 @@ function useAttachedCanvas(session: LiveSession, canvas: RefObject<HTMLCanvasEle
 }
 
 /**
- * While the member controls the tab: pointer, wheel and the closed key set, in tab coordinates, and nothing else (no
- * clipboard, no files, no shortcut with Ctrl, Cmd or Alt). Moves are coalesced to one per animation frame. Keys pass
+ * While the member controls the tab: pointer, wheel, the closed key set and explicit text clipboard transfers.
+ * Other Ctrl, Cmd and Alt shortcuts and files stay local. Moves are coalesced to one per animation frame. Keys pass
  * straight to the channel; nothing of what is typed is kept here.
  */
 function useForwardedInput(
@@ -66,15 +77,24 @@ function useForwardedInput(
     { width, height }: TabViewport,
     active: boolean,
 ) {
+    const browser = useBrowser();
+    const toast = useToast();
     useEffect(() => {
         const element = canvas.current;
         if (!active || element === null) return;
         const viewport = { width, height };
-        const point = (event: { clientX: number; clientY: number }) =>
-            toTabPoint(event.clientX, event.clientY, element.getBoundingClientRect(), viewport);
+        const point = (event: { clientX: number; clientY: number }, clampOutside = false) => {
+            const box = fittedTabBox(element.getBoundingClientRect(), viewport);
+            const inside =
+                event.clientX >= box.left &&
+                event.clientX <= box.left + box.width &&
+                event.clientY >= box.top &&
+                event.clientY <= box.top + box.height;
+            return inside || clampOutside ? toTabPoint(event.clientX, event.clientY, box, viewport) : null;
+        };
         const clicks = createClickCounter(() => performance.now());
         let pressCount = 1;
-        let move: { x: number; y: number; button: ReturnType<typeof heldButton> } | null = null;
+        let move: { x: number; y: number; button: ReturnType<typeof heldButton>; buttons: number } | null = null;
         let frame: number | null = null;
         const flushMove = () => {
             frame = null;
@@ -83,9 +103,13 @@ function useForwardedInput(
         };
         const press = (action: 'down' | 'up') => (event: PointerEvent) => {
             const button = pressedButton(event.button);
-            const at = point(event);
+            const at = point(event, action === 'up');
             if (button === null || at === null) return;
             event.preventDefault();
+            if (frame !== null) {
+                cancelAnimationFrame(frame);
+                flushMove();
+            }
             if (action === 'down') {
                 element.focus();
                 try {
@@ -93,16 +117,19 @@ function useForwardedInput(
                 } catch {
                     // The pointer is no longer active (or the browser has no capture); the press still counts.
                 }
-                pressCount = clicks(event.clientX, event.clientY);
+                pressCount = clicks(event.clientX, event.clientY, button);
             }
-            session.input({ kind: 'pointer', action, button, clicks: pressCount, ...at }, true);
+            session.input(
+                { kind: 'pointer', action, button, buttons: event.buttons & 7, clicks: pressCount, ...at },
+                true,
+            );
         };
         const down = press('down');
         const up = press('up');
         const moved = (event: PointerEvent) => {
-            const at = point(event);
+            const at = point(event, (event.buttons & 7) !== 0);
             if (at === null) return;
-            move = { ...at, button: heldButton(event.buttons) };
+            move = { ...at, button: heldButton(event.buttons), buttons: event.buttons & 7 };
             frame ??= requestAnimationFrame(flushMove);
         };
         const wheel = (event: WheelEvent) => {
@@ -119,10 +146,101 @@ function useForwardedInput(
                 false,
             );
         };
+        let transfer: AbortController | null = null;
+        const desktop = desktopLiveBrowserBridge(browser);
+        const focusChanged = () => desktop?.setClipboardFocus?.(document.activeElement === element);
+        const cancelTransfer = () => {
+            transfer?.abort();
+            transfer = null;
+        };
+        const blurred = () => {
+            cancelTransfer();
+            desktop?.setClipboardFocus?.(false);
+        };
+        const clipboard = async (action: 'copy' | 'paste') => {
+            if (session.getView().version !== LIVE_CLIPBOARD_CHANNEL_VERSION) {
+                toast.show({ tone: 'warning', title: m.browser_clipboard_unsupported() });
+                return;
+            }
+            cancelTransfer();
+            const controller = new AbortController();
+            transfer = controller;
+            const signal = controller.signal;
+            const readText = () =>
+                desktop?.readClipboard !== undefined ? desktop.readClipboard() : navigator.clipboard.readText();
+            const report = (title: string) => {
+                if (!signal.aborted) toast.show({ tone: 'warning', title });
+            };
+            const result = session.clipboard(action, readText, signal);
+            const copiedText = async () => {
+                const reply = await result;
+                if (signal.aborted || document.activeElement !== element) throw new Error('cancelled');
+                if (reply.status === 'too-large') {
+                    report(m.browser_clipboard_too_large());
+                    throw new Error('too-large');
+                }
+                if (reply.status !== 'ok') {
+                    report(m.browser_clipboard_failed());
+                    throw new Error('unavailable');
+                }
+                if (action === 'copy' && !reply.text) {
+                    report(m.browser_clipboard_empty());
+                    throw new Error('empty');
+                }
+                return reply.text ?? '';
+            };
+            const feedback = { reported: false };
+            const checked = async () => {
+                try {
+                    return await copiedText();
+                } catch (error) {
+                    feedback.reported = true;
+                    throw error;
+                }
+            };
+            try {
+                if (action === 'paste') {
+                    const reply = await result;
+                    if (reply.status !== 'ok')
+                        report(
+                            reply.status === 'too-large'
+                                ? m.browser_clipboard_too_large()
+                                : m.browser_clipboard_failed(),
+                        );
+                } else if (desktop?.writeClipboard !== undefined) {
+                    await desktop.writeClipboard(await checked());
+                } else if (typeof ClipboardItem !== 'undefined' && typeof navigator.clipboard.write === 'function') {
+                    // Safari requires starting the write in the original activation; resolve data after the remote reply.
+                    const data = checked().then((text) => new Blob([text], { type: 'text/plain' }));
+                    void data.catch(() => undefined);
+                    await navigator.clipboard.write([new ClipboardItem({ 'text/plain': data })]);
+                } else {
+                    await navigator.clipboard.writeText(await checked());
+                }
+            } catch (error) {
+                if (!feedback.reported)
+                    report(
+                        error instanceof Error && error.message.includes('clipboard-too-large')
+                            ? m.browser_clipboard_too_large()
+                            : action === 'paste'
+                              ? m.browser_clipboard_read_denied()
+                              : m.browser_clipboard_write_denied(),
+                    );
+            } finally {
+                controller.abort();
+                if (transfer === controller) transfer = null;
+            }
+        };
         const key = (action: 'down' | 'up') => (event: KeyboardEvent) => {
             // The way out for keyboard users: everything else, Tab included, goes to the site.
             if (action === 'down' && event.key === 'Escape' && event.shiftKey) {
                 element.blur();
+                return;
+            }
+            const shortcut = clipboardShortcut(event);
+            if (shortcut !== null) {
+                event.preventDefault();
+                if (action === 'down' && !event.repeat && document.activeElement === element) void clipboard(shortcut);
                 return;
             }
             const live = liveKey(event);
@@ -140,10 +258,16 @@ function useForwardedInput(
         element.addEventListener('pointermove', moved);
         // Not passive: the page must not scroll while the wheel scrolls the tab.
         element.addEventListener('wheel', wheel, { passive: false });
+        focusChanged();
+        element.addEventListener('focus', focusChanged);
+        element.addEventListener('blur', blurred);
         element.addEventListener('keydown', keyDown);
         element.addEventListener('keyup', keyUp);
         element.addEventListener('contextmenu', noMenu);
         return () => {
+            blurred();
+            element.removeEventListener('focus', focusChanged);
+            element.removeEventListener('blur', blurred);
             if (frame !== null) cancelAnimationFrame(frame);
             element.removeEventListener('pointerdown', down);
             element.removeEventListener('pointerup', up);
@@ -153,7 +277,7 @@ function useForwardedInput(
             element.removeEventListener('keyup', keyUp);
             element.removeEventListener('contextmenu', noMenu);
         };
-    }, [session, canvas, width, height, active]);
+    }, [session, canvas, width, height, active, browser, toast]);
 }
 
 function Overlay({ icon, children }: { readonly icon: ReactNode; readonly children: ReactNode }) {
@@ -165,10 +289,10 @@ function Overlay({ icon, children }: { readonly icon: ReactNode; readonly childr
     );
 }
 
-/** The tab as a picture scaled to the page, with the state it is in over it when there is no frame to show. */
+/** The controlled surface fills the window. Until the matching resize frame arrives it fits rather than distorts. */
 export function LiveScreen({ session, view, label, hintId, endAction }: LiveScreenProps) {
     const canvas = useRef<HTMLCanvasElement>(null);
-    const viewport = view.viewport ?? DEFAULT_VIEWPORT;
+    const viewport = view.frameViewport ?? view.viewport ?? DEFAULT_VIEWPORT;
     const controlling =
         view.mode === 'controlling' && view.blocked === null && view.connection === 'open' && view.endReason === null;
     useAttachedCanvas(session, canvas);
@@ -197,17 +321,17 @@ export function LiveScreen({ session, view, label, hintId, endAction }: LiveScre
     }
 
     return (
-        <div className="relative overflow-hidden rounded-surface border border-hairline bg-sunken">
+        <div className="relative min-h-0 flex-1 overflow-hidden bg-sunken">
             <canvas
                 ref={canvas}
-                width={viewport.width}
-                height={viewport.height}
+                width={DEFAULT_VIEWPORT.width}
+                height={DEFAULT_VIEWPORT.height}
                 role={controlling ? 'application' : 'img'}
                 aria-label={label}
                 aria-describedby={hintId}
                 tabIndex={controlling ? 0 : -1}
                 className={cx(
-                    'block h-auto w-full focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
+                    'block size-full object-contain focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus',
                     controlling && 'cursor-default touch-none',
                     overlay !== null && 'invisible',
                 )}

@@ -1,3 +1,4 @@
+import type { TaskId } from '@ptbk/engine-api';
 import { PeekCard, STATUS_TINT_CLASSES } from '@ptbk/ui';
 import type { PeekCardFact } from '@ptbk/ui';
 import { Link } from '@tanstack/react-router';
@@ -21,8 +22,8 @@ function Timer({ task }: { readonly task: ReadChatTask }) {
     );
 }
 
-/** A task's state, agent, live detail, timer and commit, with Open task where the tasks page exists. Text only. */
-export function TaskHovercard({ task, canOpen }: { readonly task: ReadChatTask; readonly canOpen: boolean }) {
+/** A resolved task's state, agent, live detail, timer and commit, with a link to the task. */
+export function TaskHovercard({ task, taskId }: { readonly task: ReadChatTask; readonly taskId: TaskId }) {
     const tone = CHAT_TASK_STATUS_TONES[chatTaskTone(task.state)];
     const facts: PeekCardFact[] = [];
     if (task.agentId !== null) {
@@ -35,7 +36,6 @@ export function TaskHovercard({ task, canOpen }: { readonly task: ReadChatTask; 
     if (task.commit !== null) {
         facts.push({ label: m.chat_ref_commit(), value: <span className="font-mono">{task.commit.slice(0, 7)}</span> });
     }
-    const taskId = task.taskId;
     return (
         <PeekCard
             kind={task.reopened ? `${m.chat_ref_kind_task()} · ${m.chat_ref_reopened()}` : m.chat_ref_kind_task()}
@@ -45,14 +45,10 @@ export function TaskHovercard({ task, canOpen }: { readonly task: ReadChatTask; 
             description={task.detail === null ? undefined : chatTaskCopy(task.detail)}
             facts={facts}
             tintClassName={STATUS_TINT_CLASSES[tone]}
-            action={
-                canOpen && taskId !== null
-                    ? {
-                          label: m.chat_ref_open_task(),
-                          render: (props) => <Link to="/tasks/$taskId" params={{ taskId }} {...props} />,
-                      }
-                    : undefined
-            }
+            action={{
+                label: m.chat_ref_open_task(),
+                render: (props) => <Link {...props} to="/tasks/$taskId" params={{ taskId }} />,
+            }}
         />
     );
 }

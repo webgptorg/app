@@ -11,7 +11,7 @@ import { createMemorySessionStorage } from '../../testing/memory-storage';
 import { renderApp } from '../../testing/render-app';
 import { ok, problem } from '../../testing/scripted-api';
 
-const PROJECT = '7f0d7f3c-2127-4b53-836e-0f7dcd43af1a';
+const PROJECT = 'promptbook';
 const ENDPOINT = `https://clientcare.contember.com/ucho/project/${PROJECT}/task`;
 const REPORT: FeedbackHandoff = {
     v: 1,
@@ -184,10 +184,18 @@ describe('feedback about the dashboard', () => {
         });
     });
 
+    it('opens from the corner button too, which steps aside while the dialog is open', async () => {
+        const app = renderApp({ path: '/engines', session: session() });
+        await app.user.click(await screen.findByRole('button', { name: 'Feedback' }));
+        expect(await screen.findByRole('dialog', { name: 'Send feedback' })).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Feedback' })).toBeNull();
+    });
+
     it('is not offered where the build names no clientcare project', async () => {
         vi.stubEnv('VITE_UCHO_PROJECT', '');
         const app = renderApp({ path: '/engines', session: session() });
         await app.user.click(await screen.findByRole('button', { name: 'Account menu for ada@example.test' }));
         expect(screen.queryByRole('menuitem', { name: 'Send feedback' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Feedback' })).toBeNull();
     });
 });

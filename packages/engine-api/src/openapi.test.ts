@@ -128,7 +128,10 @@ describe('buildOpenApiDocument', () => {
             const responses = op['responses'] as Readonly<Record<string, Readonly<Record<string, unknown>>>>;
             if (route.capability === undefined) {
                 expect(op['x-capability'], route.id).toBeUndefined();
-                expect(responses['404']?.['x-problem-codes'] ?? [], route.id).not.toContain('capability-not-supported');
+                const codes = responses['404']?.['x-problem-codes'] ?? [];
+                // Only an attachment-bearing send depends on the capability. Text still goes through this core route.
+                if (route.id === 'sendChatMessage') expect(codes).toContain('capability-not-supported');
+                else expect(codes, route.id).not.toContain('capability-not-supported');
                 continue;
             }
             capabilityOperations += 1;

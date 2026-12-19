@@ -61,12 +61,14 @@ describe('supports', () => {
             'runs@1',
             'tasks@1',
             'files@1',
+            'chat-attachments@1',
             'triggers@1',
             'integrations@1',
             'test-chat@1',
             'access-requests@1',
             'file-scanning@1',
             'members@1',
+            'member-profile@1',
             'api-tokens@1',
             'audit@1',
             'book-editor@1',
@@ -79,7 +81,9 @@ describe('supports', () => {
             'voice-output@1',
             'ai-tools@1',
             'updates@1',
+            'engine-update-priority@1',
             'notifications@1',
+            'project-brief@1',
         ]);
     });
 });

@@ -1,5 +1,5 @@
 import { KNOWN_CAPABILITIES, MessageId } from '@ptbk/engine-api';
-import type { ReadChat } from '@ptbk/engine-api';
+import type { BrowserHelpRequestId, ReadChat } from '@ptbk/engine-api';
 import { EmptyState, ErrorState } from '@ptbk/ui';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -10,9 +10,12 @@ import { useEngineApi } from '../../app/engine-api-context';
 import { useAllows } from '../../app/registry/use-visible-features';
 import { m } from '../../paraglide/messages';
 import { agentListQueryOptions } from '../agents/agents-queries';
+import { WATCH_REQUIREMENT } from '../browser/browser-queries';
+import { BrowserTabsSlot } from '../browser/browser-slots';
 import { ENTITY_REQUIREMENTS } from '../entities/entity-chip';
 import { useCurrentMember } from '../session/use-current-member';
 import { usePermissions } from '../session/use-permissions';
+import { useChatAttachmentUpload } from './chat-attachments';
 import { entriesInOrder } from './chat-cache';
 import { chatKeys } from './chat-keys';
 import { chatEntriesQueryOptions } from './chat-queries';
@@ -37,6 +40,8 @@ export interface ChatPanelProps {
     readonly canWrite: boolean;
     /** Take the rest of a parent flex column's height instead of a share of the screen. */
     readonly fill?: boolean;
+    /** The main chat lists running browser tabs not already represented by a timeline offer. */
+    readonly showBrowserTabs?: boolean;
     /** A link to an outstanding question, potentially in an older page. */
     readonly targetMessageId?: string | undefined;
 }
@@ -51,17 +56,31 @@ function mainAgentName(chat: ReadChat): string | undefined {
  * U-04's test step); it reads and writes only through the engine API client and the query cache. Opening it marks the
  * thread read for this member; a question counts as seen only once it is on screen.
  */
-export function ChatPanel({ chat, canWrite, fill = false, targetMessageId }: ChatPanelProps) {
+export function ChatPanel({ chat, canWrite, fill = false, showBrowserTabs = false, targetMessageId }: ChatPanelProps) {
     const engineApi = useEngineApi();
     const queryClient = useQueryClient();
     const me = useCurrentMember();
     const { timeZone } = useBrowser();
     const history = useInfiniteQuery(chatEntriesQueryOptions(engineApi, chat.id));
     const entries = useMemo(() => entriesInOrder(history.data), [history.data]);
-    const session = useChatSession({ chatId: chat.id, updatedAt: chat.updatedAt, entries });
+    const canWatchBrowser = useAllows(WATCH_REQUIREMENT);
+    const session = useChatSession({ chatId: chat.id, updatedAt: chat.updatedAt, entries, canWatchBrowser });
+    const timelineRequests = useMemo(
+        () =>
+            new Set<BrowserHelpRequestId>(
+                entries.flatMap((entry) => (entry.type === 'browser-help' ? [entry.requestId] : [])),
+            ),
+        [entries],
+    );
     const views = useMemo(
-        () => threadViews(chat, entries, session.state, { memberId: me.memberId, canSendAgain: canWrite, timeZone }),
-        [chat, entries, session.state, me.memberId, canWrite, timeZone],
+        () =>
+            threadViews(
+                chat,
+                canWatchBrowser ? entries : entries.filter((entry) => entry.type !== 'browser-help'),
+                session.state,
+                { memberId: me.memberId, canSendAgain: canWrite, timeZone },
+            ),
+        [chat, entries, session.state, me.memberId, canWrite, timeZone, canWatchBrowser],
     );
     const isQuestionTarget = chat.questions.some((question) => question.messageId === targetMessageId);
     const targetLoaded = views.some((view) => view.kind === 'message' && view.id === targetMessageId);
@@ -72,16 +91,21 @@ export function ChatPanel({ chat, canWrite, fill = false, targetMessageId }: Cha
         if (isQuestionTarget && !targetLoaded && nextCursor != null && !isFetching && !isError) void fetchNextPage();
     }, [isQuestionTarget, targetLoaded, nextCursor, isFetching, isError, fetchNextPage]);
     const { can } = usePermissions();
+    const uploadAttachment = useChatAttachmentUpload();
     const projectAgents = useQuery({
         ...agentListQueryOptions(engineApi, { sort: 'name', limit: MENTIONABLE_AGENTS }),
         enabled: can('agents.read'),
     });
     const canOpenTasks = useAllows({ capability: KNOWN_CAPABILITIES.tasks, permission: 'tasks.read' });
     const canOpenAgents = useAllows(ENTITY_REQUIREMENTS.agent);
+    const canDownloadAttachments = useAllows({
+        capability: KNOWN_CAPABILITIES.chatAttachments,
+        permission: 'files.read',
+    });
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     // Persists across sends; ThreadPage keys this panel by thread, so it never follows the member elsewhere.
     const [addressee, setAddressee] = useState<ComposerAgent | null>(null);
-    // Addressing an agent from a chip or a hovercard leads straight on to writing to it.
+    // Addressing an agent in the composer or from a hovercard leads straight on to writing to it.
     useEffect(() => {
         if (addressee !== null) textareaRef.current?.focus();
     }, [addressee]);
@@ -211,6 +235,7 @@ export function ChatPanel({ chat, canWrite, fill = false, targetMessageId }: Cha
                 }}
                 onRetry={session.retry}
                 onSeen={markSeen}
+                canDownloadAttachments={canDownloadAttachments}
                 {...(canWrite ? { onAnswer: answer } : {})}
                 onJumpedToLatest={() => {
                     textareaRef.current?.focus();
@@ -221,6 +246,9 @@ export function ChatPanel({ chat, canWrite, fill = false, targetMessageId }: Cha
 
     return (
         <div ref={panelRef} className={cx('flex flex-col', fill ? 'min-h-0 flex-1' : 'h-[70dvh] min-h-96')}>
+            {showBrowserTabs ? (
+                <BrowserTabsSlot filter={{ chatId: chat.id }} className="pt-3" timelineRequests={timelineRequests} />
+            ) : null}
             <ThreadReferencesProvider value={references}>
                 {/* Retrying a reply needs `chats.write`; without it the error cards only say what happened. */}
                 {canWrite ? <RetryReplyProvider retry={session.retryReply}>{body}</RetryReplyProvider> : body}
@@ -241,7 +269,8 @@ export function ChatPanel({ chat, canWrite, fill = false, targetMessageId }: Cha
                         : session.state.phase === 'stopping'
                           ? { stop: 'stopping' as const }
                           : {})}
-                    onSend={(content) => session.send(content)}
+                    onSend={(content, attachments) => session.send(content, undefined, attachments)}
+                    uploadAttachment={uploadAttachment}
                     onStop={stop}
                     mentionables={mentionables}
                     addressee={addressee}

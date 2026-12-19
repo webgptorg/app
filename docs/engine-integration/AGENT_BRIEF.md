@@ -24,6 +24,11 @@ Each entry has this shape. Platform authors: add yours at the top of the list, o
 - **Redo:** what the engine's agent must change, re-run or drop; "nothing" if it is inert.
 ```
 
+### 2026-12-10: Chat attachments
+
+- **Changed:** optional `chat-attachments@1`. The `/chats/{chatId}/messages` body accepts `fileIds` alongside text and saved messages report their `attachments`. The API version stays 1.15.0. See [Chat attachments](engine-api.md#chat-attachments) for upload, permissions, compatibility and failure cases.
+- **Redo:** Advertise it only where the shared file upload and download routes and chat association work together. The full `files@1` inventory is not required. Pass the stored files to the agent as part of the turn, and keep the attachment references readable in history.
+
 ### 2026-12-02: Removal: the removed state, `ptbk unlink` and `ptbk uninstall` (ADR 0028)
 
 - **Changed:** additive, no version bump ([ADR 0028](../adr/0028-clean-removal.md), parts b to d; the engine-side contract is [identity-and-registration.md#removal](identity-and-registration.md#removal)). The dashboard's one "Remove project" replaces Revoke and Delete. `ProblemDetails` gains `reason` (`removed` or `suspended`), sent only with `engine-suspended`; a new signed request lets the engine remove itself: `unlinkPath`, `buildUnlinkRequest`, `newUnlinkNonce`, `signUnlink` (context `ptbk-unlink-v1`, bound to the dashboard's origin), `TolerantUnlinkResponse`, `UNLINK_ERROR_CODE` in [unlink.ts](../../packages/protocol/src/unlink.ts), with golden vectors in `signed-message-vectors.json`. Reference: the mock engine ([unlink.ts](../../apps/mock-engine/src/domain/registration/unlink.ts), [unlink-command.ts](../../apps/mock-engine/src/app/unlink-command.ts), the removed state in [start-mock-engine.ts](../../apps/mock-engine/src/app/start-mock-engine.ts)); checklist ENG-134 to ENG-136; the `removal` and `unlink` suites, and `heartbeat.errors.keeps-sending` now also answers `reason: suspended`.
@@ -127,6 +132,11 @@ The engine orders choices and may send `featured: false` for secondary integrati
   - **AT-14** Two projects of one OS user: signing one in or out does not change the other (each its own profile), and concurrent turns in both no longer race on token refresh.
   - **AT-15** On a Hetzner box: expire the Claude sign-in, send a chat message; the turn fails with `recheck.aiToolId: 'claude-code'`, the UI's "Sign in again" completes the sign-in in the browser, and the waiting recheck answers. No SSH involved.
   - **AT-16** Same box: switch Claude Code to an API key from Settings › AI tools, then back to the account, with the chat working after each switch.
+
+### Prioritize an engine update (`engine-update-priority@1`)
+
+- **Changed:** `GET /security` can report `update.canPrioritize` and `update.prioritized`; `POST /updates/engine/prioritize` uses `settings.manage` and the selected version to prioritize a pending release. See [updates.md](updates.md).
+- **Engine:** advertise this capability independently of the UI loader, keep the update policy and restart checks in force, and publish `updates.changed` when priority changes. A stale release request returns 409 `engine-update-not-pending`.
 
 ### 2026-11-24: Updates (updates@1) and the missing periodic UI check
 

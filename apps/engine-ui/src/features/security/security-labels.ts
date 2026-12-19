@@ -70,7 +70,9 @@ const CERTIFICATE_STATUS: Readonly<Record<CertificateStatus, () => string>> = {
     unknown: m.security_value_unknown,
 };
 
-export const updateStatusLabel = (status: UpdateStatus) => UPDATE_STATUS[status]();
+/** Without a completed lookup, `none` is an unknown result, not evidence that the project is current. */
+export const updateStatusLabel = ({ status, checkedAt }: Overview['update']) =>
+    status === 'none' && checkedAt === null ? m.security_update_unchecked() : UPDATE_STATUS[status]();
 export const relayStatusLabel = (status: RelayStatus) => RELAY_STATUS[status]();
 export const ctResultLabel = (result: CtResult) => CT_RESULT[result]();
 export const checkOutcomeLabel = (outcome: CheckOutcome) => CHECK_OUTCOME[outcome]();

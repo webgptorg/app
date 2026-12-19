@@ -8,6 +8,7 @@ import {
     FAKE_INTEGRATION_ID,
     FAKE_LONG_CHAT_ID,
     FAKE_RUN_ID,
+    FAKE_TASK_ID,
     FAKE_TRIGGER_ID,
     HOSTILE_AGENT_NAME,
     HOSTILE_FILE_NAME,
@@ -27,7 +28,9 @@ test.describe('the built bundle under the engine CSP', () => {
     }) => {
         const report = await visit('/');
 
-        await expect(page.getByRole('heading', { level: 1, name: /, Owner$/ })).toBeVisible();
+        await expect(
+            page.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)$/u }),
+        ).toBeVisible();
         await expect(page.getByRole('textbox', { name: 'Ask Chatter' })).toBeVisible();
         await expect(page.getByRole('region', { name: /^Needs you( \d+)?$/ })).toBeVisible();
         await expect(page.getByRole('region', { name: /^Working now( \d+)?$/ })).toBeVisible();
@@ -208,6 +211,33 @@ test.describe('the built bundle under the engine CSP', () => {
         const table = page.getByRole('table', { name: 'Chats' });
         await expect(table.getByRole('link', { name: 'Injection demo' })).toBeVisible();
         await expect(table.getByRole('link', { name: 'Shipping' })).toBeVisible();
+        expectCleanPage(report);
+    });
+
+    test('the queued task card and its agent have separate click targets', async ({ page, visit }) => {
+        const engine = await routeFakeEngineApi(page);
+        const name = `Review ${HOSTILE_RUN_TEXT}`;
+        const chat = engine.addChat({
+            id: 'chat-linked-task',
+            createdAt: '2026-09-30T09:00:00.000Z',
+            entries: [
+                { type: 'joined', participant: { kind: 'agent', key: FAKE_AGENT_ID } },
+                {
+                    type: 'linked',
+                    task: { name, taskId: FAKE_TASK_ID, agentId: FAKE_AGENT_ID, state: 'queued' },
+                },
+            ],
+        });
+        const report = await visit(`/chats/${chat.id}`);
+        const card = page.getByRole('region', { name });
+        await expect(card.getByText('Queued', { exact: true })).toBeVisible();
+        // The position is in the card's padding, outside the title link's text.
+        await card.click({ position: { x: 8, y: 8 } });
+        await expect(page).toHaveURL(new RegExp(`/tasks/${FAKE_TASK_ID}$`));
+
+        await page.goBack();
+        await card.getByRole('link', { name: '@Ada' }).click();
+        await expect(page).toHaveURL(new RegExp(`/agents/${FAKE_AGENT_ID}$`));
         expectCleanPage(report);
     });
 
