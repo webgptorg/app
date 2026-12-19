@@ -767,9 +767,9 @@ export const LIVE_CHECKS: readonly ConformanceCheck[] = [
                 );
             }
             const request = await t.owner.ok(R.getBrowserHelpRequest, { params: { requestId } });
-            if (request.resolution?.outcome !== 'idle') {
+            if (request.status !== 'pending' || request.resolution !== null) {
                 t.findings.add(
-                    'GET /browser-help-requests/{requestId}: an idle end does not resolve the request as idle',
+                    'GET /browser-help-requests/{requestId}: an idle end does not leave the same request pending',
                 );
             }
             return t.findings.outcome();
@@ -846,6 +846,13 @@ export const LIVE_CHECKS: readonly ConformanceCheck[] = [
                 await t.owner.problem(R.dismissBrowserHelpRequest, { params: { requestId } }, 'browser-help-resolved');
             });
             const secondId = await t.lb.requestHelp(tabId, 'confirmation', 'Confirm the order?');
+            await attempt(t.findings, async () => {
+                await t.owner.problem(
+                    R.controlBrowserTab,
+                    { params: { tabId }, query: { expectedRequestId: requestId } },
+                    'browser-help-resolved',
+                );
+            });
             const dismissed = await t.owner.ok(R.dismissBrowserHelpRequest, { params: { requestId: secondId } });
             if (dismissed.resolution?.outcome !== 'dismissed') {
                 t.findings.add('POST /browser-help-requests/{requestId}/dismiss: not resolved as dismissed');

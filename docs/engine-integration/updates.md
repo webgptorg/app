@@ -1,6 +1,6 @@
 # Updates from the browser (`updates@1`)
 
-What an owner sees and does about updates in our UI: which versions the project runs, why a UI release waits, when the next check runs, and "Check now" for the app. The engine discovers its own npm release, independently of the signed UI release. Installing the engine stays on the host: the UI shows the command or installer guidance, never executes it.
+What an owner sees and does about updates in our UI: which versions the project runs, why a UI release waits, when the next check runs, and "Check now" for the app. The engine discovers its own npm release independently of the signed UI release. Engines with `engine-update-priority@1` also let an owner prioritize the eligible engine release waiting to install.
 
 Contract: [`capabilities/updates.ts`](../../packages/engine-api/src/capabilities/updates.ts) and the `updates@1` fields of `GET /security` in [`security.ts`](../../packages/engine-api/src/security.ts). Additive under engine API 1.15.0. Related: [ui-loader.md](ui-loader.md) (the check itself), [installation.md](installation.md#upgrades) (how the engine is updated).
 
@@ -38,6 +38,12 @@ Compute `nextCheckAt` from the timer you actually armed, not from a formula. A `
 - **Audit:** `updates.ui-check`, with the outcome of the request (the check's own result is in `GET /security`, not in the audit entry).
 
 **Why `settings.manage`, not owner-only.** The API decides by permission, never by role, and `settings.manage` already covers the update policy, which is the stronger control. Check-now cannot install anything that the next scheduled check would not install within the hour, so it needs no step-up. Engines give `settings.manage` to owners and, if they choose, admins.
+
+## Prioritize an engine update (`engine-update-priority@1`)
+
+`GET /security` reports `update.canPrioritize` when the pending engine release in `update.availableVersion` can be prioritized and `update.prioritized` while it already has priority. Both default to `false` on older engines. The capability is independent of the signed UI loader.
+
+`POST /updates/engine/prioritize` (`prioritizeEngineUpdate`) accepts `{ version }` with `settings.manage`. A 204 acknowledges that this exact release now has priority and can safely be requested again while pending. With automatic installation off, the owner can prioritize an already approved one-time update. A release that has changed, is ineligible or is no longer pending returns 409 `engine-update-not-pending`. The engine publishes `updates.changed` when priority changes and audits the request as `updates.engine-prioritize`. The existing update policy, release verification, retry backoff and safe restart checks continue to apply.
 
 ## Event
 

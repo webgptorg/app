@@ -1,4 +1,4 @@
-import { Button, STATUS_TINT_CLASSES } from '@ptbk/ui';
+import { Button, STATUS_TINT_CLASSES, useToast } from '@ptbk/ui';
 import { useMatchRoute } from '@tanstack/react-router';
 
 import { cx } from '../../app/cx';
@@ -14,11 +14,13 @@ import { useLiveView } from './use-live-view';
  */
 export function LiveBrowserBar({ session }: { readonly session: LiveSession }) {
     const view = useLiveView(session);
+    const toast = useToast();
     const onViewer = useMatchRoute()({ to: '/browser/$sessionId', params: { sessionId: session.id } }) !== false;
     // The viewer says all of this itself, and a line appearing above it would push the picture down.
     if (view.endReason !== null || onViewer) return null;
     const where = whereLabel(view.origin);
     const controlling = view.mode === 'controlling';
+    const givingUp = controlling && view.session.kind === 'agent-tab';
     let label = m.browser_bar_watching({ where });
     if (controlling) {
         label =
@@ -47,10 +49,12 @@ export function LiveBrowserBar({ session }: { readonly session: LiveSession }) {
                     size="sm"
                     variant="ghost"
                     onClick={() => {
-                        void session.end();
+                        void session.end().then((ended) => {
+                            if (!ended && givingUp) toast.show({ tone: 'danger', title: m.browser_give_up_failed() });
+                        });
                     }}
                 >
-                    {m.browser_bar_end()}
+                    {givingUp ? m.browser_give_up_control() : m.browser_bar_end()}
                 </Button>
             </span>
         </div>

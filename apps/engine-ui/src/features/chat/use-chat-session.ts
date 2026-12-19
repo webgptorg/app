@@ -7,6 +7,7 @@ import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { useEngineApi } from '../../app/engine-api-context';
 import { useEngineEvents } from '../../app/engine-events-context';
 import { m } from '../../paraglide/messages';
+import type { ChatAttachment } from './chat-attachments';
 import { mergeNewestPage, upsertEntries } from './chat-cache';
 import { chatKeys } from './chat-keys';
 import { ENTRY_PAGE_SIZE } from './chat-queries';
@@ -26,7 +27,7 @@ export interface ChatSession {
      * Sends as the User; `replyTo` names the question it answers. Resolves `false` when the engine did not take the
      * message, so the composer can give the text back.
      */
-    readonly send: (content: string, replyTo?: MessageId) => Promise<boolean>;
+    readonly send: (content: string, replyTo?: MessageId, attachments?: readonly ChatAttachment[]) => Promise<boolean>;
     /** Stops the reply in progress; does nothing unless one is streaming, so a second click is harmless. */
     readonly stop: () => void;
     /**
@@ -47,12 +48,14 @@ export interface ChatSessionOptions {
     readonly updatedAt: string;
     /** Oldest first, as cached. A message still `streaming` there is followed, e.g. an agent answering. */
     readonly entries: readonly ReadChatEntry[];
+    readonly canWatchBrowser?: boolean;
 }
 
 interface PendingSend {
     readonly content: string;
     readonly requestKey: string;
     readonly replyTo: MessageId | undefined;
+    readonly attachments: readonly ChatAttachment[];
 }
 
 const isMessage = (entry: ReadChatEntry): entry is ReadMessage => entry.type === 'message';
@@ -62,7 +65,12 @@ const isMessage = (entry: ReadChatEntry): entry is ReadMessage => entry.type ===
  * answers, so the panel follows the newest message still streaming; the engine's confirmed entries go into the query
  * cache as they arrive.
  */
-export function useChatSession({ chatId, updatedAt, entries }: ChatSessionOptions): ChatSession {
+export function useChatSession({
+    chatId,
+    updatedAt,
+    entries,
+    canWatchBrowser = false,
+}: ChatSessionOptions): ChatSession {
     const engineApi = useEngineApi();
     const queryClient = useQueryClient();
     const toast = useToast();
@@ -161,11 +169,16 @@ export function useChatSession({ chatId, updatedAt, entries }: ChatSessionOption
      * may come after the engine saved it); repeating the key answers the original message, never a second one.
      */
     const attempt = useCallback(
-        async ({ content, requestKey, replyTo }: PendingSend): Promise<boolean | null> => {
+        async ({ content, requestKey, replyTo, attachments }: PendingSend): Promise<boolean | null> => {
             try {
                 const response = await engineApi.chats.sendMessage(
                     chatId,
-                    { content, requestKey, ...(replyTo === undefined ? {} : { replyTo }) },
+                    {
+                        content,
+                        requestKey,
+                        ...(replyTo === undefined ? {} : { replyTo }),
+                        ...(attachments.length === 0 ? {} : { fileIds: attachments.map(({ id }) => id) }),
+                    },
                     unmounted.current.signal,
                 );
                 if (response.kind === 'ok') {
@@ -189,12 +202,12 @@ export function useChatSession({ chatId, updatedAt, entries }: ChatSessionOption
     );
 
     const send = useCallback(
-        async (content: string, replyTo?: MessageId) => {
+        async (content: string, replyTo?: MessageId, attachments: readonly ChatAttachment[] = []) => {
             if (isReplyActive(stateRef.current.phase)) return false;
             // A second Enter before React re-renders must not send twice.
             stateRef.current = { ...stateRef.current, phase: 'sending' };
-            dispatch({ type: 'send', content });
-            const pending: PendingSend = { content, requestKey: newRequestKey(), replyTo };
+            dispatch({ type: 'send', content, attachments });
+            const pending: PendingSend = { content, requestKey: newRequestKey(), replyTo, attachments };
             const { signal } = unmounted.current;
             let outcome = await attempt(pending);
             while (outcome === null && !signal.aborted) {
@@ -248,14 +261,14 @@ export function useChatSession({ chatId, updatedAt, entries }: ChatSessionOption
     }, [engineApi, queryClient, chatId, refreshNewest, toast]);
 
     const retry = useCallback(() => {
-        const { phase, reply, lastSent } = stateRef.current;
+        const { phase, reply, lastSent, lastAttachments } = stateRef.current;
         if (phase === 'unconfirmed') {
             recheckSend();
         } else if (phase === 'interrupted' && reply !== null) {
             dispatch({ type: 'resume' });
             void follow(reply.messageId, reply.lastSeq);
         } else if (phase === 'error' && lastSent !== null) {
-            void send(lastSent);
+            void send(lastSent, undefined, lastAttachments);
         }
     }, [follow, send, recheckSend]);
 
@@ -284,7 +297,17 @@ export function useChatSession({ chatId, updatedAt, entries }: ChatSessionOption
     }, [engineApi, queryClient, chatId, toast, refreshNewest]);
 
     useEngineEvents({
-        onEvent: () => undefined,
+        onEvent: (event) => {
+            // A handoff can arrive mid-stream or share the last entry's timestamp. The hint carries only an ID, so
+            // refresh the newest page of this open chat, which the engine filters, without waiting for the reply.
+            if (
+                canWatchBrowser &&
+                event.type === 'browser-help.changed' &&
+                !entries.some((entry) => entry.type === 'browser-help' && entry.requestId === event.requestId)
+            ) {
+                void refreshNewest();
+            }
+        },
         onReconnect: () => {
             if (stateRef.current.phase === 'unconfirmed') recheckSend();
             else if (!isReplyActive(stateRef.current.phase)) void refreshNewest();

@@ -52,9 +52,10 @@ const acks = (engine: LiveBrowserTestEngine) =>
 describe('a live session over the in-memory engine', () => {
     it('says hello, reports the tab and acknowledges each frame it draws', async () => {
         const { engine, session } = await open('watch');
-        expect(engine.sent[0]).toEqual({ type: 'hello', versions: [1] });
+        expect(engine.sent[0]).toEqual({ type: 'hello', versions: [3, 2, 1] });
         expect(session.getView()).toMatchObject({
             connection: 'open',
+            version: 1,
             mode: 'watching',
             agent: 'working',
             origin: SITE,
@@ -100,6 +101,187 @@ describe('a live session over the in-memory engine', () => {
         expect(new Set(acks(engine)).size).toBe(acks(engine).length);
         expect(drawer.drawn.length).toBeLessThan(acks(engine).length);
         session.dispose();
+    });
+
+    it('transfers only explicit clipboard requests tied to an acknowledged frame, and rejects data after detach', async () => {
+        const text = 'Příliš žluťoučký\n😀';
+        const { engine, session } = await open(
+            'control',
+            createLiveBrowserTestEngine({ channelVersion: 3, clipboardText: text }),
+        );
+        const drawer = createManualDrawer();
+        const detach = session.attach(drawer, SIZE);
+        await flushLive();
+        drawer.release();
+        await flushLive();
+        const signal = new AbortController().signal;
+        const read = vi.fn(() => Promise.resolve(text));
+        expect(await session.clipboard('copy', read, signal)).toMatchObject({ status: 'ok', text });
+        expect(read).not.toHaveBeenCalled();
+        expect(await session.clipboard('paste', read, signal)).toMatchObject({ status: 'ok' });
+        const displayed = drawer.drawn.at(-1);
+        expect(displayed).toBeDefined();
+        expect(engine.sent).toContainEqual({ type: 'frame-ack', seq: displayed });
+        expect(engine.sent).toContainEqual({
+            type: 'clipboard',
+            action: 'paste',
+            id: 2,
+            frame: displayed,
+            text,
+        });
+        expect(JSON.stringify(session.getView())).not.toContain(text);
+        expect(await session.clipboard('paste', () => Promise.resolve('😀'.repeat(4096)), signal)).toMatchObject({
+            status: 'too-large',
+        });
+        let finishRead: (value: string) => void = () => undefined;
+        const pending = session.clipboard(
+            'paste',
+            () =>
+                new Promise((resolve) => {
+                    finishRead = resolve;
+                }),
+            signal,
+        );
+        detach();
+        session.attach(drawer, SIZE);
+        finishRead('must not send');
+        expect(await pending).toMatchObject({ status: 'blocked' });
+        expect(JSON.stringify(engine.sent)).not.toContain('must not send');
+        session.dispose();
+    });
+
+    it('blocks clipboard reads before a displayed frame, while hidden, or after cancellation', async () => {
+        const { engine, session } = await open('control', createLiveBrowserTestEngine({ channelVersion: 3 }));
+        const read = vi.fn(() => Promise.resolve('must not send'));
+        const controller = new AbortController();
+        const drawer = createManualDrawer();
+        try {
+            expect(await session.clipboard('paste', read, controller.signal)).toMatchObject({ status: 'blocked' });
+            session.attach(drawer, SIZE);
+            await flushLive();
+            drawer.release();
+            await flushLive();
+            session.setPageVisible(false);
+            expect(await session.clipboard('paste', read, controller.signal)).toMatchObject({ status: 'blocked' });
+            session.setPageVisible(true);
+            controller.abort();
+            expect(await session.clipboard('paste', read, controller.signal)).toMatchObject({ status: 'blocked' });
+            expect(read).not.toHaveBeenCalled();
+            expect(engine.sent.filter((message) => message.type === 'clipboard')).toEqual([]);
+        } finally {
+            session.dispose();
+        }
+    });
+
+    it('rejects a superseded asynchronous paste without sending its text', async () => {
+        const { engine, session } = await open(
+            'control',
+            createLiveBrowserTestEngine({ channelVersion: 3, clipboardText: 'remote selection' }),
+        );
+        const drawer = createManualDrawer();
+        session.attach(drawer, SIZE);
+        await flushLive();
+        drawer.release();
+        await flushLive();
+        const signal = new AbortController().signal;
+        let finishRead: (value: string) => void = () => undefined;
+        try {
+            const paste = session.clipboard(
+                'paste',
+                () =>
+                    new Promise((resolve) => {
+                        finishRead = resolve;
+                    }),
+                signal,
+            );
+            expect(await session.clipboard('copy', () => Promise.resolve(''), signal)).toMatchObject({
+                status: 'ok',
+                text: 'remote selection',
+            });
+            finishRead('superseded text');
+            expect(await paste).toMatchObject({ status: 'blocked' });
+            expect(engine.sent.filter((message) => message.type === 'clipboard')).toHaveLength(1);
+            expect(JSON.stringify(engine.sent)).not.toContain('superseded text');
+        } finally {
+            session.dispose();
+        }
+    });
+
+    it('ignores a late clipboard reply when the originating gesture was aborted', async () => {
+        const { engine, session } = await open(
+            'control',
+            createLiveBrowserTestEngine({ channelVersion: 3, clipboardText: 'remote selection' }),
+        );
+        const drawer = createManualDrawer();
+        session.attach(drawer, SIZE);
+        await flushLive();
+        drawer.release();
+        await flushLive();
+        const controller = new AbortController();
+        const read = vi.fn(() => Promise.resolve(''));
+        try {
+            const copy = session.clipboard('copy', read, controller.signal);
+            controller.abort();
+            expect(await copy).toMatchObject({ status: 'blocked' });
+            await flushLive();
+            expect(await session.clipboard('copy', read, new AbortController().signal)).toMatchObject({
+                status: 'ok',
+                text: 'remote selection',
+            });
+            expect(engine.sent.filter((message) => message.type === 'clipboard')).toHaveLength(2);
+            expect(read).not.toHaveBeenCalled();
+        } finally {
+            session.dispose();
+        }
+    });
+
+    it('limits clipboard requests to one in flight and cancels them on timeout or close', async () => {
+        const { engine, session } = await open(
+            'control',
+            createLiveBrowserTestEngine({ channelVersion: 3, silentClipboard: true }),
+        );
+        const drawer = createManualDrawer();
+        session.attach(drawer, SIZE);
+        await flushLive();
+        drawer.release();
+        await flushLive();
+        const signal = new AbortController().signal;
+        const read = vi.fn(() => Promise.resolve(''));
+        vi.useFakeTimers();
+        try {
+            const copy = session.clipboard('copy', read, signal);
+            expect(await session.clipboard('paste', read, signal)).toMatchObject({ status: 'blocked' });
+            await vi.advanceTimersByTimeAsync(5_000);
+            expect(await copy).toMatchObject({ status: 'unavailable' });
+
+            const hidden = session.clipboard('copy', read, signal);
+            session.setPageVisible(false);
+            expect(await hidden).toMatchObject({ status: 'blocked' });
+            session.setPageVisible(true);
+            const closing = session.clipboard('copy', read, signal);
+            session.dispose();
+            expect(await closing).toMatchObject({ status: 'blocked' });
+            expect(engine.sent.filter((message) => message.type === 'clipboard')).toHaveLength(3);
+            expect(read).not.toHaveBeenCalled();
+        } finally {
+            session.dispose();
+            vi.useRealTimers();
+        }
+    });
+
+    it('does not read clipboard from a watcher or an old engine', async () => {
+        const read = vi.fn(() => Promise.resolve('never read'));
+        const { session: watcher } = await open('watch', createLiveBrowserTestEngine({ channelVersion: 3 }));
+        expect(await watcher.clipboard('paste', read, new AbortController().signal)).toMatchObject({
+            status: 'blocked',
+        });
+        watcher.dispose();
+        const { session: legacy } = await open('control', createLiveBrowserTestEngine({ channelVersion: 2 }));
+        expect(await legacy.clipboard('paste', read, new AbortController().signal)).toMatchObject({
+            status: 'unavailable',
+        });
+        legacy.dispose();
+        expect(read).not.toHaveBeenCalled();
     });
 
     it('sends no input while watching', async () => {
@@ -153,6 +335,51 @@ describe('a live session over the in-memory engine', () => {
         expect(session.getView()).toMatchObject({ blocked: null, origin: SITE });
         expect(session.input(CLICK, true)).toBe(true);
         session.dispose();
+    });
+
+    it('clears a late frame when the site becomes protected while it is decoding', async () => {
+        const { engine, session, tabId } = await open('control');
+        const drawer = createManualDrawer();
+        session.attach(drawer, SIZE);
+        await flushLive();
+        expect(drawer.waiting()).toBe(1);
+        engine.controller.navigateBrowserTab(tabId, { kind: 'secret-page' });
+        await flushLive();
+        expect(drawer.cleared()).toBe(1);
+        drawer.release();
+        await flushLive();
+        expect(drawer.cleared()).toBe(2);
+        expect(session.getView()).toMatchObject({ blocked: { reason: 'secret-page', origin: null }, hasFrame: false });
+        expect(session.input(CLICK, true)).toBe(false);
+        session.dispose();
+    });
+
+    it('acknowledges but does not show a frame that failed to decode', async () => {
+        const { engine, session } = await open('watch');
+        const drawer = createManualDrawer();
+        const draw = vi.fn(drawer.draw).mockRejectedValueOnce(new Error('invalid image'));
+        session.attach({ ...drawer, draw }, SIZE);
+        await flushLive();
+        expect(acks(engine)).toEqual([1, 2]);
+        expect(session.getView().hasFrame).toBe(false);
+        expect(drawer.waiting()).toBe(1);
+        drawer.release();
+        await flushLive();
+        expect(session.getView().hasFrame).toBe(true);
+        session.dispose();
+    });
+
+    it('never sends toolbar commands from a v1 viewer or a v2 watcher', async () => {
+        for (const [mode, channelVersion] of [
+            ['control', 1],
+            ['watch', 2],
+        ] as const) {
+            const { session, engine } = await open(mode, createLiveBrowserTestEngine({ channelVersion }));
+            expect(session.getView().version).toBe(channelVersion);
+            expect(session.navigate({ type: 'navigate', action: 'reload' })).toBe(false);
+            expect(engine.sent.some(({ type }) => type === 'navigate')).toBe(false);
+            session.dispose();
+        }
     });
 
     it.each([

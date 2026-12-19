@@ -9,7 +9,13 @@ import {
     MAX_BROWSER_PARTICIPANTS,
     MAX_BROWSER_TAB_SESSION_MS,
 } from '../capabilities/live';
-import { LiveEngineMessage, MAX_LIVE_INPUT_PER_S, decodeLiveMedia } from '../capabilities/live-channel';
+import {
+    LiveEngineMessage,
+    MAX_LIVE_INPUT_PER_S,
+    MAX_LIVE_VIEWPORT_HEIGHT,
+    MAX_LIVE_VIEWPORT_WIDTH,
+    decodeLiveMedia,
+} from '../capabilities/live-channel';
 import type { LiveInputEvent, LiveMedia } from '../capabilities/live-channel';
 import type { EngineApiResponse } from '../client';
 import type { EngineEvent } from '../events';
@@ -132,9 +138,9 @@ function setup(options: InMemoryEngineCoreOptions = {}) {
             },
         });
     };
-    const join = (who: Actor, sessionId: string): Viewer => {
+    const join = (who: Actor, sessionId: string, versions: number[] = [1]): Viewer => {
         const viewer = attach(who, sessionId);
-        viewer.send({ type: 'hello', versions: [1] });
+        viewer.send({ type: 'hello', versions });
         return viewer;
     };
     const advance = (ms: number): void => {
@@ -508,6 +514,162 @@ describe('the channel', () => {
     });
 });
 
+describe('channel version 2', () => {
+    it('serves old clients without sending navigation state, and rejects commands from another version', async () => {
+        const world = setup();
+        const session = await watch(world);
+        const legacy = world.join(world.watcher, session.id, [1]);
+        expect(legacy.messages[0]).toEqual({ type: 'hello', version: 1 });
+        expect(legacy.types()).not.toContain('navigation');
+        legacy.send({ type: 'navigate', action: 'reload' });
+        expect(legacy.messages.at(-1)).toEqual({ type: 'end', reason: 'protocol-error' });
+        expect(legacy.closed).toBe(1008);
+    });
+
+    it('navigates and traverses only permitted history, without publishing addresses or enabling watchers', async () => {
+        const world = setup();
+        const tab = world.agentTab();
+        world.core.controller.setBrowserSignInOrigins([OTHER]);
+        const watchSession = await watch(world, world.watcher, tab.id);
+        const ownSession = await control(world, tab.id);
+        const watcher = world.join(world.watcher, watchSession.id, [2, 1]);
+        const viewer = world.join(world.owner, ownSession.id, [1, 2]);
+        const initialNavigation = { type: 'navigation', canGoBack: false, canGoForward: false };
+        expect(viewer.messages[0]).toEqual({ type: 'hello', version: 2 });
+        expect(viewer.messages.at(-1)).toEqual(initialNavigation);
+        watcher.send({ type: 'navigate', action: 'go', url: OTHER });
+        expect(watcher.messages.at(-1)).toEqual({ type: 'navigation-refused', reason: 'unavailable' });
+        watcher.send({ type: 'view', width: 640, height: 480, visible: true });
+        expect(viewer.messages).not.toContainEqual(expect.objectContaining({ viewport: { width: 640, height: 480 } }));
+
+        viewer.send({ type: 'navigate', action: 'forward' });
+        expect(viewer.messages.at(-1)).toEqual({ type: 'navigation-refused', reason: 'unavailable' });
+        for (const url of ['invalid url', 'http://shop.example/', 'https://pass@shop.example/']) {
+            viewer.send({ type: 'navigate', action: 'go', url });
+            expect(viewer.messages.at(-1)).toEqual({ type: 'navigation-refused', reason: 'invalid-address' });
+        }
+        viewer.send({ type: 'navigate', action: 'go', url: 'https://forbidden.example/' });
+        expect(viewer.messages.at(-1)).toEqual({ type: 'navigation-refused', reason: 'origin-not-allowed' });
+
+        const address = `${OTHER}/private-path?secret=private-query#private-fragment`;
+        viewer.send({ type: 'navigate', action: 'go', url: address });
+        expect(viewer.messages.slice(-2)).toEqual([
+            { type: 'navigated', origin: OTHER },
+            { ...initialNavigation, canGoBack: true },
+        ]);
+        expect(watcher.messages.at(-1)).toEqual(initialNavigation);
+        viewer.send({ type: 'navigate', action: 'back' });
+        expect(viewer.messages.slice(-2)).toEqual([
+            { type: 'navigated', origin: SITE },
+            { ...initialNavigation, canGoForward: true },
+        ]);
+        viewer.send({ type: 'navigate', action: 'forward' });
+        viewer.send({ type: 'navigate', action: 'reload' });
+        expect(viewer.messages.slice(-2)).toEqual([
+            { type: 'navigated', origin: OTHER },
+            { ...initialNavigation, canGoBack: true },
+        ]);
+        expect(JSON.stringify([...viewer.messages, ...watcher.messages])).not.toContain('private-');
+        expect(JSON.stringify(ok(await world.call(world.owner, R.listAuditEntries, { query: {} })))).not.toContain(
+            'private-',
+        );
+
+        world.core.controller.navigateBrowserTab(tab.id, { kind: 'secret-page' });
+        expect(viewer.messages.at(-2)).toEqual({ type: 'blocked', reason: 'secret-page', origin: null });
+        expect(viewer.messages.at(-1)).toEqual(initialNavigation);
+        viewer.send({ type: 'navigate', action: 'back' });
+        expect(viewer.messages.at(-1)).toEqual({ type: 'navigation-refused', reason: 'origin-not-allowed' });
+        viewer.send({ type: 'navigate', action: 'go', url: SITE });
+        expect(viewer.messages.at(-2)).toEqual({ type: 'navigated', origin: SITE });
+        expect(viewer.messages.at(-1)).toEqual(initialNavigation);
+        viewer.send({ type: 'navigate', action: 'back' });
+        expect(viewer.messages.at(-1)).toEqual({ type: 'navigation-refused', reason: 'unavailable' });
+        expect(viewer.closed).toBeNull();
+    });
+
+    it('resizes the controller viewport, requiring a recent acknowledged frame of that page and size for input', async () => {
+        const world = setup();
+        const tab = world.agentTab();
+        const session = await control(world, tab.id);
+        const viewer = world.join(world.owner, session.id, [2, 1]);
+        const firstFrame = viewer.frames.at(-1)?.seq;
+        expect(firstFrame).toBeDefined();
+        const input = (frame: number | undefined, x: number = click.x) => {
+            viewer.send({ type: 'input', frame, event: { ...click, x, buttons: 1 } });
+        };
+        const ack = (seq: number | undefined) => {
+            viewer.send({ type: 'frame-ack', seq });
+        };
+        input(firstFrame);
+        expect(viewer.messages.at(-1)).toEqual({ type: 'input-refused', reason: 'blocked' });
+        ack(firstFrame);
+        const initialMessages = viewer.messages.length;
+        input(firstFrame);
+        expect(viewer.messages).toHaveLength(initialMessages);
+
+        viewer.send({ type: 'view', width: 8_000, height: 8_000, visible: true });
+        expect(viewer.messages.at(-1)).toMatchObject({
+            type: 'state',
+            viewport: { width: MAX_LIVE_VIEWPORT_WIDTH, height: MAX_LIVE_VIEWPORT_HEIGHT },
+        });
+        input(firstFrame);
+        expect(viewer.messages.at(-1)).toEqual({ type: 'input-refused', reason: 'blocked' });
+
+        ack(viewer.frames.at(-1)?.seq);
+        const currentFrame = viewer.frames.at(-1)?.seq;
+        ack(currentFrame);
+        input(currentFrame, MAX_LIVE_VIEWPORT_WIDTH);
+        expect(viewer.messages.at(-1)).toEqual({ type: 'input-refused', reason: 'outside-viewport' });
+        const beforeInput = viewer.messages.length;
+        input(currentFrame, 2_500);
+        expect(viewer.messages).toHaveLength(beforeInput);
+
+        for (let index = 0; index < 5; index++) ack(viewer.frames.at(-1)?.seq);
+        input(currentFrame);
+        expect(viewer.messages.at(-1)).toEqual({ type: 'input-refused', reason: 'blocked' });
+        const beforeNavigation = viewer.frames.at(-1)?.seq;
+        ack(beforeNavigation);
+        viewer.send({ type: 'navigate', action: 'go', url: `${SITE}/other-document` });
+        input(beforeNavigation);
+        expect(viewer.messages.at(-1)).toEqual({ type: 'input-refused', reason: 'blocked' });
+        ack(viewer.frames.at(-1)?.seq);
+        const beforeHidden = viewer.frames.at(-1)?.seq;
+        ack(beforeHidden);
+        viewer.send({ type: 'view', width: 8_000, height: 8_000, visible: false });
+        input(beforeHidden);
+        expect(viewer.messages.at(-1)).toEqual({ type: 'input-refused', reason: 'blocked' });
+        viewer.send({ type: 'navigate', action: 'reload' });
+        expect(viewer.messages.at(-1)).toEqual({ type: 'navigation-refused', reason: 'unavailable' });
+        viewer.send({ type: 'view', width: 8_000, height: 8_000, visible: true });
+        input(beforeHidden);
+        expect(viewer.messages.at(-1)).toEqual({ type: 'input-refused', reason: 'blocked' });
+        expect(viewer.closed).toBeNull();
+    });
+});
+
+describe('channel version 3', () => {
+    it('refuses clipboard for watchers or stale frames, without retaining content in the simulator', async () => {
+        const world = setup();
+        const tab = world.agentTab();
+        const watching = await watch(world, world.watcher, tab.id);
+        const owned = await control(world, tab.id);
+        const watcher = world.join(world.watcher, watching.id, [3, 2, 1]);
+        const viewer = world.join(world.owner, owned.id, [3, 2, 1]);
+        const frame = viewer.frames.at(-1)?.seq;
+        const text = 'fixture\nžluťoučký';
+        viewer.send({ type: 'clipboard', action: 'paste', id: 1, frame, text });
+        expect(viewer.messages.at(-1)).toEqual({ type: 'clipboard-result', id: 1, status: 'blocked' });
+        viewer.send({ type: 'frame-ack', seq: frame });
+        viewer.send({ type: 'clipboard', action: 'paste', id: 2, frame, text });
+        expect(viewer.messages.at(-1)).toEqual({ type: 'clipboard-result', id: 2, status: 'unavailable' });
+        const watchingFrame = watcher.frames.at(-1)?.seq;
+        watcher.send({ type: 'frame-ack', seq: watchingFrame });
+        watcher.send({ type: 'clipboard', action: 'copy', id: 3, frame: watchingFrame });
+        expect(watcher.messages.at(-1)).toEqual({ type: 'clipboard-result', id: 3, status: 'blocked' });
+        expect(JSON.stringify([...viewer.messages, ...watcher.messages])).not.toContain('žluťoučký');
+    });
+});
+
 describe('control', () => {
     it('is exclusive, pauses the agent and replays the controller’s input', async () => {
         const world = setup();
@@ -592,6 +754,27 @@ describe('control', () => {
 });
 
 describe('help requests', () => {
+    it('does not let a stale offer take over a later request on the same tab', async () => {
+        const world = setup();
+        const tab = world.agentTab();
+        const first = world.core.controller.requestBrowserHelp(tab.id, { reason: 'other', message: 'First review' });
+        ok(await world.call(world.owner, R.dismissBrowserHelpRequest, { params: { requestId: first.id } }));
+        const next = world.core.controller.requestBrowserHelp(tab.id, { reason: 'other', message: 'Second review' });
+        const params = { tabId: tab.id };
+        expect(
+            code(
+                await world.call(world.owner, R.controlBrowserTab, { params, query: { expectedRequestId: first.id } }),
+            ),
+        ).toBe('browser-help-resolved');
+        expect(world.core.controller.getBrowserTab(tab.id)).toMatchObject({
+            agentState: 'waiting',
+            helpRequestId: next.id,
+        });
+        expect(
+            ok(await world.call(world.owner, R.controlBrowserTab, { params, query: { expectedRequestId: next.id } })),
+        ).toMatchObject({ helpRequestId: next.id });
+    });
+
     it('run from pending through control to handed-back, which the agent reads with the tab’s origin', async () => {
         const world = setup();
         const tab = world.agentTab();
@@ -730,7 +913,7 @@ describe('time and revocation', () => {
         });
     });
 
-    it('ends a session whose channel dropped and did not attach again, handing a controlled tab back', async () => {
+    it('ends a dropped channel without giving the tab back until the owner decides', async () => {
         const world = setup();
         const tab = world.agentTab();
         const watching = await watch(world, world.watcher, tab.id);
@@ -746,10 +929,13 @@ describe('time and revocation', () => {
         expect(
             ok(await world.call(world.owner, R.getBrowserSession, { params: { sessionId: controlling.id } })),
         ).toMatchObject({ status: 'ended', endReason: 'not-attached' });
+        expect(world.core.controller.getBrowserTab(tab.id)).toMatchObject({ agentState: 'waiting', participants: 1 });
+        const reopened = await control(world, tab.id);
+        ok(await world.call(world.owner, R.endBrowserSession, { params: { sessionId: reopened.id } }));
         expect(world.core.controller.getBrowserTab(tab.id)).toMatchObject({ agentState: 'working', participants: 1 });
     });
 
-    it('ends at endsAt, and a controller after the idle limit with the outcome idle', async () => {
+    it('ends at endsAt and leaves the same request pending after the controller’s idle limit', async () => {
         const world = setup();
         const tab = world.agentTab();
         const watching = await watch(world, world.watcher, tab.id);
@@ -768,7 +954,8 @@ describe('time and revocation', () => {
         expect(
             ok(await world.call(world.owner, R.getBrowserHelpRequest, { params: { requestId: request.id } })),
         ).toMatchObject({
-            resolution: { outcome: 'idle', by: null },
+            status: 'pending',
+            resolution: null,
         });
         expect(watcherView.closed).toBeNull();
         world.advance(MAX_BROWSER_TAB_SESSION_MS);

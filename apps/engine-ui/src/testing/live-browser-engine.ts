@@ -20,7 +20,16 @@ export interface LiveBrowserTestEngine extends InMemoryLiveEngine {
  * The in-memory engine with `browser-tab@1` and its channel bound the way the engine's gateway would bind a WebSocket.
  * Messages cross on microtasks, as they would arrive from a socket, so nothing re-enters the sender.
  */
-export function createLiveBrowserTestEngine(options: InMemoryEngineApiOptions = {}): LiveBrowserTestEngine {
+export function createLiveBrowserTestEngine({
+    channelVersion = 1,
+    clipboardText,
+    silentClipboard = false,
+    ...options
+}: InMemoryEngineApiOptions & {
+    readonly channelVersion?: 1 | 2 | 3;
+    readonly clipboardText?: string;
+    readonly silentClipboard?: boolean;
+} = {}): LiveBrowserTestEngine {
     const engine = createInMemoryEngine({
         clock: { now: () => TEST_NOW },
         seed: {
@@ -66,8 +75,25 @@ export function createLiveBrowserTestEngine(options: InMemoryEngineApiOptions = 
         return {
             send: (text) => {
                 if (closed) return;
-                sent.push(LiveClientMessage.parse(JSON.parse(text)));
-                peer.receive(text);
+                const message = LiveClientMessage.parse(JSON.parse(text));
+                sent.push(message);
+                if (message.type === 'clipboard' && silentClipboard) return;
+                if (message.type === 'clipboard' && clipboardText !== undefined) {
+                    queueMicrotask(() => {
+                        handlers.onMessage(
+                            JSON.stringify({
+                                type: 'clipboard-result',
+                                id: message.id,
+                                status: 'ok',
+                                ...(message.action === 'copy' ? { text: clipboardText } : {}),
+                            }),
+                        );
+                    });
+                    return;
+                }
+                peer.receive(
+                    message.type === 'hello' ? JSON.stringify({ ...message, versions: [channelVersion] }) : text,
+                );
             },
             close: hangUp,
         };

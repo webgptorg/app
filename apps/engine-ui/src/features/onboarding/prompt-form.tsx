@@ -1,4 +1,4 @@
-import { MAX_ONBOARDING_SECRET_LENGTH } from '@ptbk/engine-api';
+import { MAX_ONBOARDING_FILES, MAX_ONBOARDING_SECRET_LENGTH } from '@ptbk/engine-api';
 import type {
     OnboardingAlternative,
     OnboardingAnswer,
@@ -19,11 +19,11 @@ import { engineInfoQueryOptions } from '../engine/engine-queries';
 import { m } from '../../paraglide/messages';
 import { getLocale } from '../../paraglide/runtime';
 import { OriginalDiagnostic } from '../../app/original-diagnostic';
+import { fileIntake } from '../files/file-intake';
 import { onboardingCopy } from './onboarding-copy';
 import type { OnboardingPromptView } from './onboarding-copy';
 import { OneTimeValue } from '../wallet/one-time-value';
-import { OnboardingUpload } from './onboarding-upload';
-import type { UploadedFile } from './onboarding-upload';
+import { OnboardingUpload, useOnboardingUpload } from './onboarding-upload';
 
 type HarnessLoginPrompt = Extract<OnboardingPrompt, { kind: 'harness-login' }>;
 type SecretPrompt = Extract<OnboardingPrompt, { kind: 'secret' }>;
@@ -124,7 +124,8 @@ function Frame({
 }) {
     const handle = (event: SubmitEvent<HTMLFormElement>) => {
         event.preventDefault();
-        onSubmit?.();
+        // Keyboard submission via requestSubmit does not go through the disabled Continue button.
+        if (!busy && submit?.disabled !== true) onSubmit?.();
     };
     // Keep an engine-offered way past a credential prompt next to its main action, even if the form is incomplete.
     // Sign-in links still belong with the alternative methods because they leave this tab.
@@ -332,6 +333,7 @@ function AnswerBox({
     required,
     code = false,
     onChange,
+    onFiles,
 }: {
     readonly id: string;
     readonly describedBy: string | undefined;
@@ -342,6 +344,7 @@ function AnswerBox({
     /** A code to paste: monospace, and no autocomplete or spell check that would change it. */
     readonly code?: boolean;
     readonly onChange: (value: string) => void;
+    readonly onFiles?: ((files: readonly File[]) => void) | undefined;
 }) {
     const box = useRef<HTMLTextAreaElement>(null);
     // `field-sizing: content` would do this in CSS, but not in every browser the engine supports. The height goes
@@ -353,6 +356,7 @@ function AnswerBox({
         if (element.scrollHeight > element.clientHeight) element.style.height = `${String(element.scrollHeight)}px`;
     }, [value]);
     const control = {
+        ...fileIntake(onFiles),
         id,
         value,
         placeholder,
@@ -395,8 +399,7 @@ function TextPrompt({
     onAlternative,
 }: PromptFormProps<Extract<OnboardingPrompt, { kind: 'text' }>>) {
     const [text, setText] = useState(prompt.initial);
-    const [files, setFiles] = useState<readonly UploadedFile[]>([]);
-    const [uploading, setUploading] = useState(false);
+    const upload = useOnboardingUpload(MAX_ONBOARDING_FILES);
     const id = useId();
     const hintId = useId();
     const blank = text.trim() === '';
@@ -406,9 +409,9 @@ function TextPrompt({
             busy={busy}
             onBack={onBack}
             onAlternative={onAlternative}
-            submit={{ disabled: uploading || (prompt.required && blank) }}
+            submit={{ disabled: upload.uploading > 0 || (prompt.required && blank) }}
             onSubmit={() => {
-                onAnswer({ kind: 'text', text, fileIds: files.map(({ id: fileId }) => fileId) });
+                onAnswer({ kind: 'text', text, fileIds: upload.files.map(({ id: fileId }) => fileId) });
             }}
         >
             <div className="flex flex-col gap-2">
@@ -425,6 +428,13 @@ function TextPrompt({
                     placeholder={prompt.placeholder ?? undefined}
                     required={prompt.required}
                     onChange={setText}
+                    onFiles={
+                        prompt.attachments
+                            ? (files) => {
+                                  if (!busy) upload.add(files);
+                              }
+                            : undefined
+                    }
                 />
                 {prompt.hint === null ? null : (
                     <p id={hintId} className="text-sm text-text-muted">
@@ -432,9 +442,7 @@ function TextPrompt({
                     </p>
                 )}
             </div>
-            {prompt.attachments ? (
-                <OnboardingUpload maxFiles={20} files={files} onChange={setFiles} onBusyChange={setUploading} />
-            ) : null}
+            {prompt.attachments ? <OnboardingUpload upload={upload} busy={busy} /> : null}
         </Frame>
     );
 }
@@ -526,26 +534,20 @@ function UploadPrompt({
     onBack,
     onAlternative,
 }: PromptFormProps<Extract<OnboardingPrompt, { kind: 'upload' }>>) {
-    const [files, setFiles] = useState<readonly UploadedFile[]>([]);
-    const [uploading, setUploading] = useState(false);
+    const upload = useOnboardingUpload(prompt.maxFiles);
     return (
         <Frame
             prompt={prompt}
             busy={busy}
             onBack={onBack}
             onAlternative={onAlternative}
-            submit={{ disabled: uploading || (prompt.required && files.length === 0) }}
+            submit={{ disabled: upload.uploading > 0 || (prompt.required && upload.files.length === 0) }}
             onSubmit={() => {
-                onAnswer({ kind: 'upload', fileIds: files.map(({ id }) => id) });
+                onAnswer({ kind: 'upload', fileIds: upload.files.map(({ id }) => id) });
             }}
         >
             <Question prompt={prompt} />
-            <OnboardingUpload
-                maxFiles={prompt.maxFiles}
-                files={files}
-                onChange={setFiles}
-                onBusyChange={setUploading}
-            />
+            <OnboardingUpload upload={upload} busy={busy} />
         </Frame>
     );
 }

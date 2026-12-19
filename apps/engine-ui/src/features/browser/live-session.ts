@@ -1,9 +1,20 @@
-import { decodeLiveMedia, LIVE_CHANNEL_VERSIONS, MAX_LIVE_COORDINATE, readLiveEngineMessage } from '@ptbk/engine-api';
+import {
+    decodeLiveMedia,
+    LIVE_CHANNEL_VERSIONS,
+    LIVE_CLIPBOARD_CHANNEL_VERSION,
+    MAX_LIVE_CONTROL_MESSAGE_BYTES,
+    LIVE_NAVIGATION_CHANNEL_VERSION,
+    MAX_LIVE_COORDINATE,
+    readLiveEngineMessage,
+} from '@ptbk/engine-api';
 import type {
     EngineApiClient,
     LiveClientMessage,
-    LiveInputEvent,
+    LiveClipboardCommand,
+    LiveClipboardResult,
+    LiveInputEventV2,
     LiveMedia,
+    LiveNavigationCommand,
     ReadBrowserSession,
     ReadLiveEngineMessage,
 } from '@ptbk/engine-api';
@@ -14,6 +25,7 @@ import type { TabViewport } from './live-input';
 
 type StateMessage = Extract<ReadLiveEngineMessage, { readonly type: 'state' }>;
 type BlockedMessage = Extract<ReadLiveEngineMessage, { readonly type: 'blocked' }>;
+type NavigationRefusal = Extract<ReadLiveEngineMessage, { readonly type: 'navigation-refused' }>['reason'];
 
 export type LiveConnection = 'connecting' | 'open' | 'reconnecting' | 'closed';
 export type LiveMode = ReadBrowserSession['mode'];
@@ -36,6 +48,12 @@ export interface LiveView {
     readonly agent: LiveAgentState | null;
     readonly others: number;
     readonly viewport: TabViewport | null;
+    /** The CSS dimensions of the frame actually visible, not those of an incoming resize. */
+    readonly frameViewport: TabViewport | null;
+    readonly version: number | null;
+    readonly canGoBack: boolean;
+    readonly canGoForward: boolean;
+    readonly navigationRefused: NavigationRefusal | null;
     /** The origin the engine reports; never a URL. */
     readonly origin: string | null;
     readonly blocked: LiveBlock | null;
@@ -80,11 +98,19 @@ export interface LiveSession {
      * kept: what the member types goes to the channel and nowhere else. `essential` presses and keys outlast moves
      * under the input rate limit.
      */
-    readonly input: (event: LiveInputEvent, essential: boolean) => boolean;
+    readonly input: (event: LiveInputEventV2, essential: boolean) => boolean;
+    /** Starts a one-shot transfer tied to this displayed document and the focused viewer. */
+    readonly clipboard: (
+        action: 'copy' | 'paste',
+        readText: () => Promise<string>,
+        signal: AbortSignal,
+    ) => Promise<LiveClipboardResult>;
+    readonly navigate: (command: LiveNavigationCommand) => boolean;
     /** The engine answered a control change or a read for this session. */
     readonly update: (session: ReadBrowserSession) => void;
     /** Ends it on the engine (idempotent) and closes the channel. */
-    readonly end: () => Promise<void>;
+    /** True only when the session is known to have ended, not merely when an end was requested. */
+    readonly end: () => Promise<boolean>;
     /** Closes the channel and stops reconnecting, leaving the session to its own end on the engine. */
     readonly dispose: () => void;
 }
@@ -126,6 +152,11 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
         agent: null,
         others: 0,
         viewport: null,
+        frameViewport: null,
+        version: null,
+        canGoBack: false,
+        canGoForward: false,
+        navigationRefused: null,
         origin: opened.origin,
         blocked: null,
         endReason: opened.status === 'open' ? null : (opened.endReason ?? 'unknown'),
@@ -140,11 +171,29 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
     let size: ViewSize = { width: 1, height: 1 };
     let pageVisible = true;
     let drawing = false;
-    let queued: { readonly media: LiveMedia; readonly generation: number } | null = null;
+    let pageGeneration = 0;
+    let shownFrame: number | null = null;
+    interface PendingFrame {
+        readonly media: LiveMedia;
+        readonly generation: number;
+        readonly pageGeneration: number;
+        readonly viewport: TabViewport | null;
+    }
+    let queued: PendingFrame | null = null;
     let disposed = false;
+    let clipboardId = 0;
+    let clipboardEpoch = 0;
+    let pendingClipboard: { id: number; complete: (result: LiveClipboardResult) => void } | null = null;
 
     const set = (change: Partial<LiveView>) => {
         view = { ...view, ...change };
+        if (
+            view.mode !== 'controlling' ||
+            view.connection !== 'open' ||
+            view.blocked !== null ||
+            view.endReason !== null
+        )
+            cancelClipboard();
         for (const listener of [...listeners]) listener();
     };
     const send = (message: LiveClientMessage) => {
@@ -163,11 +212,19 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
         if (of === generation) send({ type: 'frame-ack', seq });
     };
 
+    const cancelClipboard = () => {
+        clipboardEpoch += 1;
+        if (pendingClipboard !== null)
+            pendingClipboard.complete({ type: 'clipboard-result', id: pendingClipboard.id, status: 'blocked' });
+    };
+
     const closeChannel = () => {
+        cancelClipboard();
         generation += 1;
         const open = connection;
         connection = null;
         queued = null;
+        shownFrame = null;
         open?.close();
     };
 
@@ -185,9 +242,10 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
         });
     };
 
-    const paint = (media: LiveMedia, of: number) => {
+    const paint = (frame: PendingFrame) => {
+        const { media, generation: of, viewport } = frame;
         const target = drawer;
-        if (target === null || view.blocked !== null || !pageVisible) {
+        if (target === null || view.blocked !== null || !pageVisible || frame.pageGeneration !== pageGeneration) {
             ack(media.seq, of);
             return;
         }
@@ -196,31 +254,41 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
             .draw(media)
             .then(
                 () => {
-                    if (of === generation && drawer === target && !view.hasFrame && view.blocked === null) {
-                        set({ hasFrame: true });
+                    ack(media.seq, of);
+                    if (of !== generation || drawer !== target) return;
+                    if (frame.pageGeneration !== pageGeneration || view.blocked !== null) {
+                        target.clear();
+                        return;
+                    }
+                    shownFrame = media.seq;
+                    if (!view.hasFrame || view.frameViewport !== viewport) {
+                        set({ hasFrame: true, frameViewport: viewport });
                     }
                 },
-                () => undefined,
+                () => {
+                    ack(media.seq, of);
+                },
             )
             .finally(() => {
+                if (of !== generation) return;
                 drawing = false;
-                ack(media.seq, of);
                 const next = queued;
                 queued = null;
-                if (next !== null) paint(next.media, next.generation);
+                if (next !== null) paint(next);
             });
     };
 
     const receiveMedia = (bytes: Uint8Array) => {
         const decoded = decodeLiveMedia(bytes);
         if (decoded.kind !== 'ok') return;
+        const frame = { media: decoded.media, generation, pageGeneration, viewport: view.viewport };
         if (drawing) {
             // Only the newest waiting frame is worth drawing; the one it replaces is acknowledged unseen.
             if (queued !== null) ack(queued.media.seq, queued.generation);
-            queued = { media: decoded.media, generation };
+            queued = frame;
             return;
         }
-        paint(decoded.media, generation);
+        paint(frame);
     };
 
     const receive = (data: string | Uint8Array) => {
@@ -232,20 +300,45 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
         if (message === null) return;
         switch (message.type) {
             case 'hello':
+                set({ version: message.version });
+                return;
+            case 'clipboard-result':
+                if (pendingClipboard?.id === message.id) pendingClipboard.complete(message);
+                return;
             case 'input-refused':
                 return;
             case 'state':
                 set({ mode: message.mode, agent: message.agent, others: message.others, viewport: message.viewport });
                 return;
             case 'navigated':
-                set({ origin: message.origin, blocked: null });
+                cancelClipboard();
+                pageGeneration += 1;
+                shownFrame = null;
+                drawer?.clear();
+                set({
+                    origin: message.origin,
+                    blocked: null,
+                    hasFrame: false,
+                    frameViewport: null,
+                    navigationRefused: null,
+                });
+                return;
+            case 'navigation':
+                set({ canGoBack: message.canGoBack, canGoForward: message.canGoForward });
+                return;
+            case 'navigation-refused':
+                set({ navigationRefused: message.reason });
                 return;
             case 'blocked':
+                cancelClipboard();
+                pageGeneration += 1;
+                shownFrame = null;
                 drawer?.clear();
                 set({
                     blocked: { reason: message.reason, origin: message.origin },
                     origin: message.origin,
                     hasFrame: false,
+                    frameViewport: null,
                 });
                 return;
             case 'end':
@@ -278,7 +371,8 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
     // The channel says nothing about why it dropped or was refused; the session's own state does.
     const lost = () => {
         if (disposed || view.endReason !== null) return;
-        set({ connection: 'reconnecting', hasFrame: false });
+        shownFrame = null;
+        set({ connection: 'reconnecting', hasFrame: false, frameViewport: null, version: null });
         deps.engineApi.browser.getSession(opened.id, AbortSignal.timeout(API_TIMEOUT_MS)).then(
             (result) => {
                 if (disposed || view.endReason !== null) return;
@@ -333,11 +427,14 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
         getView: () => view,
         attach: (target, initialSize) => {
             drawer = target;
+            shownFrame = null;
             size = initialSize;
             sendView();
             return () => {
                 if (drawer !== target) return;
                 drawer = null;
+                cancelClipboard();
+                shownFrame = null;
                 sendView();
             };
         },
@@ -350,24 +447,99 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
         setPageVisible: (visible) => {
             if (visible === pageVisible) return;
             pageVisible = visible;
+            if (!visible) cancelClipboard();
             sendView();
         },
         input: (event, essential) => {
             if (view.mode !== 'controlling' || view.blocked !== null || view.connection !== 'open') return false;
-            if (view.endReason !== null || !budget(essential)) return false;
-            send({ type: 'input', event });
+            if (view.endReason !== null || view.version === null) return false;
+            if (view.version >= LIVE_NAVIGATION_CHANNEL_VERSION) {
+                if (shownFrame === null || !budget(essential)) return false;
+                send({ type: 'input', frame: shownFrame, event });
+            } else {
+                if (!budget(essential)) return false;
+                const legacy = event.kind === 'pointer' ? { ...event, buttons: undefined } : event;
+                send({ type: 'input', event: legacy });
+            }
+            return true;
+        },
+        clipboard: async (action, readText, signal) => {
+            clipboardId = (clipboardId % 0xffffffff) + 1;
+            const id = clipboardId;
+            const result = (status: LiveClipboardResult['status']): LiveClipboardResult => ({
+                type: 'clipboard-result',
+                id,
+                status,
+            });
+            const frame = shownFrame;
+            const channelGeneration = generation;
+            const documentGeneration = pageGeneration;
+            const transferEpoch = clipboardEpoch;
+            const current = () =>
+                !disposed &&
+                !signal.aborted &&
+                pageVisible &&
+                drawer !== null &&
+                view.mode === 'controlling' &&
+                view.blocked === null &&
+                view.connection === 'open' &&
+                view.endReason === null &&
+                view.version === LIVE_CLIPBOARD_CHANNEL_VERSION &&
+                channelGeneration === generation &&
+                documentGeneration === pageGeneration &&
+                transferEpoch === clipboardEpoch;
+            if (view.version !== LIVE_CLIPBOARD_CHANNEL_VERSION) return result('unavailable');
+            const hasPendingClipboard = () => pendingClipboard !== null;
+            if (frame === null || !current() || hasPendingClipboard()) return result('blocked');
+            // Read only in the originating keyboard gesture, never when the connection starts.
+            const text = action === 'paste' ? await readText() : undefined;
+            if (!current() || hasPendingClipboard() || id !== clipboardId || !budget(true)) return result('blocked');
+            const command: LiveClipboardCommand =
+                action === 'paste'
+                    ? { type: 'clipboard', action, id, frame, text: text ?? '' }
+                    : { type: 'clipboard', action, id, frame };
+            if (new TextEncoder().encode(JSON.stringify(command)).byteLength > MAX_LIVE_CONTROL_MESSAGE_BYTES)
+                return result('too-large');
+            return new Promise<LiveClipboardResult>((resolve) => {
+                const complete = (response: LiveClipboardResult) => {
+                    clearTimeout(timeout);
+                    signal.removeEventListener('abort', abort);
+                    if (pendingClipboard?.id === id) pendingClipboard = null;
+                    resolve(current() ? response : result('blocked'));
+                };
+                const abort = () => {
+                    complete(result('blocked'));
+                };
+                const timeout = setTimeout(() => {
+                    complete(result('unavailable'));
+                }, 5_000);
+                pendingClipboard = { id, complete };
+                signal.addEventListener('abort', abort, { once: true });
+                send(command);
+            });
+        },
+        navigate: (command) => {
+            if ((view.version ?? 0) < LIVE_NAVIGATION_CHANNEL_VERSION || view.mode !== 'controlling') return false;
+            if (view.connection !== 'open' || view.endReason !== null || !budget(true)) return false;
+            if (view.navigationRefused !== null) set({ navigationRefused: null });
+            send(command);
             return true;
         },
         update,
         end: async () => {
-            if (view.endReason !== null) return;
+            if (view.endReason !== null) return true;
             try {
                 const result = await deps.engineApi.browser.end(opened.id, AbortSignal.timeout(API_TIMEOUT_MS));
-                if (result.kind === 'ok') update(result.data);
+                if (result.kind === 'ok') {
+                    update(result.data);
+                    return result.data.status === 'ended';
+                }
             } catch {
-                // The engine ends it at `endsAt` or, for a controller, after the idle limit; the channel closes now.
+                // The engine still enforces the lease limits if the request could not be delivered.
             }
-            finish('ended');
+            // Giving up manual control takes an explicit, acknowledged action. Keep the viewer available to retry.
+            if (opened.kind === 'sign-in' || view.mode !== 'controlling') finish('ended');
+            return false;
         },
         dispose: () => {
             disposed = true;

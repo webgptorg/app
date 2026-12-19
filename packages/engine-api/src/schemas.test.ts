@@ -515,7 +515,7 @@ const securityV13 = {
 /** What a 1.3 answer parses to since API 1.10 defaults `eligibleAt`, and the `updates@1` fields. */
 const securityV13Parsed = {
     ...securityV13,
-    update: { ...securityV13.update, checkedAt: null, command: null },
+    update: { ...securityV13.update, checkedAt: null, command: null, canPrioritize: false, prioritized: false },
     ui: {
         ...securityV13.ui,
         lastUpdateCheck: { ...securityV13.ui.lastUpdateCheck, eligibleAt: null },
@@ -932,6 +932,16 @@ describe('thread participants and entries', () => {
             true,
         );
         expect(SendMessageBody.safeParse({ content: 'Yes', role: 'user' }).success).toBe(false);
+        expect(SendMessageBody.safeParse({ content: '', fileIds: ['file-1'] }).success).toBe(true);
+        expect(SendMessageBody.safeParse({ content: '' }).success).toBe(false);
+        expect(SendMessageBody.safeParse({ content: 'Yes', fileIds: [] }).success).toBe(false);
+        expect(SendMessageBody.safeParse({ content: 'Yes', fileIds: ['file-1', 'file-1'] }).success).toBe(false);
+        expect(
+            SendMessageBody.safeParse({
+                content: 'Yes',
+                fileIds: Array.from({ length: 11 }, (_, i) => `file-${String(i)}`),
+            }).success,
+        ).toBe(false);
         expect(MarkSeenBody.safeParse({ messageIds: [] }).success).toBe(false);
         expect(MarkSeenBody.safeParse({ messageIds: Array(101).fill('c#1') }).success).toBe(false);
     });

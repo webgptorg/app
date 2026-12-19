@@ -19,7 +19,10 @@ import type {
     BrowserTab,
 } from '../capabilities/live';
 import {
+    LIVE_NAVIGATION_CHANNEL_VERSION,
     MAX_LIVE_INPUT_PER_S,
+    MAX_LIVE_VIEWPORT_HEIGHT,
+    MAX_LIVE_VIEWPORT_WIDTH,
     MAX_UNACKED_FRAMES,
     agreeLiveChannelVersion,
     encodeLiveMedia,
@@ -28,17 +31,20 @@ import {
 import type {
     BrowserAgentState,
     BrowserSessionMode,
+    LiveChannelVersion,
     LiveEndReason,
     LiveEngineMessage,
-    LiveInputEvent,
+    LiveInputEventV2,
+    LiveNavigationCommand,
 } from '../capabilities/live-channel';
 import { AgentId, ChatId, LiveSessionId, RunId, TaskId, Timestamp } from '../common';
 import type { ClientInfo, MemberId, ProblemDetails, SessionId } from '../common';
 import type { Permission } from '../permissions';
 import { createProblem } from '../problem';
-import { FAKE_FRAME_WIDTH, renderFakeFrame } from './fake-frame';
+import { FAKE_FRAME_HEIGHT, FAKE_FRAME_WIDTH, renderFakeFrame } from './fake-frame';
 import { fail, invalid, notFound, ok, time } from './kit';
 import type { Actor, EngineContext, HandlerContext, HandlerResult, Handlers } from './kit';
+import { linkBrowserHelp } from './threads';
 
 /**
  * The in-memory engine's live browser (`browser-tab@1`): a fake browser whose tabs are records, a screencast of small
@@ -49,8 +55,9 @@ import type { Actor, EngineContext, HandlerContext, HandlerResult, Handlers } fr
 
 /** The fake tab's viewport in CSS pixels; frames are drawn at a fifth of it. */
 export const FAKE_VIEWPORT = { width: 1280, height: 800 } as const;
-const FRAME_SCALE = FAKE_VIEWPORT.width / FAKE_FRAME_WIDTH;
 const DEFAULT_BROWSER = 'default';
+const MAX_ACKED_VIEWPORTS = 4;
+const MAX_FAKE_HISTORY = 64;
 
 /** What the fake tab shows: a web page at an origin, or a page whose frames must never leave the engine. */
 export type FakePage =
@@ -80,11 +87,19 @@ export type LiveChannelAttach =
 
 interface ChannelRecord {
     readonly sink: LiveChannelSink;
-    version: number | null;
+    version: LiveChannelVersion | null;
     visible: boolean;
-    readonly unacked: Set<number>;
+    /** Sequence to document and viewport revision. */
+    readonly unacked: Map<number, number>;
+    readonly acked: Map<number, number>;
+    invalidThroughSeq: number;
     inputWindowStart: number;
     inputCount: number;
+}
+
+interface FakeViewport {
+    readonly width: number;
+    readonly height: number;
 }
 
 interface TabRecord {
@@ -97,6 +112,11 @@ interface TabRecord {
     readonly taskId: TaskId | null;
     readonly runId: RunId | null;
     page: FakePage;
+    /** Origin-only history, with blocked documents represented without their address. */
+    readonly history: FakePage[];
+    historyIndex: number;
+    viewport: FakeViewport;
+    viewRevision: number;
     agentState: BrowserAgentState;
     controller: LiveSessionId | null;
     /** Origins a controller may take the tab to, set when control starts. Watching an agent shows any web origin. */
@@ -164,6 +184,16 @@ export function createInMemoryBrowser(): InMemoryBrowser {
 }
 
 const at = (ms: number): Timestamp => Timestamp.parse(new Date(ms).toISOString());
+
+function newTabDisplay(origin: string) {
+    const page: FakePage = { kind: 'web', origin };
+    const history: FakePage[] = [page];
+    return { page, history, historyIndex: 0, viewport: FAKE_VIEWPORT, viewRevision: 0 };
+}
+
+function allowedNavigationPage(tab: TabRecord, page: FakePage | undefined): boolean {
+    return page?.kind === 'web' && page.origin.startsWith('https://') && tab.allowed.has(page.origin);
+}
 
 /** The origin a session may show now, or `null` while frames must stop. */
 function visibleOrigin(tab: TabRecord): string | null {
@@ -246,7 +276,17 @@ function sendState(browser: InMemoryBrowser, session: SessionRecord, tab: TabRec
         mode: session.mode,
         agent: tab.agentState,
         others: openSessionsOn(browser, tab.id).length - 1,
-        viewport: { ...FAKE_VIEWPORT },
+        viewport: { ...tab.viewport },
+    });
+}
+
+function sendNavigation(session: SessionRecord, tab: TabRecord): void {
+    if ((session.channel?.version ?? 0) < LIVE_NAVIGATION_CHANNEL_VERSION) return;
+    const available = tab.controller === session.id && allowedNavigationPage(tab, tab.page);
+    send(session, {
+        type: 'navigation',
+        canGoBack: available && allowedNavigationPage(tab, tab.history[tab.historyIndex - 1]),
+        canGoForward: available && allowedNavigationPage(tab, tab.history[tab.historyIndex + 1]),
     });
 }
 
@@ -256,7 +296,10 @@ function sendFrame(ctx: EngineContext, session: SessionRecord, tab: TabRecord): 
     const origin = visibleOrigin(tab);
     if (origin === null) return;
     tab.tick++;
-    const pointer = tab.pointer && { x: tab.pointer.x / FRAME_SCALE, y: tab.pointer.y / FRAME_SCALE };
+    const pointer = tab.pointer && {
+        x: (tab.pointer.x * FAKE_FRAME_WIDTH) / tab.viewport.width,
+        y: (tab.pointer.y * FAKE_FRAME_HEIGHT) / tab.viewport.height,
+    };
     const encoded = encodeLiveMedia({
         kind: 'tab-frame-png',
         seq: tab.tick,
@@ -265,7 +308,7 @@ function sendFrame(ctx: EngineContext, session: SessionRecord, tab: TabRecord): 
     });
     /* v8 ignore next -- the fake frame is far below the cap; a real engine lowers quality instead */
     if (encoded.kind !== 'ok') return;
-    channel.unacked.add(tab.tick);
+    channel.unacked.set(tab.tick, tab.viewRevision);
     channel.sink.send(encoded.bytes);
 }
 
@@ -279,7 +322,10 @@ function broadcast(ctx: EngineContext, tab: TabRecord, what: Broadcast): void {
     for (const session of openSessionsOn(ctx.state.browser, tab.id)) {
         if (session.channel?.version == null) continue;
         if (what.state === true) sendState(ctx.state.browser, session, tab);
-        if (what.page === true) send(session, pageMessage(tab));
+        if (what.page === true) {
+            send(session, pageMessage(tab));
+            sendNavigation(session, tab);
+        }
         if (what.frame === true) sendFrame(ctx, session, tab);
     }
 }
@@ -324,6 +370,15 @@ function releaseControl(ctx: EngineContext, tab: TabRecord, outcome: BrowserHelp
     resolveHelp(ctx, tab, blocked ? 'blocked-origin' : outcome, by);
 }
 
+/** Losing the viewer is not a decision. A new controlling session can continue the same handoff. */
+function detachControl(ctx: EngineContext, tab: TabRecord): void {
+    tab.controller = null;
+    tab.allowed = new Set();
+    tab.agentState = 'waiting';
+    const request = tab.helpRequestId === null ? undefined : ctx.state.browser.helpRequests.get(tab.helpRequestId);
+    if (request?.status === 'in-progress') updateHelp(ctx, request, { status: 'pending' });
+}
+
 function endSession(ctx: EngineContext, session: SessionRecord, reason: LiveEndReason, by: MemberId | null): void {
     if (session.status === 'ended') return;
     const { browser } = ctx.state;
@@ -352,7 +407,13 @@ function endSession(ctx: EngineContext, session: SessionRecord, reason: LiveEndR
         browser.tabs.delete(tab.id);
         return;
     }
-    if (tab.controller === session.id) releaseControl(ctx, tab, HELP_OUTCOME_BY_END[reason], by);
+    if (tab.controller === session.id) {
+        if (reason === 'not-attached' || reason === 'expired' || reason === 'idle' || reason === 'protocol-error') {
+            detachControl(ctx, tab);
+        } else {
+            releaseControl(ctx, tab, HELP_OUTCOME_BY_END[reason], by);
+        }
+    }
     broadcast(ctx, tab, { state: true, page: true, frame: true });
     tabChanged(ctx, tab);
 }
@@ -539,7 +600,7 @@ export const LIVE_HANDLERS: Pick<Handlers, LiveRoute> = {
             chatId: null,
             taskId: null,
             runId: null,
-            page: { kind: 'web', origin: body.origin },
+            ...newTabDisplay(body.origin),
             agentState: 'none',
             controller: null,
             allowed: new Set([body.origin]),
@@ -574,9 +635,12 @@ export const LIVE_HANDLERS: Pick<Handlers, LiveRoute> = {
         if (watchers.length >= MAX_BROWSER_PARTICIPANTS - 1) return full();
         return openSession(ctx, tab, 'watching');
     }),
-    controlBrowserTab: swept(({ params }, ctx) => {
+    controlBrowserTab: swept(({ params, query }, ctx) => {
         const tab = agentTab(ctx, params.tabId);
         if (!tab) return notFound('browser tab');
+        if (query.expectedRequestId !== undefined && tab.helpRequestId !== query.expectedRequestId) {
+            return fail('browser-help-resolved');
+        }
         if (tab.controller !== null) return controlled();
         return openSession(ctx, tab, 'controlling');
     }),
@@ -648,7 +712,7 @@ export const LIVE_HANDLERS: Pick<Handlers, LiveRoute> = {
 };
 
 /** Whether the picture changed, so viewers get a new frame. Typed characters are counted, never kept. */
-function applyInput(tab: TabRecord, event: LiveInputEvent): boolean {
+function applyInput(tab: TabRecord, event: LiveInputEventV2): boolean {
     switch (event.kind) {
         case 'pointer':
             tab.pointer = { x: event.x, y: event.y };
@@ -664,10 +728,7 @@ function applyInput(tab: TabRecord, event: LiveInputEvent): boolean {
     }
 }
 
-function receiveInput(ctx: EngineContext, session: SessionRecord, tab: TabRecord, event: LiveInputEvent): void {
-    const channel = session.channel;
-    /* v8 ignore next -- receive() only runs for an attached channel */
-    if (!channel) return;
+function chargeInput(ctx: EngineContext, session: SessionRecord, channel: ChannelRecord): number | null {
     const now = time(ctx.now());
     if (now - channel.inputWindowStart >= 1000) {
         channel.inputWindowStart = now;
@@ -675,17 +736,39 @@ function receiveInput(ctx: EngineContext, session: SessionRecord, tab: TabRecord
     }
     if (++channel.inputCount > MAX_LIVE_INPUT_PER_S) {
         endSession(ctx, session, 'protocol-error', null);
-        return;
+        return null;
     }
+    return now;
+}
+
+function receiveInput(
+    ctx: EngineContext,
+    session: SessionRecord,
+    tab: TabRecord,
+    channel: ChannelRecord,
+    event: LiveInputEventV2,
+    frame: number | undefined,
+): void {
+    const now = chargeInput(ctx, session, channel);
+    if (now === null) return;
     if (tab.controller !== session.id) {
         send(session, { type: 'input-refused', reason: 'not-controlling' });
         return;
     }
-    if (visibleOrigin(tab) === null) {
+    if (
+        visibleOrigin(tab) === null ||
+        (frame !== undefined &&
+            (!channel.visible || frame <= channel.invalidThroughSeq || channel.acked.get(frame) !== tab.viewRevision))
+    ) {
         send(session, { type: 'input-refused', reason: 'blocked' });
         return;
     }
-    if (event.kind !== 'key' && (event.x > FAKE_VIEWPORT.width || event.y > FAKE_VIEWPORT.height)) {
+    if (
+        event.kind !== 'key' &&
+        (frame === undefined
+            ? event.x > tab.viewport.width || event.y > tab.viewport.height
+            : event.x >= tab.viewport.width || event.y >= tab.viewport.height)
+    ) {
         send(session, { type: 'input-refused', reason: 'outside-viewport' });
         return;
     }
@@ -693,13 +776,82 @@ function receiveInput(ctx: EngineContext, session: SessionRecord, tab: TabRecord
     if (applyInput(tab, event)) broadcast(ctx, tab, { frame: true });
 }
 
+function showPage(ctx: EngineContext, tab: TabRecord, page: FakePage): void {
+    tab.page = page;
+    tab.viewRevision++;
+    tab.pointer = null;
+    tab.typed = 0;
+    broadcast(ctx, tab, { page: true, frame: true });
+    tabChanged(ctx, tab);
+}
+
+function pushPage(ctx: EngineContext, tab: TabRecord, page: FakePage): void {
+    tab.history.splice(tab.historyIndex + 1, tab.history.length, page);
+    if (tab.history.length > MAX_FAKE_HISTORY) tab.history.shift();
+    tab.historyIndex = tab.history.length - 1;
+    showPage(ctx, tab, page);
+}
+
+function receiveNavigation(
+    ctx: EngineContext,
+    session: SessionRecord,
+    tab: TabRecord,
+    channel: ChannelRecord,
+    command: LiveNavigationCommand,
+): void {
+    const now = chargeInput(ctx, session, channel);
+    if (now === null) return;
+    if (tab.controller !== session.id || !channel.visible) {
+        send(session, { type: 'navigation-refused', reason: 'unavailable' });
+        return;
+    }
+    if (command.action === 'go') {
+        const url = URL.canParse(command.url) ? new URL(command.url) : null;
+        if (url?.protocol !== 'https:' || url.username !== '' || url.password !== '') {
+            send(session, { type: 'navigation-refused', reason: 'invalid-address' });
+            return;
+        }
+        const page = { kind: 'web', origin: url.origin } as const;
+        if (!allowedNavigationPage(tab, page)) {
+            send(session, { type: 'navigation-refused', reason: 'origin-not-allowed' });
+            return;
+        }
+        session.lastInputAt = now;
+        pushPage(ctx, tab, page);
+        return;
+    }
+    const offset = command.action === 'back' ? -1 : command.action === 'forward' ? 1 : 0;
+    const index = tab.historyIndex + offset;
+    const page = tab.history[index];
+    if (!allowedNavigationPage(tab, tab.page)) {
+        send(session, { type: 'navigation-refused', reason: 'origin-not-allowed' });
+        return;
+    }
+    if (!page || !allowedNavigationPage(tab, page)) {
+        send(session, { type: 'navigation-refused', reason: 'unavailable' });
+        return;
+    }
+    session.lastInputAt = now;
+    tab.historyIndex = index;
+    showPage(ctx, tab, page);
+}
+
+function resizeViewport(ctx: EngineContext, tab: TabRecord, requested: FakeViewport): void {
+    const width = Math.min(requested.width, MAX_LIVE_VIEWPORT_WIDTH);
+    const height = Math.min(requested.height, MAX_LIVE_VIEWPORT_HEIGHT);
+    if (width === tab.viewport.width && height === tab.viewport.height) return;
+    tab.viewport = { width, height };
+    tab.viewRevision++;
+    broadcast(ctx, tab, { state: true, frame: true });
+}
+
 function receive(ctx: EngineContext, session: SessionRecord, data: string | Uint8Array): void {
     sweepBrowser(ctx);
     const channel = session.channel;
     const tab = ctx.state.browser.tabs.get(session.tabId);
     if (session.status === 'ended' || !channel || !tab) return;
-    // The browser never sends media in `browser-tab@1`; anything unparsable, or anything before `hello`, ends it.
-    const parsed = typeof data === 'string' ? parseLiveClientMessage(data) : null;
+    // The browser never sends media. Anything outside the negotiated shape, or before `hello`, ends the channel.
+    const parsed = typeof data === 'string' ? parseLiveClientMessage(data, channel.version ?? undefined) : null;
     if (parsed?.kind !== 'ok' || (channel.version === null) !== (parsed.message.type === 'hello')) {
         endSession(ctx, session, 'protocol-error', null);
         return;
@@ -716,16 +868,30 @@ function receive(ctx: EngineContext, session: SessionRecord, data: string | Uint
             send(session, { type: 'hello', version });
             sendState(ctx.state.browser, session, tab);
             send(session, pageMessage(tab));
+            sendNavigation(session, tab);
             sendFrame(ctx, session, tab);
             return;
         }
         case 'view':
             channel.visible = message.visible;
+            if ((channel.version ?? 0) >= LIVE_NAVIGATION_CHANNEL_VERSION) {
+                if (!message.visible) channel.invalidThroughSeq = tab.tick;
+                else if (tab.controller === session.id) resizeViewport(ctx, tab, message);
+            }
             sendFrame(ctx, session, tab);
             return;
-        case 'frame-ack':
-            if (channel.unacked.delete(message.seq)) sendFrame(ctx, session, tab);
+        case 'frame-ack': {
+            const revision = channel.unacked.get(message.seq);
+            if (revision === undefined) return;
+            channel.unacked.delete(message.seq);
+            if ((channel.version ?? 0) >= LIVE_NAVIGATION_CHANNEL_VERSION) {
+                channel.acked.set(message.seq, revision);
+                const oldest = channel.acked.keys().next().value;
+                if (channel.acked.size > MAX_ACKED_VIEWPORTS && oldest !== undefined) channel.acked.delete(oldest);
+            }
+            sendFrame(ctx, session, tab);
             return;
+        }
         case 'end': {
             const seconds = Math.round((time(ctx.now()) - time(session.openedAt)) / 1000);
             endSession(ctx, session, 'ended', session.memberId);
@@ -741,7 +907,26 @@ function receive(ctx: EngineContext, session: SessionRecord, data: string | Uint
             return;
         }
         case 'input':
-            receiveInput(ctx, session, tab, message.event);
+            receiveInput(ctx, session, tab, channel, message.event, 'frame' in message ? message.frame : undefined);
+            return;
+        case 'clipboard': {
+            if (chargeInput(ctx, session, channel) === null) return;
+            const blocked =
+                tab.controller !== session.id ||
+                visibleOrigin(tab) === null ||
+                !channel.visible ||
+                message.frame <= channel.invalidThroughSeq ||
+                channel.acked.get(message.frame) !== tab.viewRevision;
+            // No real page or clipboard exists in the in-memory simulator.
+            send(session, {
+                type: 'clipboard-result',
+                id: message.id,
+                status: blocked ? 'blocked' : 'unavailable',
+            });
+            return;
+        }
+        case 'navigate':
+            receiveNavigation(ctx, session, tab, channel, message);
             return;
     }
 }
@@ -782,7 +967,9 @@ export function attachLiveChannel(
         sink,
         version: null,
         visible: true,
-        unacked: new Set(),
+        unacked: new Map(),
+        acked: new Map(),
+        invalidThroughSeq: 0,
         inputWindowStart: 0,
         inputCount: 0,
     };
@@ -834,7 +1021,7 @@ export function openAgentTab(ctx: EngineContext, input: NewAgentTab): BrowserTab
         chatId: input.chatId == null ? null : ChatId.parse(input.chatId),
         taskId: input.taskId == null ? null : TaskId.parse(input.taskId),
         runId: input.runId == null ? null : RunId.parse(input.runId),
-        page: { kind: 'web', origin: new URL(input.origin).origin },
+        ...newTabDisplay(new URL(input.origin).origin),
         agentState: 'working',
         controller: null,
         allowed: new Set(),
@@ -859,9 +1046,7 @@ function tabRecord(ctx: EngineContext, tabId: string): TabRecord {
 export function navigateBrowserTab(ctx: EngineContext, tabId: string, page: FakePage): void {
     sweepBrowser(ctx);
     const tab = tabRecord(ctx, tabId);
-    tab.page = page.kind === 'web' ? { kind: 'web', origin: new URL(page.origin).origin } : page;
-    broadcast(ctx, tab, { page: true, frame: true });
-    tabChanged(ctx, tab);
+    pushPage(ctx, tab, page.kind === 'web' ? { kind: 'web', origin: new URL(page.origin).origin } : page);
 }
 
 /** The agent is stuck and asks a human. One open request per tab: asking again answers the open one. */
@@ -895,6 +1080,7 @@ export function requestBrowserHelp(
     tab.helpRequestId = request.id;
     if (controller) controller.helpRequestId = request.id;
     else tab.agentState = 'waiting';
+    if (request.chatId !== null) linkBrowserHelp(ctx, request.chatId, request.id);
     ctx.publish({ type: 'browser-help.changed', requestId: request.id });
     broadcast(ctx, tab, { state: true });
     tabChanged(ctx, tab);

@@ -18,6 +18,7 @@ import { createAppQueryClient } from '../app/query-client';
 import { createAppRouter } from '../app/router';
 import type { AppRouter } from '../app/router';
 import type { OpenLiveChannel } from '../features/browser/live-channel';
+import type { LiveBrowserWindows } from '../features/browser/live-browser-window';
 import type { FrameDrawer } from '../features/browser/live-session';
 import type { StepUpPopups } from '../features/step-up/step-up-popup';
 import { createFakeLocation } from './fake-location';
@@ -32,10 +33,13 @@ import { createTestEngineApi, TEST_NOW } from './test-engine-api';
 export interface RenderWithProvidersOptions {
     /** The URL to start at; defaults to `/`. */
     readonly path?: string;
+    /** The engine's origin, overriding the default test origin. */
+    readonly origin?: string;
     /** The step-up's window; without it the step-up takes the full-page round trip, as with a blocked popup. */
     readonly popups?: StepUpPopups;
     /** Live browser channels, e.g. `inMemoryLiveChannels()` bound to the test's engine. */
     readonly openLiveChannel?: OpenLiveChannel;
+    readonly liveBrowserWindows?: LiveBrowserWindows;
     /** Stands in for drawing live frames, which jsdom cannot decode. */
     readonly frameDrawer?: (canvas: HTMLCanvasElement) => FrameDrawer;
     /** Defaults to `createTestEngineApi()`. */
@@ -102,7 +106,7 @@ export function renderWithProviders(options: RenderWithProvidersOptions = {}): R
         { engineApi, queryClient, features: options.features ?? FEATURES },
         { history: createMemoryHistory({ initialEntries: [options.path ?? '/'] }), matchMedia: media.matchMedia },
     );
-    const location = createFakeLocation(options.path ?? '/');
+    const location = createFakeLocation(options.path ?? '/', options.origin);
     const fetch = vi.fn<typeof globalThis.fetch>(
         options.fetch ?? (() => Promise.resolve(new Response(null, { status: 200 }))),
     );
@@ -122,6 +126,7 @@ export function renderWithProviders(options: RenderWithProvidersOptions = {}): R
                 timeZone: options.timeZone ?? TEST_TIME_ZONE,
                 popups: options.popups,
                 openLiveChannel: options.openLiveChannel,
+                liveBrowserWindows: options.liveBrowserWindows,
                 frameDrawer: options.frameDrawer,
                 openTab: options.openTab,
             }}

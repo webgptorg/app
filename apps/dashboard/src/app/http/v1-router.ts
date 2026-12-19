@@ -126,6 +126,7 @@ export function createV1Router(
         | 'logger'
         | 'metrics'
         | 'linkCodes'
+        | 'store'
         | 'engines'
         | 'teams'
         | 'memberKey'
@@ -148,6 +149,7 @@ export function createV1Router(
     );
     const registration = {
         ...deps,
+        store: deps.store.accounts,
         engineDomain: deps.config.engineDomain,
         relays: deps.config.relays.map((relay) => relay.relayId),
     };

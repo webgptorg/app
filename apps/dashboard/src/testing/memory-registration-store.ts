@@ -186,6 +186,7 @@ export function createMemoryRegistrationStores(deps: {
                 redeemable(code, null, now)
                     ? {
                           orgId: code.orgId,
+                          createdByUserId: code.createdByUserId,
                           ownerSetupCommitment: code.ownerSetupCommitment,
                           ...(code.projectName === undefined ? {} : { projectName: code.projectName }),
                       }

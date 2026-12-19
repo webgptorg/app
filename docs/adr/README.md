@@ -31,3 +31,4 @@ One file per decision. Copy [0000-template.md](0000-template.md), take the next 
 | [0028](0028-clean-removal.md)                     | One "Remove project", an engine that knows, and a signed unlink       | Accepted |
 | [0029](0029-digitalocean-provisioning.md)         | Who can provision a customer's DigitalOcean Droplet?                  | Staging  |
 | [0030](0030-user-feedback.md)                     | Feedback with screenshots, sent from the browser to support           | Accepted |
+| [0031](0031-automatic-staging-ui.md)              | Automatic signed UI releases for staging                              | Proposed |
