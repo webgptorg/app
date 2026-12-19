@@ -1,6 +1,6 @@
-import { KNOWN_CAPABILITIES, OWNER_PERMISSIONS } from '@ptbk/engine-api';
+import { AiToolListReader, KNOWN_CAPABILITIES, OWNER_PERMISSIONS } from '@ptbk/engine-api';
 import { screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { expectNoAxeViolations } from '../../testing/axe';
 import { renderWithProviders } from '../../testing/render-with-providers';
@@ -42,6 +42,39 @@ describe('AI tools', { timeout: TIMEOUT_MS }, () => {
             expect(within(codex).getByText('Out of quota or credit.')).toBeDefined();
         });
         expect(within(codex).getByText('You exceeded your quota.')).toBeDefined();
+    });
+
+    it('distinguishes temporary downtime from an API-credit problem, without a new sign-in request', async () => {
+        const engine = createSecurityEngine();
+        const [claude, codex] = engine.controller.aiTools();
+        const list = AiToolListReader.parse({
+            items: [
+                {
+                    ...claude,
+                    status: 'error',
+                    problem: { code: 'provider-unavailable', message: 'Provider down.' },
+                    availability: { kind: 'temporary', recheckAt: '2026-12-19T05:21:00Z' },
+                },
+                {
+                    ...codex,
+                    status: 'error',
+                    problem: { code: 'quota-exceeded', message: 'Out of API credit.' },
+                    availability: { kind: 'budget' },
+                },
+            ],
+        });
+        vi.spyOn(engine.client.aiTools, 'list').mockResolvedValue({ kind: 'ok', data: list });
+        const { container } = renderWithProviders({ path: '/settings/ai-tools', engineApi: engine.client });
+        const temporary = await row('Claude Code');
+        expect(within(temporary).getByText('Temporarily unavailable')).toBeDefined();
+        expect(within(temporary).getByText(/This tool stays configured/)).toBeDefined();
+        expect(within(temporary).getByText(/Next check:/)).toBeDefined();
+        expect(within(temporary).queryByRole('button', { name: 'Sign in again' })).toBeNull();
+        const budget = await row('OpenAI Codex');
+        expect(within(budget).getByText('Out of credit')).toBeDefined();
+        expect(within(budget).getByText(/Provider credits may need replenishing/)).toBeDefined();
+        expect(within(budget).queryByRole('button', { name: 'Sign in again' })).toBeNull();
+        await expectNoAxeViolations(container);
     });
 
     it('signs an expired tool in again with a returned code, from the shared onboarding form', async () => {

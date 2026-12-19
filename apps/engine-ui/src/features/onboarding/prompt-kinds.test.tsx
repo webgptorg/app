@@ -618,6 +618,43 @@ describe('onboarding input kinds after pairing', { timeout: TIMEOUT_MS }, () => 
         expect(screen.queryByRole('list', { name: 'What the project is doing' })).toBeNull();
     });
 
+    it('keeps an unavailable tool configured, without making deferred verification an onboarding error', async () => {
+        const activity: OnboardingActivity[] = [
+            {
+                id: 'check-1',
+                label: 'Check OpenAI Codex',
+                status: 'done',
+                detail: 'Quota until tomorrow.',
+                availability: { kind: 'quota', recheckAt: '2026-12-19T05:21:00Z' as never },
+            },
+        ];
+        const { client } = scripted([
+            pending(
+                {
+                    ...base,
+                    id: 'p1',
+                    kind: 'confirm',
+                    question: 'Create project?',
+                    confirmLabel: 'Create',
+                    declineLabel: 'No',
+                },
+                { activity },
+            ),
+            { ...DONE, activity },
+        ]);
+        const { user } = renderWithProviders({ path: '/onboarding', engineApi: client });
+        const list = await screen.findByRole('list', { name: 'What the project is doing' });
+        expect(within(list).getByText('Usage limit reached')).toBeDefined();
+        expect(within(list).getByText(/Verification will retry automatically/)).toBeDefined();
+        expect(within(list).getByText(/Next check:/)).toBeDefined();
+        expect(within(list).queryByText(/^Failed:/)).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Create' }));
+        expect(await screen.findByRole('heading', { name: 'Your project is set up' })).toBeDefined();
+        expect(screen.getByText('Done. Setup is complete.')).toBeDefined();
+        expect(screen.getByText(/Deferred checks will run again automatically/)).toBeDefined();
+        expect(screen.getByText('Usage limit reached')).toBeDefined();
+    });
+
     it('offers no skip on an engine without a project yet, and says the answers are kept', async () => {
         const { client } = scripted([
             pending(
