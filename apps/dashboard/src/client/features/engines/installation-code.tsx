@@ -9,6 +9,7 @@ const COMMANDS = new Set([
     'iex',
     'irm',
     'node',
+    'powershell.exe',
     'ptbk',
     'ptbk.cmd',
     'sh',
@@ -46,7 +47,7 @@ export const InstallationCode = memo(function InstallationCode(props: {
     const content = props.prompt
         ? props.value
               .split(/(?<=\n)/u)
-              .map((line) => (/^(?:curl\s|\$env:PTBK_LINK=)/iu.test(line) ? highlightShell(line) : line))
+              .map((line) => (/^(?:curl\s|(?:\$env:)?PTBK_LINK=)/iu.test(line) ? highlightShell(line) : line))
         : highlightShell(props.value);
     return <code>{content}</code>;
 });
