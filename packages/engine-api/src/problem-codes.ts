@@ -60,6 +60,8 @@ export const PROBLEM_STATUS = {
     'ai-tool-sign-in-stale': 409,
     /** `updates@1`: under the `manual` policy nothing is scheduled, so there is no check to run early. */
     'update-policy-manual': 409,
+    /** The requested engine release is no longer an eligible pending update. */
+    'engine-update-not-pending': 409,
     'payload-too-large': 413,
     'unsupported-media-type': 415,
     'invalid-book': 422,

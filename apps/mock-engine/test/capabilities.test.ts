@@ -231,6 +231,11 @@ describe('capabilities through the mock HTTP server (contract)', () => {
         await okFrom('markMyNotificationsSeen', owner.notifications.markSeen({ ids: [item.id] }, signal()));
         await okFrom('setDashboardAttention', owner.settings.setDashboardAttention({ enabled: false }, signal()));
         await okFrom('checkForUiUpdate', owner.updates.checkUi(signal()));
+        const { update } = controller.updateSecurity({});
+        controller.updateSecurity({
+            update: { ...update, status: 'pending', availableVersion: '1.1.0', canPrioritize: true },
+        });
+        await okFrom('prioritizeEngineUpdate', owner.updates.prioritizeEngine('1.1.0', signal()));
         await okFrom('getMyProfile', owner.me.getProfile(signal()));
         const profile = await okFrom('updateMyProfile', owner.me.updateProfile({ displayName: 'Alex' }, signal()));
         expect(profile.displayName).toBe('Alex');

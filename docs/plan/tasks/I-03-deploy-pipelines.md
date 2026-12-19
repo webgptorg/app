@@ -68,7 +68,7 @@ Tracked in [apply.md](../apply.md). Needs a second maintainer account, I-02's `p
 
 - A push to `main` rolls the relay out to staging; production relays only on a dispatch with `production`. A maintainer deploys the dashboard from their machine.
 - Rolling deploy across two relays (staging can temporarily run two) keeps a browser connection test passing throughout; a deliberately broken image stops the rollout after the first host and rolls it back.
-- A UI release is published only from a maintainer's machine; `ui-release.yml`'s `publish` job does not run without `UI_CI_PUBLISH`.
+- [ADR 0031](../../adr/0031-automatic-staging-ui.md) supersedes the original local-only decision for staging UI. Verify the [protected main coordinator](../../runbooks/deploy.md#first-activation) with a dry run and a public staging release.
 
 ## Risks and open points
 

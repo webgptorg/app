@@ -53,6 +53,58 @@ describe('settings', { timeout: TIMEOUT_MS }, () => {
 });
 
 describe('settings: updates', { timeout: TIMEOUT_MS }, () => {
+    it('advances the offered engine version and reports the priority until installation can start', async () => {
+        const { user, engine } = renderSettings();
+        const { update } = engine.controller.updateSecurity({});
+        engine.controller.updateSecurity({
+            update: { ...update, status: 'pending', availableVersion: '1.1.0', canPrioritize: true },
+        });
+        const prioritize = vi.spyOn(engine.client.updates, 'prioritizeEngine');
+
+        await user.click(await screen.findByRole('button', { name: 'Update now' }));
+
+        expect(prioritize).toHaveBeenCalledExactlyOnceWith('1.1.0', expect.any(AbortSignal));
+        expect(await screen.findByText('Update priority raised.')).toBeDefined();
+        expect(
+            await within(updatesCard()).findByText(/install as soon as the engine can restart safely/),
+        ).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull();
+        expect(screen.getByRole('button', { name: 'Check now' })).toBeDefined();
+    });
+
+    it('reports when the offered engine version is no longer pending', async () => {
+        const { user, engine } = renderSettings();
+        const { update } = engine.controller.updateSecurity({});
+        engine.controller.updateSecurity({
+            update: { ...update, status: 'pending', availableVersion: '1.1.0', canPrioritize: true },
+        });
+        vi.spyOn(engine.client.updates, 'prioritizeEngine').mockImplementation(() =>
+            problemResponse('engine-update-not-pending'),
+        );
+
+        await user.click(await screen.findByRole('button', { name: 'Update now' }));
+
+        expect(await screen.findByText('That version is no longer waiting to install.')).toBeDefined();
+        expect(screen.queryByText('Update priority raised.')).toBeNull();
+    });
+
+    it('has no action for an older engine response or without permission', async () => {
+        const legacy = renderSettings();
+        const { update } = legacy.engine.controller.updateSecurity({});
+        const offer = { ...update, status: 'pending' as const, availableVersion: '1.1.0' };
+        legacy.engine.controller.updateSecurity({ update: offer });
+        await screen.findByText('Update waiting to install');
+        expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull();
+        legacy.unmount();
+
+        const readOnly = renderSettings({
+            permissions: OWNER_PERMISSIONS.filter((permission) => permission !== 'settings.manage'),
+        });
+        readOnly.engine.controller.updateSecurity({ update: { ...offer, canPrioritize: true } });
+        await screen.findByText('Update waiting to install');
+        expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull();
+    });
+
     it('shows the running version and changes the policy', async () => {
         const { user, container } = renderSettings();
         await screen.findByRole('combobox', { name: 'Policy' });
@@ -266,7 +318,7 @@ describe('settings: app updates (updates@1)', { timeout: TIMEOUT_MS }, () => {
         });
         expect(await screen.findByText('npm install --global ptbk@1.1.0')).toBeDefined();
         expect(screen.getByRole('button', { name: 'Copy update command' })).toBeDefined();
-        expect(screen.getByText(/can't update itself from the browser/)).toBeDefined();
+        expect(screen.getByText(/Run this in the project folder/)).toBeDefined();
         expect(screen.getByText('The project now serves version 1.2.0. Reload this page to use it.')).toBeDefined();
         expect(within(updatesCard()).getByRole('button', { name: 'Reload' })).toBeDefined();
     });
