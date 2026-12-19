@@ -90,7 +90,7 @@ function stillOwed(
 
 /**
  * The 5-minute Cron Trigger (ADR 0027): what is due by `now` (the trigger's scheduled time), merged into one email per
- * person and project, recipients and preferences read again; then the cleanup.
+ * person and project except for outage and recovery waves. Recheck access for each project in either path.
  */
 export async function runNotificationDelivery(
     deps: NotificationDeliveryDeps,
@@ -102,14 +102,37 @@ export async function runNotificationDelivery(
         string,
         { readonly first: OpenNotificationRecord; readonly rows: OpenNotificationRecord[] }
     >();
+    let emails = 0;
+    let failed = 0;
+    const windows = new Map<string, number>();
     for (const row of due) {
+        signal.throwIfAborted();
+        const { orgId, userId, variant, dueAt } = row;
+        if (row.kind === 'project-status' && dueAt !== null && (variant === 'offline' || variant === 'back-online')) {
+            const scope = JSON.stringify([orgId, userId, variant]);
+            if (dueAt <= (windows.get(scope) ?? -1)) continue;
+            // Anchor to the oldest due time, never extend the window on new arrivals.
+            const end = dueAt + 2 * MINUTE_MS;
+            windows.set(scope, end);
+            const wave = await deps.store.claimStatusWindow({
+                orgId,
+                userId,
+                variant,
+                start: dueAt,
+                end,
+                now,
+                retryAt: now + RETRY_DELAY_MS,
+            });
+            const outcome = await deliverStatus(deps, wave, now, signal);
+            emails += outcome === 'sent' ? 1 : 0;
+            failed += outcome === 'failed' ? 1 : 0;
+            continue;
+        }
         const key = `${row.orgId}|${row.userId}|${row.engineId ?? ''}`;
         const group = groups.get(key) ?? { first: row, rows: [] };
         group.rows.push(row);
         groups.set(key, group);
     }
-    let emails = 0;
-    let failed = 0;
     for (const { first, rows } of groups.values()) {
         signal.throwIfAborted();
         const outcome = await deliverGroup(deps, first, rows, now, signal);
@@ -177,6 +200,83 @@ async function deliverGroup(
         return 'none';
     }
     const message = await composeEmail(deps, { orgId, userId, engineId, person, place, rows: sending }, now, signal);
+    return sendPrepared(deps, message, sending, now, signal);
+}
+
+async function deliverStatus(
+    deps: NotificationDeliveryDeps,
+    wave: readonly OpenNotificationRecord[],
+    now: number,
+    signal: AbortSignal,
+): Promise<'none' | 'sent' | 'failed'> {
+    const [seed] = wave;
+    if (!seed) return 'none';
+    const { orgId, userId } = seed;
+    const overrides = await deps.store.overrides(orgId, userId);
+    const places = new Map<NotificationId, ProjectPlace>();
+    const eligible: OpenNotificationRecord[] = [];
+    const dropped: NotificationId[] = [];
+    let recipient: NotificationRecipient | undefined;
+    // Resolve visibility independently even when the recipient is an admin in another team.
+    for (const row of wave) {
+        signal.throwIfAborted();
+        const [person, place] = await Promise.all([
+            deps.directory.member(orgId, row.engineId, userId, signal),
+            deps.directory.place(orgId, row.engineId, signal),
+        ]);
+        if (
+            row.engineId === null ||
+            person === null ||
+            !place?.project?.active ||
+            !stillOwed(row, person, overrides.get(row.kind) ?? null)
+        ) {
+            dropped.push(row.id);
+            continue;
+        }
+        if (recipient !== undefined && recipient.email !== person.email) return 'none';
+        recipient = person;
+        places.set(row.id, place);
+        eligible.push(row);
+    }
+    if (dropped.length > 0) await deps.store.reschedule(dropped, null);
+    const resting = await restingUntil(deps, eligible, now);
+    for (const [at, ids] of resting) await deps.store.reschedule(ids, at);
+    const held = new Set([...resting.values()].flat());
+    const pending = await deps.store.pendingStatusIds(
+        eligible.map((row) => row.id),
+        now + RETRY_DELAY_MS,
+    );
+    const sending = eligible
+        .filter((row) => !held.has(row.id) && pending.has(row.id))
+        .sort((a, b) => a.openedAt - b.openedAt || a.id.localeCompare(b.id));
+    const [first] = sending;
+    if (!first || !recipient) return 'none';
+    const place = places.get(first.id);
+    if (!place) return 'none';
+    const message = await composeEmail(
+        deps,
+        {
+            orgId,
+            userId,
+            person: recipient,
+            engineId: first.engineId,
+            place,
+            rows: sending,
+            ...(sending.length > 1 ? { places } : {}),
+        },
+        now,
+        signal,
+    );
+    return sendPrepared(deps, message, sending, now, signal);
+}
+
+async function sendPrepared(
+    deps: NotificationDeliveryDeps,
+    message: EmailMessage,
+    sending: readonly OpenNotificationRecord[],
+    now: number,
+    signal: AbortSignal,
+): Promise<'sent' | 'failed'> {
     try {
         await deps.email.send(message, AbortSignal.any([signal, AbortSignal.timeout(SEND_TIMEOUT_MS)]));
     } catch {
@@ -213,6 +313,13 @@ async function restingUntil(
     return resting;
 }
 
+function statusPlace(places: ReadonlyMap<NotificationId, ProjectPlace>, id: NotificationId) {
+    const place = places.get(id);
+    if (!place?.project) throw new Error('Missing authorized status project');
+    const { label, hostname } = place.project;
+    return { orgName: place.orgName, project: { label, hostname } };
+}
+
 async function composeEmail(
     deps: NotificationDeliveryDeps,
     group: {
@@ -221,6 +328,7 @@ async function composeEmail(
         readonly engineId: EngineId | null;
         readonly person: NotificationRecipient;
         readonly place: ProjectPlace;
+        readonly places?: ReadonlyMap<NotificationId, ProjectPlace>;
         readonly rows: readonly OpenNotificationRecord[];
     },
     now: number,
@@ -239,7 +347,8 @@ async function composeEmail(
         count: row.count,
         openedAt: row.openedAt,
         updatedAt: row.updatedAt,
-        link: linkUrl(anyKind(row.kind).copy.link(row), deps.dashboardOrigin, engineId, place),
+        link: linkUrl(anyKind(row.kind).copy.link(row), deps.dashboardOrigin, row.engineId, place),
+        ...(group.places === undefined ? {} : { statusPlace: statusPlace(group.places, row.id) }),
     }));
     return {
         template: 'notifications',
@@ -248,7 +357,7 @@ async function composeEmail(
         place: {
             orgName: place.orgName,
             project:
-                place.project === null
+                group.places !== undefined || place.project === null
                     ? null
                     : {
                           label: place.project.label,

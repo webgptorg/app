@@ -142,24 +142,36 @@ function renderNotifications(message: Extract<EmailMessage, { readonly template:
     const extras = { requesters: message.requesters };
     const sections = message.items.map((item) => {
         const { copy } = anyKind(item.kind);
-        const detail = copy.detail?.(item, place, context, extras) ?? null;
+        const itemPlace = item.statusPlace ?? place;
+        const detail = copy.detail?.(item, itemPlace, context, extras) ?? null;
         return [
-            copy.line(item, place, context),
+            copy.line(item, itemPlace, context),
             ...(detail === null ? [] : [detail]),
             m.notification_email_open({ link: item.link }, { locale }),
         ].join('\n\n');
     });
     const [only] = message.items;
+    const digest =
+        only?.statusPlace === undefined
+            ? undefined
+            : only.variant === 'offline'
+              ? m.notification_digest_offline
+              : m.notification_digest_recovered;
     const subject =
-        only !== undefined && message.items.length === 1
-            ? anyKind(only.kind).copy.subject(only, place, context)
-            : m.notification_things_line(
-                  {
-                      count: message.items.reduce((sum, item) => sum + item.count, 0),
-                      place: place.project?.label ?? place.orgName ?? m.notification_org_unnamed({}, { locale }),
-                  },
+        digest !== undefined
+            ? digest(
+                  { count: message.items.length, org: place.orgName ?? m.notification_org_unnamed({}, { locale }) },
                   { locale },
-              );
+              )
+            : only !== undefined && message.items.length === 1
+              ? anyKind(only.kind).copy.subject(only, place, context)
+              : m.notification_things_line(
+                    {
+                        count: message.items.reduce((sum, item) => sum + item.count, 0),
+                        place: place.project?.label ?? place.orgName ?? m.notification_org_unnamed({}, { locale }),
+                    },
+                    { locale },
+                );
     return {
         subject,
         text: [
