@@ -27,6 +27,7 @@ try {
     [IO.File]::WriteAllText($env:PTBK_TEST_SERVED_SCRIPT, $rendered)
     $env:PTBK_TEST_CODE = $code
     $env:MSYS2_PATH_TYPE = 'inherit'
+    $env:MSYS2_ARG_CONV_EXCL = '*'
     $preload = Join-Path $testDir 'record-pair.cjs'
     [IO.File]::WriteAllText($preload, @'
 if (require('node:path').basename(process.argv[1] || '') === 'ptbk.js' && process.argv[2] === 'init') {
