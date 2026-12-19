@@ -13,6 +13,7 @@ import { m } from '../../paraglide/messages';
 import { securityKeys } from '../security/security-keys';
 import { updateStatusLabel } from '../security/security-labels';
 import { usePermissions } from '../session/use-permissions';
+import { PrioritizeEngineUpdateButton } from './prioritize-engine-update-button';
 import { PropertyList, PropertyRow } from './property-row';
 import { UiUpdateRows } from './ui-updates';
 
@@ -170,13 +171,21 @@ function UpdateFacts({ overview: { engine, update } }: { readonly overview: Read
             <PropertyRow label={m.security_version()}>
                 <span className="font-mono text-text-muted">{engine.version}</span>
             </PropertyRow>
-            <PropertyRow label={m.security_update_status()}>
-                <StatusPill
-                    tone={update.status === 'none' && update.checkedAt === null ? 'info' : UPDATE_TONE[update.status]}
-                    variant="quiet"
-                >
-                    {updateStatusLabel(update)}
-                </StatusPill>
+            <PropertyRow
+                label={m.security_update_status()}
+                hint={update.prioritized && update.status === 'pending' ? m.updates_engine_priority_wait() : undefined}
+            >
+                <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                    <StatusPill
+                        tone={
+                            update.status === 'none' && update.checkedAt === null ? 'info' : UPDATE_TONE[update.status]
+                        }
+                        variant="quiet"
+                    >
+                        {updateStatusLabel(update)}
+                    </StatusPill>
+                    <PrioritizeEngineUpdateButton update={update} />
+                </div>
             </PropertyRow>
             {update.checkedAt === null ? null : (
                 <PropertyRow label={m.updates_engine_checked_at()}>

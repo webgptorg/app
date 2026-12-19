@@ -103,11 +103,13 @@ describe('home', { timeout: TIMEOUT_MS }, () => {
         expect(screen.queryByText('Currently executing.')).toBeNull();
     });
 
-    it('greets the owner, leads with Ask Chatter, ends with recent activity and meets axe', async () => {
+    it('greets without a placeholder, leads with Ask Chatter, ends with recent activity and meets axe', async () => {
         const engine = createHomeEngine();
         const { container } = renderWithProviders({ path: '/', engineApi: engine.client });
 
-        expect(await screen.findByRole('heading', { level: 1, name: /, Owner$/ })).toBeDefined();
+        expect(
+            await screen.findByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)$/u }),
+        ).toBeDefined();
         expect(await screen.findByRole('textbox', { name: 'Ask Chatter' })).toBeDefined();
         expect(screen.getByRole('link', { name: 'New agent' }).getAttribute('href')).toBe('/agents/new');
         expect(await within(await feed()).findAllByRole('listitem')).not.toHaveLength(0);
@@ -629,6 +631,20 @@ describe('home', { timeout: TIMEOUT_MS }, () => {
         const banner = await screen.findByText(/Version 9\.1\.0 can be installed from/);
         expect(banner).toBeDefined();
         expect(screen.getByRole('link', { name: 'Review the update' }).getAttribute('href')).toBe('/settings');
+    });
+
+    it('lets the owner prioritize the engine update from the home banner', async () => {
+        const engine = createHomeEngine();
+        const { update } = engine.controller.updateSecurity({});
+        engine.controller.updateSecurity({
+            update: { ...update, status: 'pending', availableVersion: '9.1.0', canPrioritize: true },
+        });
+        const { user } = renderWithProviders({ path: '/', engineApi: engine.client, locale: 'cs' });
+
+        await user.click(await screen.findByRole('button', { name: 'Aktualizovat hned' }));
+
+        expect(await screen.findByText(/Aktualizace má přednost/)).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Aktualizovat hned' })).toBeNull();
     });
 
     it('shows the update banner on an engine.update-available event', async () => {

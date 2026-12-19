@@ -13,7 +13,7 @@ The private, commercial half of the Promptbook zero-trust interface:
 - `packages/ui`: the design system both frontends share. Private, CSP-safe, imports no app or contract package.
 - `packages/protocol`, `packages/engine-api`, `packages/conformance`: the contracts. MIT, portable, and moving to the public repo later ([ADR 0002](docs/adr/0002-public-private-split.md)).
 
-The engine is open source in `webgptorg/promptbook`, built by the engine team. Never commit there.
+The engine is open source in `webgptorg/promptbook`, built by the engine team. Use its `main` branch for specs and integration. Never commit there.
 
 ## Read before you start
 

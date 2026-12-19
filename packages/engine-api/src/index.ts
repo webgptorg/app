@@ -38,6 +38,7 @@ export * from './capabilities/voice';
 export * from './capabilities/ai-tools';
 export * from './capabilities/updates';
 export * from './capabilities/notifications';
+export * from './capabilities/project-brief';
 export { stripUnknownFields, toTolerant } from './tolerant';
 
 export { createEngineApiClient, EngineApiContractError } from './client';

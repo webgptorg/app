@@ -231,6 +231,22 @@ describe('capabilities through the mock HTTP server (contract)', () => {
         await okFrom('markMyNotificationsSeen', owner.notifications.markSeen({ ids: [item.id] }, signal()));
         await okFrom('setDashboardAttention', owner.settings.setDashboardAttention({ enabled: false }, signal()));
         await okFrom('checkForUiUpdate', owner.updates.checkUi(signal()));
+        const { update } = controller.updateSecurity({});
+        controller.updateSecurity({
+            update: { ...update, status: 'pending', availableVersion: '1.1.0', canPrioritize: true },
+        });
+        await okFrom('prioritizeEngineUpdate', owner.updates.prioritizeEngine('1.1.0', signal()));
+        await okFrom('getMyProfile', owner.me.getProfile(signal()));
+        const profile = await okFrom('updateMyProfile', owner.me.updateProfile({ displayName: 'Alex' }, signal()));
+        expect(profile.displayName).toBe('Alex');
+
+        const savedBrief = { at: '2026-12-10T18:21:18+01:00', text: '**Ready for review.**' };
+        controller.setProjectBrief({ brief: savedBrief, generating: false });
+        const { brief } = await okFrom('getProjectBrief', owner.projectBrief.get(signal()));
+        expect(brief).toEqual(savedBrief);
+        if (brief === null) throw new Error('no saved project brief');
+        await okFrom('refreshProjectBrief', owner.projectBrief.refresh(signal()));
+        await okFrom('discussProjectBrief', owner.projectBrief.discuss({ at: brief.at }, signal()));
 
         const { members, apiTokens, audit, bookEditor, agentManagement } = KNOWN_CAPABILITIES;
         const coreFeatures = new Set<string>(

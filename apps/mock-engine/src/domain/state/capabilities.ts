@@ -15,6 +15,7 @@ const MOCK_CAPABILITIES = {
     'access-requests': KNOWN_CAPABILITIES.accessRequests,
     'file-scanning': KNOWN_CAPABILITIES.fileScanning,
     members: KNOWN_CAPABILITIES.members,
+    'member-profile': KNOWN_CAPABILITIES.memberProfile,
     'api-tokens': KNOWN_CAPABILITIES.apiTokens,
     audit: KNOWN_CAPABILITIES.audit,
     'book-editor': KNOWN_CAPABILITIES.bookEditor,
@@ -23,7 +24,9 @@ const MOCK_CAPABILITIES = {
     wallet: KNOWN_CAPABILITIES.wallet,
     'ai-tools': KNOWN_CAPABILITIES.aiTools,
     updates: KNOWN_CAPABILITIES.updates,
+    'engine-update-priority': KNOWN_CAPABILITIES.engineUpdatePriority,
     notifications: KNOWN_CAPABILITIES.notifications,
+    'project-brief': KNOWN_CAPABILITIES.projectBrief,
 } as const satisfies Readonly<Record<string, CapabilityRef>>;
 
 export const MockCapabilityName = z.enum(
@@ -40,7 +43,7 @@ export const FULL_CAPABILITY_NAMES: readonly MockCapabilityName[] = ALL_CAPABILI
 
 /**
  * The `reborn` profile: only what the Reborn engine has (its specs/app/integration.md), so the UI shows what a real
- * engine will: its tasks, onboarding, uploads for chat and onboarding, and its Wallet.
+ * engine will: its tasks, onboarding, uploads for chat and onboarding, its Wallet, and its project brief.
  */
 export const REBORN_CAPABILITY_NAMES: readonly MockCapabilityName[] = [
     'tasks',
@@ -48,6 +51,8 @@ export const REBORN_CAPABILITY_NAMES: readonly MockCapabilityName[] = [
     'chat-attachments',
     'onboarding',
     'wallet',
+    'project-brief',
+    'engine-update-priority',
 ];
 
 export const MOCK_PROFILES = ['reborn', 'full'] as const;

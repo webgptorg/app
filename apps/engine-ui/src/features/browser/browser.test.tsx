@@ -327,7 +327,65 @@ describe('the live browser', () => {
         expect(inputs(engine)).toEqual([]);
     });
 
-    it('forwards pointer, wheel and keys in tab coordinates, never shortcuts, and keeps no typed text', async () => {
+    it('sends canvas clipboard gestures but leaves the virtual address field local', async () => {
+        const text = 'Příliš žluťoučký\nDruhý řádek';
+        const { engine } = engineWithHelp({ channelVersion: 3, clipboardText: text });
+        const { drawer } = await takeOverFromHome(engine);
+        await flushLive();
+        drawer.release();
+        await flushLive();
+        const read = vi.spyOn(navigator.clipboard, 'readText').mockResolvedValue(text);
+        const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
+        try {
+            canvas().focus();
+            fireEvent.keyDown(canvas(), { key: 'v', ctrlKey: true });
+            const displayed = drawer.drawn.at(-1);
+            expect(displayed).toBeDefined();
+            expect(engine.sent).toContainEqual({ type: 'frame-ack', seq: displayed });
+            await waitFor(() => {
+                expect(engine.sent).toContainEqual({
+                    type: 'clipboard',
+                    action: 'paste',
+                    id: 1,
+                    frame: displayed,
+                    text,
+                });
+            });
+            await flushLive();
+            fireEvent.keyDown(canvas(), { key: 'c', metaKey: true });
+            await waitFor(() => {
+                expect(write).toHaveBeenCalledWith(text);
+            });
+            const count = engine.sent.filter((message) => message.type === 'clipboard').length;
+            const address = screen.getByRole('textbox', { name: 'Remote browser address' });
+            address.focus();
+            fireEvent.keyDown(address, { key: 'c', ctrlKey: true });
+            fireEvent.keyDown(address, { key: 'v', metaKey: true });
+            expect(engine.sent.filter((message) => message.type === 'clipboard')).toHaveLength(count);
+            expect(read).toHaveBeenCalledTimes(1);
+
+            canvas().focus();
+            read.mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'));
+            fireEvent.keyDown(canvas(), { key: 'v', ctrlKey: true });
+            expect(
+                await screen.findByText('Could not read the local clipboard. Allow clipboard access and try again.'),
+            ).toBeDefined();
+            expect(engine.sent.filter((message) => message.type === 'clipboard')).toHaveLength(count);
+
+            write.mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'));
+            fireEvent.keyDown(canvas(), { key: 'c', metaKey: true });
+            expect(
+                await screen.findByText(
+                    'Could not write to the local clipboard. Allow clipboard access and try again.',
+                ),
+            ).toBeDefined();
+        } finally {
+            read.mockRestore();
+            write.mockRestore();
+        }
+    });
+
+    it('forwards pointer, wheel and keys in tab coordinates, never arbitrary shortcuts, and keeps no typed text', async () => {
         const { engine } = engineWithHelp();
         const rendered = await takeOverFromHome(engine);
         const screenBox = { left: 100, top: 50, width: 640, height: 400, right: 740, bottom: 450, x: 100, y: 50 };

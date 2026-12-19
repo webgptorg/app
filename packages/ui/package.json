@@ -27,7 +27,7 @@
     "@tanstack/react-table": "catalog:",
     "@tanstack/react-virtual": "catalog:",
     "lucide-react": "catalog:",
-    "motion": "14.7.1"
+    "motion": "14.14.0"
   },
   "devDependencies": {
     "@fontsource-variable/exo-2": "5.3.0",

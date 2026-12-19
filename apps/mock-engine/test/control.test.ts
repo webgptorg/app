@@ -191,6 +191,7 @@ describe('control listener: simulation (M-07)', () => {
                 'test-chat@1',
                 'access-requests@1',
                 'members@1',
+                'member-profile@1',
                 'api-tokens@1',
                 'audit@1',
                 'book-editor@1',
@@ -199,7 +200,9 @@ describe('control listener: simulation (M-07)', () => {
                 'wallet@1',
                 'ai-tools@1',
                 'updates@1',
+                'engine-update-priority@1',
                 'notifications@1',
+                'project-brief@1',
             ],
             simulation: { mode: 'paused', speed: 1, now: '2026-10-01T00:00:00.000Z' },
         });

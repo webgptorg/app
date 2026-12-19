@@ -4,7 +4,7 @@ import { troubleshootingLink } from './engine-guide';
 
 describe('troubleshooting guide links', () => {
     it('uses an existing heading in the public Promptbook guide', () => {
-        const guide = 'https://github.com/webgptorg/promptbook/blob/reborn/2026-10/specs/app/connection.md';
+        const guide = 'https://github.com/webgptorg/promptbook/blob/main/specs/app/connection.md';
         expect(troubleshootingLink(guide)).toBe(`${guide}#the-running-connection`);
     });
 

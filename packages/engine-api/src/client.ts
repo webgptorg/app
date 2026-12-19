@@ -85,6 +85,8 @@ export interface EngineApiClient {
     /** The caller and their own credentials; none of these need a permission. */
     readonly me: {
         get(signal: AbortSignal): Result<'getMe'>;
+        getProfile(signal: AbortSignal): Result<'getMyProfile'>;
+        updateProfile(body: Body<'updateMyProfile'>, signal: AbortSignal): Result<'updateMyProfile'>;
         listPasskeys(query: Query<'listMyPasskeys'>, signal: AbortSignal): Result<'listMyPasskeys'>;
         revokePasskey(passkeyId: Param<'revokeMyPasskey', 'passkeyId'>, signal: AbortSignal): Result<'revokeMyPasskey'>;
         listSessions(query: Query<'listMySessions'>, signal: AbortSignal): Result<'listMySessions'>;
@@ -448,9 +450,17 @@ export interface EngineApiClient {
     readonly security: {
         get(signal: AbortSignal): Result<'getSecurityOverview'>;
     };
-    /** `updates@1`: the UI loader's normal check, run now; its result, or why it did not run. */
+    /** `project-brief@1`: the same project-wide status and actions as the Console. */
+    readonly projectBrief: {
+        get(signal: AbortSignal): Result<'getProjectBrief'>;
+        refresh(signal: AbortSignal): Result<'refreshProjectBrief'>;
+        discuss(body: Body<'discussProjectBrief'>, signal: AbortSignal): Result<'discussProjectBrief'>;
+    };
+
+    /** `updates@1` checks for the app bundle; `engine-update-priority@1` prioritizes a queued engine release. */
     readonly updates: {
         checkUi(signal: AbortSignal): Result<'checkForUiUpdate'>;
+        prioritizeEngine(version: string, signal: AbortSignal): Result<'prioritizeEngineUpdate'>;
     };
     /** `notifications@1`: the caller's own inbox. */
     readonly notifications: {
@@ -484,6 +494,8 @@ export function createEngineApiClient(transport: EngineApiTransport): EngineApiC
     return {
         me: {
             get: (signal) => call(R.getMe, {}, signal),
+            getProfile: (signal) => call(R.getMyProfile, {}, signal),
+            updateProfile: (body, signal) => call(R.updateMyProfile, { body }, signal),
             listPasskeys: (query, signal) => call(R.listMyPasskeys, { query }, signal),
             revokePasskey: (passkeyId, signal) => call(R.revokeMyPasskey, { params: { passkeyId } }, signal),
             listSessions: (query, signal) => call(R.listMySessions, { query }, signal),
@@ -669,7 +681,15 @@ export function createEngineApiClient(transport: EngineApiTransport): EngineApiC
             list: (query, signal) => call(R.listActivity, { query }, signal),
         },
         security: { get: (signal) => call(R.getSecurityOverview, {}, signal) },
-        updates: { checkUi: (signal) => call(R.checkForUiUpdate, {}, signal) },
+        projectBrief: {
+            get: (signal) => call(R.getProjectBrief, {}, signal),
+            refresh: (signal) => call(R.refreshProjectBrief, {}, signal),
+            discuss: (body, signal) => call(R.discussProjectBrief, { body }, signal),
+        },
+        updates: {
+            checkUi: (signal) => call(R.checkForUiUpdate, {}, signal),
+            prioritizeEngine: (version, signal) => call(R.prioritizeEngineUpdate, { body: { version } }, signal),
+        },
         notifications: {
             list: (query, signal) => call(R.listMyNotifications, { query }, signal),
             counts: (signal) => call(R.getMyNotificationCounts, {}, signal),

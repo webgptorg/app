@@ -74,6 +74,22 @@ export function engineApiClientSuite(makeEngine: MakeEngine): void {
         expect(ok(await client.engine.get(signal())).mode).toBe('local');
     });
 
+    it('lets a viewer read and rename their own profile without management permission', async () => {
+        const client = make({
+            clock: steppingClock(),
+            member: { role: 'viewer', displayName: 'Alex', permissions: [] },
+        });
+        expect(ok(await client.me.getProfile(signal()))).toEqual({
+            displayName: 'Alex',
+            suggestedDisplayName: null,
+            promptDismissed: false,
+        });
+        const updated = ok(await client.me.updateProfile({ displayName: '  Alexandra  ' }, signal()));
+        expect(updated).toMatchObject({ displayName: 'Alexandra', promptDismissed: true });
+        expect(ok(await client.me.getProfile(signal()))).toEqual(updated);
+        expect(ok(await client.me.get(signal()))).toMatchObject({ displayName: 'Alexandra', role: 'viewer' });
+    });
+
     it('creates, reads and lists an agent derived from its book', async () => {
         const client = owner();
         const agent = ok(await client.agents.create({ source: 'Ada\nPERSONA A careful reviewer' }, signal()));
@@ -974,6 +990,19 @@ export function engineApiClientSuite(makeEngine: MakeEngine): void {
         expect(again.kind === 'problem' && again.problem.code).toBe('update-check-too-soon');
     });
 
+    it('prioritizes the engine release offered in the security panel', async () => {
+        const { client, controller } = makeEngine({});
+        const { update } = controller.updateSecurity({});
+        controller.updateSecurity({
+            update: { ...update, status: 'pending', availableVersion: '1.1.0', canPrioritize: true },
+        });
+        expect(ok(await client.updates.prioritizeEngine('1.1.0', signal()))).toBeNull();
+        expect(ok(await client.security.get(signal())).update).toMatchObject({
+            canPrioritize: false,
+            prioritized: true,
+        });
+    });
+
     it('reports every security panel field the engine sets, exactly as set', async () => {
         const at = '2026-10-19T08:00:00Z';
         const sha = 'e'.repeat(64);
@@ -1113,6 +1142,7 @@ export function engineApiClientSuite(makeEngine: MakeEngine): void {
                 { id: 'test-chat', version: 1 },
                 { id: 'access-requests', version: 1 },
                 { id: 'members', version: 1 },
+                { id: 'member-profile', version: 1 },
                 { id: 'api-tokens', version: 1 },
                 { id: 'audit', version: 1 },
                 { id: 'book-editor', version: 1 },
@@ -1121,7 +1151,9 @@ export function engineApiClientSuite(makeEngine: MakeEngine): void {
                 { id: 'wallet', version: 1 },
                 { id: 'ai-tools', version: 1 },
                 { id: 'updates', version: 1 },
+                { id: 'engine-update-priority', version: 1 },
                 { id: 'notifications', version: 1 },
+                { id: 'project-brief', version: 1 },
             ]);
             expect(info.engineId).toMatch(/^[a-z2-7]{26}$/);
             const first = ok(
