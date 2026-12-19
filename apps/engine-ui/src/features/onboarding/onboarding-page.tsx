@@ -346,6 +346,7 @@ function OnboardingBody({
     readonly heading: RefObject<HTMLHeadingElement | null>;
     readonly onSubmit: (prompt: ReadOnboardingPrompt, submit: Submit) => void;
 }) {
+    const deferredChecks = state.activity.some((item) => item.availability !== undefined);
     if (state.status === 'completed') {
         return (
             <div className="flex flex-col gap-8">
@@ -354,8 +355,15 @@ function OnboardingBody({
                     <h1 ref={heading} id="page-title" tabIndex={-1} className={HEADING}>
                         {m.onboarding_done_title()}
                     </h1>
-                    <p className="text-sm text-text-muted">{m.onboarding_done_body()}</p>
+                    <p className="text-sm text-text-muted">
+                        {deferredChecks ? m.onboarding_done_deferred_body() : m.onboarding_done_body()}
+                    </p>
                 </div>
+                {deferredChecks ? (
+                    <OnboardingActivityList
+                        activity={state.activity.filter((item) => item.availability !== undefined)}
+                    />
+                ) : null}
                 <div>
                     <ButtonLink to="/" variant="primary" size="lg">
                         {m.onboarding_done_home()}
@@ -365,9 +373,8 @@ function OnboardingBody({
         );
     }
     const guide = guideFor(prompt);
-    // While a prompt waits, the work before it stays in view only when something failed, e.g. a harness that did not
-    // install while setup goes on with another one.
-    const keptActivity = prompt !== null && state.activity.some((item) => item.status === 'failed');
+    // While a prompt waits, retain failures and deferred checks: setup can move on without losing that explanation.
+    const keptActivity = prompt !== null && (deferredChecks || state.activity.some((item) => item.status === 'failed'));
     return (
         <div className="flex flex-col gap-8">
             <RobotGuide pose={guide.pose}>{guide.line}</RobotGuide>

@@ -16,6 +16,18 @@ Contract: [ai-tools.ts](../../packages/engine-api/src/capabilities/ai-tools.ts).
 
 Chat turns that fail because a tool needs signing in name the tool, so the chat offers "Sign in again", and Home shows a quiet line while any tool needs it.
 
+## Temporary availability
+
+A configured tool can be temporarily unavailable without requiring a new credential. The engine can keep it configured, use other permitted tools, and schedule another check. For `AiTool`, keep the existing `status: 'error'` and relevant `problem` while unavailable. For `OnboardingActivity`, report a settled check as `status: 'done'` with optional availability rather than inventing a new status or reporting a successful inference. Setup can continue even when verification must wait. A waiting chat may set `ChatRecheck.availability` without setting its sign-in-only `aiToolId`. A task waiting for a permitted tool can use the existing `waiting-until` state and its reason.
+
+The optional `availability` object is additive in `ai-tools@1`, `onboarding@1` and chat responses:
+
+- `kind`: `quota` (allowance resets), `temporary` (transient provider problem), or `budget` (credits may need replenishing).
+- `recheckAt`: optional UTC timestamp of the engine's next planned check, not a promise of availability.
+- `toolName`: optional display name (useful for chat rechecks); no credentials or provider account details.
+
+Keep these fields absent for healthy tools and genuine sign-in or installation failures. The engine owns scheduling and retry; the UI presents the waiting state, not its own retry loop. Existing clients ignore the additive fields. No separate member notification is needed for routine quota renewal or transient provider failures. A `budget` reason may show an in-app hint to replenish credits without blocking work on other tools. A rejected or ambiguous new API key must not silently replace an independently verified working credential.
+
 ## The model
 
 `AiTool`:
