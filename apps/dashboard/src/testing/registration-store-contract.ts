@@ -126,6 +126,7 @@ export function describeRegistrationStoreContract(name: string, makeFixture: () 
             expect(await fixture.linkCodes.findRedeemable(code.codeHash, NOW)).toBeNull();
             expect(await fixture.linkCodes.findRedeemable(claim.codeHash, NOW)).toEqual({
                 orgId: orgA,
+                createdByUserId: code.createdByUserId,
                 ownerSetupCommitment: null,
                 projectName,
             });
