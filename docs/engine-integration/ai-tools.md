@@ -8,13 +8,14 @@ Contract: [ai-tools.ts](../../packages/engine-api/src/capabilities/ai-tools.ts).
 
 ## What the owner can do
 
-- **See** every tool the engine knows, in the engine's order: its status, how it is authenticated (an account sign-in or an API key, never the key), when a real call last went through it, and what is wrong when something is.
+- **See** the enabled tools configured for this project, in the engine's order: their status, how it is authenticated (an account sign-in or an API key, never the key), when a real call last went through it, and what is wrong when something is.
 - **Check now**: a real call through the tool, which updates its status.
 - **Sign in again**: the provider's own sign-in, completed in the browser with onboarding's `harness-login` prompt (a device code, or a code pasted back).
 - **Use an API key instead**: onboarding's `secret` prompt with a link to the provider's key page. The engine verifies the key with a real call before it replaces anything.
-- **Sign out**: the tool's account sign-in or key is removed from the project.
+- **Sign out**: the configured tool's account sign-in or key is removed from the project. Its selection remains, so it needs sign-in until the owner renews it.
+- **Add AI tool**: an explicit owner action reveals other known tools separately from the active list. A catalog tool with a supported browser sign-in may be set up; it joins the configured list only after verification succeeds. Uninstalled or host-only tools need setup on the host. Cancelling leaves the selection unchanged.
 
-Chat turns that fail because a tool needs signing in name the tool, so the chat offers "Sign in again", and Home shows a quiet line while any tool needs it.
+Chat turns that fail because a tool needs signing in name the tool, so the chat offers "Sign in again", and Home shows a quiet line while a configured tool needs it. A known or installed but unselected tool is not an error and does not produce a login request or attention notification.
 
 ## Temporary availability
 
@@ -37,34 +38,40 @@ Keep these fields absent for healthy tools and genuine sign-in or installation f
 | `id`            | A stable name, the same on every engine for the same tool: `claude-code`, `codex`, `gemini-cli`, `opencode`. Opaque to the UI.                                           |
 | `name`          | The tool's own name, e.g. "Claude Code".                                                                                                                                 |
 | `version`       | The installed version as the tool reports it; `null` when not installed.                                                                                                 |
-| `status`        | `signed-in`, `needs-sign-in`, `error` or `not-installed` (below).                                                                                                        |
+| `status`        | `signed-in`, `needs-sign-in`, `error`, `not-installed`, `not-configured` or `disabled` (below).                                                                          |
 | `auth`          | `{ method: 'account' \| 'api-key', account }` or `null` while the tool has no credentials. `account` is what the provider calls the account; never anything about a key. |
 | `signInMethods` | The ways the owner can sign it in from the browser, in the engine's order; empty when only the host can.                                                                 |
 | `checkedAt`     | When a real call through the tool last finished, whatever its outcome; `null` before the first.                                                                          |
 | `checking`      | A check runs now; `ai-tool.changed` follows when it ends.                                                                                                                |
-| `problem`       | `{ code, message }` exactly when `status` is not `signed-in`; `null` otherwise.                                                                                          |
+| `problem`       | `{ code, message }` on configured tool failures; `null` for `signed-in`, `not-configured` and `disabled`.                                                                |
 
 Statuses:
 
 - `signed-in`: the last real call got an answer.
 - `needs-sign-in`: never signed in on this project, signed out, or the provider no longer accepts its sign-in. The owner fixes it here. Problem `not-signed-in` or `sign-in-expired`.
-- `error`: signed in, but the last call failed for another reason. Problem `key-rejected`, `quota-exceeded`, `provider-unavailable` or `check-failed`.
-- `not-installed`: the engine knows the tool but it is not on this host. Installing is setup's job, not this capability's. Problem `not-installed`.
+- `error`: the configured tool is not ready for a non-login reason. Problem `key-rejected`, `quota-exceeded`, `provider-unavailable` or `check-failed`.
+- `not-installed`: a configured tool is not on this host. Installing is setup's job, not this capability's. Problem `not-installed`.
+- `not-configured`: a tool known to the engine but not selected for this project. It is a neutral catalog entry; `problem: null`.
+- `disabled`: an explicitly disabled tool. It is a neutral catalog entry; `problem: null` (even when old credentials remain).
+
+`GET /ai-tools` returns `{ items, availableItems? }`. The first list contains only enabled tools that are configured or were selected intentionally, including selected tools with unfinished authentication. The optional second list contains only neutral catalog entries. Presence/installation of a binary and machine-wide credentials are not proof of project selection. A catalog entry does not participate in automatic checks, routing, sign-in notifications, or Home attention; explicit sign-in is allowed only with `ai-tools.manage` and its normal step-up. A rejected or abandoned sign-in does not enable the tool.
+
+Both lists together contain at most 16 unique IDs. Older UI readers ignore `availableItems` and receive only the active list; newer UI readers accept older responses without the catalog and retain the older engine's list semantics, since intent cannot be inferred. No capability-version bump is required.
 
 `problem.message` is the engine's words or the tool's own diagnostic, e.g. "OAuth session expired and could not be refreshed". It is untrusted text the UI renders as text, and it never contains a key, a token or a login code.
 
 ## Routes
 
-| Route                                                  | Permission        | Step-up | What it does                                                                                |
-| ------------------------------------------------------ | ----------------- | ------- | ------------------------------------------------------------------------------------------- |
-| `GET /ai-tools`                                        | `ai-tools.read`   | –       | `{ items }`, at most `MAX_AI_TOOLS` (16), no paging                                         |
-| `GET /ai-tools/{aiToolId}`                             | `ai-tools.read`   | –       | One tool                                                                                    |
-| `POST /ai-tools/{aiToolId}/check`                      | `ai-tools.read`   | –       | 202 with the tool, `checking` while the call runs; 409 `ai-tool-not-installed`              |
-| `POST /ai-tools/{aiToolId}/sign-ins`                   | `ai-tools.manage` | yes     | `{ method }`; 201 `AiToolSignIn` with its first prompt; 422 `ai-tool-method-unsupported`    |
-| `GET /ai-tools/{aiToolId}/sign-ins/{signInId}`         | `ai-tools.manage` | –       | The sign-in, for polling                                                                    |
-| `POST /ai-tools/{aiToolId}/sign-ins/{signInId}/answer` | `ai-tools.manage` | –       | An answer or an alternative; 409 `ai-tool-sign-in-stale` for a prompt the engine moved past |
-| `DELETE /ai-tools/{aiToolId}/sign-ins/{signInId}`      | `ai-tools.manage` | –       | Abandon it; the tool keeps what it had                                                      |
-| `DELETE /ai-tools/{aiToolId}/credentials`              | `ai-tools.manage` | yes     | Sign out (idempotent); answers the tool, now `needs-sign-in` with `not-signed-in`           |
+| Route                                                  | Permission        | Step-up | What it does                                                                                                       |
+| ------------------------------------------------------ | ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------ |
+| `GET /ai-tools`                                        | `ai-tools.read`   | –       | `{ items, availableItems? }`, at most `MAX_AI_TOOLS` (16) total, no paging                                         |
+| `GET /ai-tools/{aiToolId}`                             | `ai-tools.read`   | –       | One tool                                                                                                           |
+| `POST /ai-tools/{aiToolId}/check`                      | `ai-tools.read`   | –       | 202 with the tool, `checking` while the call runs; 404 for catalog entries; 409 `ai-tool-not-installed`            |
+| `POST /ai-tools/{aiToolId}/sign-ins`                   | `ai-tools.manage` | yes     | `{ method }`; 201 `AiToolSignIn` with its first prompt; 422 `ai-tool-method-unsupported`                           |
+| `GET /ai-tools/{aiToolId}/sign-ins/{signInId}`         | `ai-tools.manage` | –       | The sign-in, for polling                                                                                           |
+| `POST /ai-tools/{aiToolId}/sign-ins/{signInId}/answer` | `ai-tools.manage` | –       | An answer or an alternative; 409 `ai-tool-sign-in-stale` for a prompt the engine moved past                        |
+| `DELETE /ai-tools/{aiToolId}/sign-ins/{signInId}`      | `ai-tools.manage` | –       | Abandon it; the tool keeps what it had                                                                             |
+| `DELETE /ai-tools/{aiToolId}/credentials`              | `ai-tools.manage` | yes     | Sign out (idempotent for a configured tool); answers `needs-sign-in` with `not-signed-in`; 404 for catalog entries |
 
 `ai-tools.read` is for who oversees the project (the mock's policy: owners and admins); `ai-tools.manage` decides whose model account and bill the project uses, so engine policy gives it to owners only, like `browser.control`. A check changes no credential, so `ai-tools.read` covers it; rate-limit it (the mock allows 30 a minute per client), since every check is a model call.
 

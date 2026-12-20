@@ -31,10 +31,18 @@ const LongText = z.string().min(1).max(2048);
 
 /**
  * `signed-in`: the last real check got an answer. `needs-sign-in`: never signed in, signed out, or its sign-in expired
- * or was revoked; the owner fixes it here. `error`: signed in, but the last check failed for another reason (a key
- * refused, a quota, the provider down). `not-installed`: the engine knows the tool but it is not on this host.
+ * or was revoked; the owner fixes it here. `error`: the tool is not ready for a non-login reason (a key
+ * refused, a quota, the provider down). `not-installed`: a configured tool is not on this host.
+ * `not-configured` and `disabled`: catalog entries, not in use by the project and never a login problem.
  */
-export const AI_TOOL_STATUSES = ['signed-in', 'needs-sign-in', 'error', 'not-installed'] as const;
+export const AI_TOOL_STATUSES = [
+    'signed-in',
+    'needs-sign-in',
+    'error',
+    'not-installed',
+    'not-configured',
+    'disabled',
+] as const;
 export type AiToolStatus = (typeof AI_TOOL_STATUSES)[number];
 
 /** `account`: the provider's own sign-in (a Claude or ChatGPT account). `api-key`: a key in the engine's store. */
@@ -42,7 +50,7 @@ export const AI_TOOL_AUTH_METHODS = ['account', 'api-key'] as const;
 export const AiToolAuthMethod = z.enum(AI_TOOL_AUTH_METHODS);
 export type AiToolAuthMethod = z.infer<typeof AiToolAuthMethod>;
 
-/** Why a tool is not `signed-in`, as a closed code the UI words itself; `message` carries the engine's detail. */
+/** Why a configured tool cannot work, as a closed code the UI words itself; `message` carries the engine's detail. */
 export const AI_TOOL_PROBLEM_CODES = [
     /** It was signed in and the provider no longer accepts that sign-in (expired, revoked, refresh failed). */
     'sign-in-expired',
@@ -92,10 +100,12 @@ const toolFields = {
     availability: HarnessAvailability.optional(),
 };
 
+const isCatalogStatus = (status: AiToolStatus): boolean => status === 'not-configured' || status === 'disabled';
+
 export const AiTool = z
     .strictObject({ ...toolFields, status: z.enum(AI_TOOL_STATUSES), problem: AiToolProblem.nullable() })
-    .refine((tool) => (tool.problem === null) === (tool.status === 'signed-in'), {
-        error: 'A tool has a problem exactly when it is not signed in',
+    .refine((tool) => (tool.problem === null) === (tool.status === 'signed-in' || isCatalogStatus(tool.status)), {
+        error: 'Invalid problem for tool status',
         path: ['problem'],
     });
 export type AiTool = z.infer<typeof AiTool>;
@@ -115,9 +125,30 @@ export const AiToolReader = toTolerant(
 );
 export type ReadAiTool = z.output<typeof AiToolReader>;
 
-/** Every tool the engine knows, in its own order (the one its agents prefer first). No paging: there are few. */
-export const AiToolList = z.strictObject({ items: z.array(AiTool).max(MAX_AI_TOOLS) });
-export const AiToolListReader = z.object({ items: z.array(AiToolReader).max(MAX_AI_TOOLS) });
+/**
+ * Only the project's enabled, configured tools in `items`, in the engine's preference order. Other known tools
+ * appear in the optional catalog, not as problems. Readers of older engines still accept a list without a catalog.
+ */
+export const AiToolList = z
+    .strictObject({
+        items: z.array(AiTool).max(MAX_AI_TOOLS),
+        availableItems: z.array(AiTool).max(MAX_AI_TOOLS).optional(),
+    })
+    .refine(
+        ({ items, availableItems = [] }) => {
+            const all = items.concat(availableItems);
+            return (
+                all.length <= MAX_AI_TOOLS &&
+                all.every(({ status }, index) => isCatalogStatus(status) === index >= items.length) &&
+                new Set(all.map(({ id }) => id)).size === all.length
+            );
+        },
+        { error: 'Invalid configured/catalog tool list' },
+    );
+export const AiToolListReader = z.object({
+    items: z.array(AiToolReader).max(MAX_AI_TOOLS),
+    availableItems: z.array(AiToolReader).max(MAX_AI_TOOLS).optional(),
+});
 
 export const AiToolParams = z.strictObject({ aiToolId: AiToolId });
 export const AiToolSignInParams = z.strictObject({ aiToolId: AiToolId, signInId: AiToolSignInId });
@@ -198,7 +229,7 @@ export const AI_TOOL_ROUTES = {
         id: 'listAiTools',
         method: 'GET',
         path: '/ai-tools',
-        summary: "List the project's AI tools with their status, in the engine's order",
+        summary: 'List configured AI tools and catalog',
         permission: 'ai-tools.read',
         capability,
         responses: { 200: { kind: 'json', schema: AiToolList, read: AiToolListReader } },
@@ -218,11 +249,10 @@ export const AI_TOOL_ROUTES = {
         id: 'checkAiTool',
         method: 'POST',
         path: '/ai-tools/{aiToolId}/check',
-        summary: 'Check now: make a real call through the tool and update its status',
+        summary: 'Check configured tool',
         description:
-            'Answers 202 with the tool, `checking` while the call runs (or already settled when it was quick); ' +
-            '`ai-tool.changed` follows when it ends. Idempotent while a check runs. It changes no credential, so ' +
-            '`ai-tools.read` is enough; the engine rate-limits it, since each check is a model call.',
+            '202: tool, `checking` if pending. Event on completion: `ai-tool.changed`. Catalog: 404. ' +
+            'Rate-limited model call, idempotent while checking; read permission suffices (no credential changes).',
         permission: 'ai-tools.read',
         capability,
         params: AiToolParams,
@@ -233,10 +263,10 @@ export const AI_TOOL_ROUTES = {
         id: 'startAiToolSignIn',
         method: 'POST',
         path: '/ai-tools/{aiToolId}/sign-ins',
-        summary: 'Sign the tool in again, with the provider account or an API key; answers the first prompt',
+        summary: 'Sign in or set up an AI tool',
         description:
-            "The current credentials keep working until the new ones are verified. A method not in the tool's " +
-            '`signInMethods` is 422 `ai-tool-method-unsupported`. Starting ends any earlier sign-in of the tool.',
+            '201: first prompt. Verified credentials replace old ones and configure catalog tools. ' +
+            'Methods outside `signInMethods`: 422 `ai-tool-method-unsupported`. Ends prior sign-in.',
         permission: 'ai-tools.manage',
         capability,
         params: AiToolParams,
@@ -262,10 +292,9 @@ export const AI_TOOL_ROUTES = {
         path: '/ai-tools/{aiToolId}/sign-ins/{signInId}/answer',
         summary: "Answer the sign-in's prompt, or take one of its alternatives",
         description:
-            'A `promptId` that is not the current prompt is 409 `ai-tool-sign-in-stale` and changes nothing. An ' +
-            'answer of another kind than the prompt, or an alternative it does not offer without `href`, is 400 ' +
-            '`validation-failed`. A key is verified with a real call before it replaces anything; it and any login ' +
-            'code are never logged, audited, stored outside the engine’s credential store or sent back.',
+            'Stale `promptId`: 409 `ai-tool-sign-in-stale`, no changes. Wrong answer kind or unoffered alternative without `href`: ' +
+            '400 `validation-failed`. A real call verifies a key before replacement. Keys and login codes are never logged, audited, ' +
+            'returned or stored outside the engine’s credential store.',
         permission: 'ai-tools.manage',
         capability,
         params: AiToolSignInParams,
@@ -287,10 +316,10 @@ export const AI_TOOL_ROUTES = {
         id: 'signOutAiTool',
         method: 'DELETE',
         path: '/ai-tools/{aiToolId}/credentials',
-        summary: 'Sign the tool out on this project: its account sign-in or API key is removed from the engine',
+        summary: 'Sign out and remove project credentials',
         description:
-            'Idempotent. The tool answers as `needs-sign-in` with `not-signed-in` afterwards, and work that runs on ' +
-            'it fails with `ai-tool-sign-in-required` until it is signed in again.',
+            'Idempotent; catalog tools return 404. Returns `needs-sign-in` with `not-signed-in`. Work fails with ' +
+            '`ai-tool-sign-in-required` until sign-in.',
         permission: 'ai-tools.manage',
         capability,
         params: AiToolParams,

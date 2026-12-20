@@ -30,6 +30,41 @@ describe('AI tools', { timeout: TIMEOUT_MS }, () => {
         await expectNoAxeViolations(container);
     });
 
+    it('hides unused installed tools by default and adds one explicitly without warning or a check action', async () => {
+        const { user, container } = renderPage();
+        expect(await row('Claude Code')).toBeDefined();
+        expect(screen.queryByText('OpenCode')).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Add AI tool' }));
+        const opencode = await row('OpenCode');
+        expect(within(opencode).getByText('Not configured')).toBeDefined();
+        expect(within(opencode).queryByRole('button', { name: 'Check now' })).toBeNull();
+        expect(within(opencode).queryByText('Needs sign-in')).toBeNull();
+        await expectNoAxeViolations(container);
+        await user.click(within(opencode).getByRole('button', { name: 'Set up' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Sign in to OpenCode' });
+        await user.type(await within(dialog).findByRole('textbox'), 'example-code');
+        await user.click(within(dialog).getByRole('button', { name: 'Continue' }));
+        expect(await screen.findByText('OpenCode signed in.')).toBeDefined();
+        await waitFor(async () => {
+            expect(within(await row('OpenCode')).getByText('Ready')).toBeDefined();
+        });
+        expect(screen.queryByText('Not configured')).toBeNull();
+    });
+
+    it('does not open sign-in for an unused tool from a URL or offer unconfigured tools to read-only admins', async () => {
+        const first = renderPage({}, '/settings/ai-tools?signIn=opencode');
+        expect(await row('Claude Code')).toBeDefined();
+        expect(screen.queryByRole('dialog')).toBeNull();
+        await waitFor(() => {
+            expect(first.router.state.location.search).toEqual({});
+        });
+        first.unmount();
+        renderPage({ permissions: OWNER_PERMISSIONS.filter((p) => p !== 'ai-tools.manage') });
+        expect(await row('Claude Code')).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Add AI tool' })).toBeNull();
+        expect(screen.queryByText('OpenCode')).toBeNull();
+    });
+
     it('checks a tool now and says so as a warning when the check finds a problem', async () => {
         const { user, engine } = renderPage();
         await user.click(within(await row('Claude Code')).getByRole('button', { name: 'Check now' }));
@@ -150,7 +185,7 @@ describe('AI tools', { timeout: TIMEOUT_MS }, () => {
         expect(await screen.findByText(/not available/i)).toBeDefined();
     });
 
-    it('asks for a sign-in on Home', async () => {
+    it('asks for a configured sign-in on Home, ignoring the unused installed tool', async () => {
         const engine = createSecurityEngine();
         engine.controller.expireAiToolSignIn('claude-code');
         const { user } = renderWithProviders({ path: '/', engineApi: engine.client });

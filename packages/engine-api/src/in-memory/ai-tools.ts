@@ -14,10 +14,10 @@ import { advertises, fail, invalid, notFound, ok, time } from './kit';
 import type { EngineContext, HandlerContext, HandlerResult, Handlers } from './kit';
 
 /**
- * The in-memory engine's AI tools (`ai-tools@1`): three fake harnesses with deterministic behaviour. Claude Code signs
+ * The in-memory engine's AI tools (`ai-tools@1`): four fake harnesses with deterministic behaviour. Claude Code signs
  * in with a code pasted back (any 6 or more of `[A-Za-z0-9#_-]`), Codex with a device code that the provider confirms
  * `DEVICE_LOGIN_MS` of engine time after it starts, both also with an API key of their provider's shape; Gemini CLI is
- * not installed. A "real call" is instant here. Keys are tested against their shape and then dropped: the fake keeps
+ * not installed, and OpenCode is installed but not configured. A "real call" is instant here. Keys are tested against their shape and then dropped: the fake keeps
  * that a tool has a key, never the key.
  */
 
@@ -82,6 +82,19 @@ const FAKE_TOOLS: readonly FakeTool[] = [
         keyHelpUrl: 'https://aistudio.google.com/apikey',
         account: 'Google account',
     },
+    {
+        id: 'opencode',
+        name: 'OpenCode',
+        version: '1.0.0',
+        login: 'return-code',
+        loginUrl: 'https://opencode.ai/auth',
+        provider: 'OpenCode',
+        keyLabel: 'OpenCode API key',
+        keyPlaceholder: 'sk-…',
+        keyPattern: /^sk-[A-Za-z0-9_-]{20,}$/,
+        keyHelpUrl: 'https://opencode.ai/',
+        account: 'OpenCode account',
+    },
 ];
 
 interface Credential {
@@ -94,6 +107,7 @@ interface Credential {
 interface ToolRecord {
     readonly fake: FakeTool;
     readonly installed: boolean;
+    configured: boolean;
     credential: Credential | null;
     checkedAt: Timestamp | null;
     /** What the last check found besides an invalid credential; cleared by a passing check or new credentials. */
@@ -147,15 +161,18 @@ export function createInMemoryAiTools(now: Timestamp): InMemoryAiTools {
     const tools = new Map<string, ToolRecord>();
     for (const fake of FAKE_TOOLS) {
         const installed = fake.version !== null;
+        const configured = fake.id !== 'opencode';
         tools.set(fake.id, {
             fake,
             installed,
-            credential: !installed
-                ? null
-                : fake.id === 'codex'
-                  ? { method: 'api-key', account: null, valid: true }
-                  : { method: 'account', account: fake.account, valid: true },
-            checkedAt: installed ? now : null,
+            configured,
+            credential:
+                !installed || !configured
+                    ? null
+                    : fake.id === 'codex'
+                      ? { method: 'api-key', account: null, valid: true }
+                      : { method: 'account', account: fake.account, valid: true },
+            checkedAt: installed && configured ? now : null,
             failure: null,
             failingCheck: null,
         });
@@ -182,14 +199,16 @@ function problemOf(record: ToolRecord): AiToolProblem | null {
 }
 
 export function aiToolView(record: ToolRecord): AiTool {
-    const problem = problemOf(record);
-    const status = !record.installed
-        ? 'not-installed'
-        : problem === null
-          ? 'signed-in'
-          : problem.code === 'not-signed-in' || problem.code === 'sign-in-expired'
-            ? 'needs-sign-in'
-            : 'error';
+    const problem = record.configured ? problemOf(record) : null;
+    const status = !record.configured
+        ? 'not-configured'
+        : !record.installed
+          ? 'not-installed'
+          : problem === null
+            ? 'signed-in'
+            : problem.code === 'not-signed-in' || problem.code === 'sign-in-expired'
+              ? 'needs-sign-in'
+              : 'error';
     return {
         id: AiToolId.parse(record.fake.id),
         name: record.fake.name,
@@ -228,7 +247,7 @@ function runCheck(ctx: EngineContext, record: ToolRecord): void {
 /** The tool a new chat turn runs on, when it cannot: its sign-in needs renewing. `null` when chats can run. */
 export function blockingAiTool(ctx: EngineContext): AiToolId | null {
     if (!advertises(ctx, KNOWN_CAPABILITIES.aiTools)) return null;
-    const first = [...ctx.state.aiTools.tools.values()].find((record) => record.installed);
+    const first = [...ctx.state.aiTools.tools.values()].find((record) => record.installed && record.configured);
     return first !== undefined && aiToolView(first).status === 'needs-sign-in' ? AiToolId.parse(first.fake.id) : null;
 }
 
@@ -320,6 +339,7 @@ function verify(ctx: EngineContext, signIn: SignInRecord, record: ToolRecord, cr
         return;
     }
     record.credential = credential;
+    record.configured = true;
     record.failure = null;
     record.checkedAt = ctx.now();
     signIn.done = true;
@@ -364,9 +384,9 @@ function signInView(signIn: SignInRecord, record: ToolRecord): AiToolSignIn {
     };
 }
 
-function installedTool(ctx: EngineContext, aiToolId: string): HandlerResult<ToolRecord> {
+function installedTool(ctx: EngineContext, aiToolId: string, allowCatalog = false): HandlerResult<ToolRecord> {
     const record = ctx.state.aiTools.tools.get(aiToolId);
-    if (record === undefined) return notFound('AI tool');
+    if (record === undefined || (!allowCatalog && !record.configured)) return notFound('AI tool');
     if (!record.installed) return fail('ai-tool-not-installed');
     return ok(record);
 }
@@ -440,7 +460,13 @@ export const AI_TOOL_HANDLERS: Pick<
     | 'cancelAiToolSignIn'
     | 'signOutAiTool'
 > = {
-    listAiTools: (_, ctx) => ok({ items: [...ctx.state.aiTools.tools.values()].map(aiToolView) }),
+    listAiTools: (_, ctx) =>
+        ok({
+            items: [...listAiTools(ctx)],
+            availableItems: [...ctx.state.aiTools.tools.values()]
+                .filter((record) => !record.configured)
+                .map(aiToolView),
+        }),
     getAiTool: ({ params }, ctx) => {
         const record = ctx.state.aiTools.tools.get(params.aiToolId);
         return record === undefined ? notFound('AI tool') : ok(aiToolView(record));
@@ -452,7 +478,7 @@ export const AI_TOOL_HANDLERS: Pick<
         return ok(aiToolView(tool.data));
     },
     startAiToolSignIn: ({ params, body }, ctx) => {
-        const tool = installedTool(ctx, params.aiToolId);
+        const tool = installedTool(ctx, params.aiToolId, true);
         if (tool.kind === 'problem') return tool;
         const record = tool.data;
         if (!aiToolView(record).signInMethods.includes(body.method)) return fail('ai-tool-method-unsupported');
@@ -565,5 +591,5 @@ export function settleAiToolSignIn(
 
 /** The tools as a member with `ai-tools.read` sees them. */
 export function listAiTools(ctx: EngineContext): readonly AiTool[] {
-    return [...ctx.state.aiTools.tools.values()].map(aiToolView);
+    return [...ctx.state.aiTools.tools.values()].filter((record) => record.configured).map(aiToolView);
 }
