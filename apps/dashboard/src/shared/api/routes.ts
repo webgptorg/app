@@ -26,6 +26,7 @@ import {
     problemStatusSchema,
     quotaSchema,
 } from '../billing';
+import { cloudOffer } from '../vps';
 import { engineLabelSchema } from '../engine-label';
 import { LINK_CODE_LIMITS } from '../link-code-limits';
 import { teamNameSchema } from '../team-name';
@@ -42,7 +43,7 @@ import {
     registrationResponseSchema,
 } from './webauthn';
 
-const idSchema = z.string().regex(/^[a-z2-7]{26}$/);
+export const idSchema = z.string().regex(/^[a-z2-7]{26}$/);
 const timestampSchema = z.number().int().nonnegative();
 /** 256-bit email tokens, base64url; they arrive in the link's fragment and are posted back by the SPA. */
 const emailTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
@@ -166,6 +167,7 @@ export type ProblemOrganization = z.infer<typeof problemOrganizationSchema>;
 export const linkCodeViewSchema = z.strictObject({
     /** Not a secret and grants nothing: the link page polls the code's state by it, and keeps it in its URL. */
     linkCodeId: idSchema,
+    vpsProviders: z.array(cloudOffer).optional(),
     linkCode: LinkCode,
     /**
      * `<dashboard origin>/link#<code>`, which `connect --link` takes in place of the code and a dashboard setting. Null
