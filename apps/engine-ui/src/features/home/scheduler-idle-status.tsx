@@ -35,6 +35,7 @@ function statusTitle(state: string | undefined) {
             return m.home_scheduler_disabled();
         case 'no-work':
             return m.home_scheduler_no_work();
+        case undefined:
         default:
             return m.home_working_none();
     }
@@ -54,7 +55,7 @@ export function SchedulerIdleStatus() {
     });
     const status = allowed && !query.isError ? query.data : undefined;
     const future = (value: string | null | undefined) =>
-        value && Date.parse(value) > Date.now() ? new Date(value) : undefined;
+        value && Date.parse(value) > query.dataUpdatedAt ? new Date(value) : undefined;
     const nextGoal = future(status?.nextGoalAt);
     const nextTask = future(status?.nextTaskAt);
     return (

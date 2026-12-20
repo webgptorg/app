@@ -29,7 +29,7 @@ describe('Home scheduler status', () => {
                 (capability) => capability !== KNOWN_CAPABILITIES.schedulerStatus,
             ),
         });
-        const get = vi.fn(engine.client.schedulerStatus.get);
+        const get = vi.fn((signal: AbortSignal) => engine.client.schedulerStatus.get(signal));
         renderWithProviders({ path: '/', engineApi: { ...engine.client, schedulerStatus: { get } } });
         const section = within(await screen.findByRole('region', { name: 'Working now' }));
         expect(await section.findByText('Nothing is running right now.')).toBeDefined();
