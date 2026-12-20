@@ -25,6 +25,8 @@ describe('safeNextPath', () => {
         ['an API path', '/api/v1/agents'],
         ['the setup page', '/setup'],
         ['a well-known path', '/.well-known/security.txt'],
+        ['the PWA manifest', '/manifest.webmanifest'],
+        ['a PWA icon', '/pwa/icon-192-v1.png'],
         ['an empty string', ''],
     ])('refuses %s', (_, value) => {
         expect(safeNextPath(value, origin)).toBeNull();

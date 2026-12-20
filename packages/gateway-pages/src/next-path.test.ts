@@ -38,6 +38,8 @@ describe('isSafeNextPath', () => {
         ['encoded dot segments into the gateway', '/x/%2e%2e/auth/sign-in'],
         ['engine API', '/api/v1/me'],
         ['well-known', '/.well-known/security.txt'],
+        ['PWA manifest', '/manifest.webmanifest'],
+        ['PWA icon', '/pwa/icon-192-v1.png'],
     ])('refuses %s', (_name, path) => {
         expect(isSafeNextPath(path)).toBe(false);
     });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { OUTAGE_EMAIL_GAP_MS, STATUS_EMAIL_DELAY_MS } from '../../shared/notifications/kinds/project-status';
+import { createTestEngine } from '../../testing/test-engine';
 import { createNotificationScenario, NOTIFICATION_START_MS as START } from '../../testing/test-notifications';
 import {
     CLOSED_ROW_RETENTION_MS,
@@ -182,6 +183,46 @@ describe('runNotificationDelivery', () => {
         t.directory.setProject(t.orgId, t.engineId, { label: 'x', hostname: 'm.engines.ptbk.test', active: false });
         await t.deliver(STATUS_DUE);
         expect(t.outbox.sent).toEqual([]);
+    });
+
+    it('retries first connections on the ordinary delivery path', async () => {
+        const t = await setup();
+        await t.notifications.notify('project-status', t.target, { kind: 'online', at: START }, signal);
+        expect(await t.deliver(START, { send: () => Promise.reject(new Error('provider refused')) })).toEqual({
+            emails: 0,
+            failed: 2,
+        });
+        expect(await t.deliver(START + RETRY_DELAY_MS)).toEqual({ emails: 2, failed: 0 });
+    });
+
+    it('still delivers removal notices for inactive projects', async () => {
+        const t = await setup();
+        await t.notifications.notify('project-removed', t.target, { kind: 'removed' }, signal);
+        t.directory.setProject(t.orgId, t.engineId, {
+            label: 'Site',
+            hostname: 'm.engines.ptbk.test',
+            active: false,
+            removedBy: 'admin@example.test',
+        });
+        await t.deliver(START + 15 * MINUTE);
+        expect(t.to(t.owner)[0]?.place.project?.removedBy).toBe('admin@example.test');
+    });
+
+    it('defers a wave if the verified address changes between project checks', async () => {
+        const t = await setup();
+        t.directory.setPeople(t.orgId, [t.owner]);
+        const { engineId } = await createTestEngine();
+        t.directory.setProject(t.orgId, engineId, { label: 'Site', hostname: 'm.engines.ptbk.test' });
+        for (const target of [t.target, { orgId: t.orgId, engineId }])
+            await t.notifications.notify('project-status', target, { kind: 'offline', lastSeenAt: START }, signal);
+        const member = t.directory.member.bind(t.directory);
+        t.directory.member = async (...args) => {
+            const person = await member(...args);
+            t.directory.setPeople(t.orgId, [{ ...t.owner, email: 'changed@example.test' }]);
+            return person;
+        };
+        expect((await t.deliver(STATUS_DUE)).emails).toBe(0);
+        expect((await t.deliver(STATUS_DUE + RETRY_DELAY_MS)).emails).toBe(1);
     });
 
     it('tries a failed send again later inside the window, and logs counts only', async () => {

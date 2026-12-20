@@ -18,6 +18,7 @@ const START = Date.parse('2026-11-24T09:00:00Z');
 const CLAUDE = AiToolId.parse('claude-code');
 const CODEX = AiToolId.parse('codex');
 const GEMINI = AiToolId.parse('gemini-cli');
+const OPENCODE = AiToolId.parse('opencode');
 const ANTHROPIC_KEY = 'sk-ant-test-not-a-real-key-0000000000';
 
 function ok<T>(response: EngineApiResponse<T>): T {
@@ -102,6 +103,27 @@ describe('ai-tools@1 in the in-memory engine', () => {
             { id: GEMINI, status: 'not-installed', auth: null, signInMethods: [], problem: { code: 'not-installed' } },
         ]);
         expect(codeOf(await owner.aiTools.get(AiToolId.parse('nope'), signal()))).toBe('not-found');
+    });
+
+    it('keeps an unconfigured installed tool out of the active list until its sign-in succeeds', async () => {
+        const { owner } = setup();
+        const before = ok(await owner.aiTools.list(signal()));
+        expect(before.items.map(({ id }) => id)).not.toContain(OPENCODE);
+        expect(before.availableItems).toEqual([
+            expect.objectContaining({ id: OPENCODE, status: 'not-configured', problem: null }),
+        ]);
+        expect(codeOf(await owner.aiTools.check(OPENCODE, signal()))).toBe('not-found');
+        expect(codeOf(await owner.aiTools.signOut(OPENCODE, signal()))).toBe('not-found');
+        const abandoned = ok(await owner.aiTools.startSignIn(OPENCODE, { method: 'account' }, signal()));
+        expect(abandoned.tool.status).toBe('not-configured');
+        ok(await owner.aiTools.cancelSignIn(OPENCODE, abandoned.id, signal()));
+        expect(ok(await owner.aiTools.list(signal()))).toEqual(before);
+        const pending = ok(await owner.aiTools.startSignIn(OPENCODE, { method: 'account' }, signal()));
+        const complete = await answerCode(owner, pending, 'example-code');
+        expect(complete.tool.status).toBe('signed-in');
+        const after = ok(await owner.aiTools.list(signal()));
+        expect(after.items.map(({ id }) => id)).toContain(OPENCODE);
+        expect(after.availableItems).toEqual([]);
     });
 
     it('is not there without the capability', async () => {

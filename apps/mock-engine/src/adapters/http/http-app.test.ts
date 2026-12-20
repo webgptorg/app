@@ -94,6 +94,7 @@ const SELF_SCOPED_SESSION_ROUTES = [
     `POST ${STEP_UP_PATH}/options`,
     `POST ${STEP_UP_PATH}/verify`,
     // The app: the same signed bundle for every member; what they may do is the engine API's to decide.
+    'GET /manifest.webmanifest',
     'GET /',
     'GET /{path+}',
 ] as const;
@@ -220,6 +221,9 @@ describe.each([
             // Onboarding (M-08): the setup page and its assets, the setup secret's ceremony, usernameless sign-in.
             'http GET /setup',
             'http GET /auth/assets/{name}',
+            'http GET /pwa/icon-192-v1.png',
+            'http GET /pwa/icon-512-v1.png',
+            'http GET /pwa/icon-maskable-512-v1.png',
             'http POST /setup/options',
             'http POST /setup/verify',
             `http POST ${SIGN_IN_PATH}/options`,
@@ -283,11 +287,11 @@ describe.each([
         }
     });
 
-    it('keeps everything else off the reserved paths, except the gateway under /auth/ and /setup', () => {
+    it('keeps everything else off the reserved paths, except the API, gateway and PWA metadata', () => {
         for (const route of routes) {
             const reserved = ENGINE_RESERVED_PATHS.find((prefix) => route.path.startsWith(prefix));
             if (reserved === undefined) continue;
-            expect(['/api/', '/auth/', '/setup'], key(route)).toContain(reserved);
+            expect(['/api/', '/auth/', '/setup', '/manifest.webmanifest', '/pwa/'], key(route)).toContain(reserved);
         }
     });
 

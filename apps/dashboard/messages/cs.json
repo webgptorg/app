@@ -1045,6 +1045,8 @@
   "notification_org_unnamed": "vaší organizaci",
   "notification_project_status_label": "Projekt offline a znovu online",
   "notification_project_offline_line": "{project} je offline od {since}",
+  "notification_digest_offline": "Projekty offline ({count}) · {org}",
+  "notification_digest_recovered": "Projekty opět online ({count}) · {org}",
   "notification_project_offline_subject": "Váš projekt {project} je offline",
   "notification_project_offline_detail": "Neozval se nám od {since}. Zkontrolujte, že jeho server běží a je připojený k internetu. Až bude zase online, dáme vám vědět.",
   "notification_project_back_online_line": "{project} je znovu online",

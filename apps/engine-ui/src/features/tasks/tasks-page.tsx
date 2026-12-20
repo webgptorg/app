@@ -94,7 +94,11 @@ function TaskTitle({ task }: { readonly task: ReadTask }) {
     const name = taskDisplayName(task);
     const { readable, stamp } = splitTaskName(name);
     const supporting = isSupportingWork(task);
-    const why = task.state === 'blocked' || task.state === 'awaiting-user' ? task.stateReason : null;
+    // Routing can be incomplete even when the agent is known (its execution model may be missing).
+    const routing = task.state === 'needs-assignment' || task.state === 'assigning';
+    const why = routing || task.state === 'blocked' || task.state === 'awaiting-user' ? task.stateReason : null;
+    const reason = why === null ? null : taskCopy(why);
+    const next = routing && task.next !== null ? taskCopy(task.next) : null;
     return (
         <span className="flex min-w-0 flex-col gap-0.5">
             <span className="flex min-w-0 items-baseline gap-2">
@@ -121,8 +125,15 @@ function TaskTitle({ task }: { readonly task: ReadTask }) {
                 {task.kind === 'engine' ? <Badge>{m.task_kind_engine()}</Badge> : null}
                 {task.kind !== 'engine' && task.purpose === 'system' ? <Badge>{m.task_purpose_system()}</Badge> : null}
             </span>
-            {why === null ? null : (
-                <span className="line-clamp-1 text-xs break-words text-text-muted">{taskCopy(why)}</span>
+            {reason === null ? null : (
+                <span title={reason} className="line-clamp-1 text-xs break-words text-text-muted">
+                    {reason}
+                </span>
+            )}
+            {next === null || next === reason ? null : (
+                <span title={next} className="line-clamp-1 text-xs break-words text-text-muted">
+                    {next}
+                </span>
             )}
         </span>
     );

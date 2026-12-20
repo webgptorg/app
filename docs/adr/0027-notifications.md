@@ -148,3 +148,9 @@ What the platform can do to an engine does not change: this ADR adds one field t
 - New metadata on the platform: per-person counts of waiting work. It is listed in the spec and the privacy policy, and the owner can turn it off.
 - The engine team builds an inbox capability and the counts; until then, only platform notifications exist.
 - The real engine already handles dashboard tickets (`members@1`, `access-requests@1` since 0.119.0-139), so it knows dashboard user IDs; per-person counts reach people once it ships `notifications@1` and the `attention` field.
+
+### Outage and recovery email grouping
+
+The dashboard groups offline and back-online mail separately for each user in each organization. A fixed two-minute window starts at the earliest due time. If another row in that window is still waiting for its ten-minute delay, the next cron run picks up the group. The first 200 due rows identify work, and the scoped claim can include further projects beyond that page. It moves the due time to the five-minute retry deadline, so overlapping jobs cannot claim the same rows and a stopped worker leaves retryable work.
+
+Each project keeps its own bell entry, audience check, six-hour outage gap and email history. Only eligible projects contribute to the subject count, body and dashboard links. One project keeps the single-project format. First connections and other kinds stay on the ordinary project path. Sending and recording the result are separate operations, so an ambiguous provider timeout can still lead to a duplicate.

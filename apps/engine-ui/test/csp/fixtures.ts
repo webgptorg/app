@@ -66,6 +66,22 @@ export function readBuiltIndexHtml(): Promise<string> {
 export const test = base.extend<Fixtures>({
     page: async ({ page }, use) => {
         await routeFakeEngineApi(page);
+        // Preview serves the signed static bundle alone, not the engine's project-specific manifest.
+        await page.route(
+            (url) => url.pathname === '/manifest.webmanifest',
+            (route) =>
+                route.fulfill({
+                    contentType: 'application/manifest+json',
+                    json: {
+                        id: '/',
+                        name: 'Test project',
+                        short_name: 'Test project',
+                        start_url: '/',
+                        scope: '/',
+                        display: 'fullscreen',
+                    },
+                }),
+        );
         // Defined before any page script runs; the bundle's listener appends to it (csp-violation-listener.ts).
         await page.addInitScript(() => {
             window.__ptbkCspViolations = [];

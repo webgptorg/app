@@ -13,10 +13,11 @@ import {
 import type { MenuEntry } from '@ptbk/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { Bot, KeyRound, LogIn, LogOut } from 'lucide-react';
+import { Bot, KeyRound, LogIn, LogOut, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { unwrap } from '../../app/api-errors';
+import { availabilityLabel, AvailabilityRecheckTime } from '../../app/harness-availability';
 import { useEngineApi } from '../../app/engine-api-context';
 import { useStepUpAwareMutation } from '../../app/mutations';
 import { OriginalDiagnostic } from '../../app/original-diagnostic';
@@ -88,6 +89,8 @@ function ToolRow({
     const installed = tool.status !== 'not-installed';
     const preferred = preferredMethod(tool);
     const auth = authLabel(tool.auth);
+    // Sign-in and installation requirements stay actionable; availability describes an existing configured tool.
+    const availability = tool.status === 'error' ? tool.availability : undefined;
     const menu: MenuEntry[] = [];
     if (manages && installed) {
         for (const method of tool.signInMethods) {
@@ -127,8 +130,20 @@ function ToolRow({
                     <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                         {/* Tool names and the engine's messages are text nodes only. */}
                         <span className="text-sm font-medium">{tool.name}</span>
-                        <StatusPill tone={tool.checking ? 'live' : statusTone(tool.status)}>
-                            {tool.checking ? m.ai_tools_checking() : statusLabel(tool.status)}
+                        <StatusPill
+                            tone={
+                                tool.checking
+                                    ? 'live'
+                                    : availability !== undefined
+                                      ? 'warning'
+                                      : statusTone(tool.status)
+                            }
+                        >
+                            {tool.checking
+                                ? m.ai_tools_checking()
+                                : availability !== undefined
+                                  ? availabilityLabel(availability.kind)
+                                  : statusLabel(tool.status)}
                         </StatusPill>
                     </span>
                     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-text-muted tabular-nums">
@@ -146,8 +161,20 @@ function ToolRow({
                             </>
                         ) : null}
                     </span>
-                    {tool.problem === null ? null : (
-                        <ToolProblem problem={tool.problem} danger={tool.status === 'needs-sign-in'} />
+                    {availability === undefined ? (
+                        tool.problem === null ? null : (
+                            <ToolProblem problem={tool.problem} danger={tool.status === 'needs-sign-in'} />
+                        )
+                    ) : (
+                        <>
+                            <p className="text-xs text-text-muted">
+                                {availability.kind === 'budget'
+                                    ? m.harness_availability_budget_help()
+                                    : m.ai_tools_availability_help()}
+                            </p>
+                            <AvailabilityRecheckTime at={availability.recheckAt} />
+                            {tool.problem === null ? null : <OriginalDiagnostic text={tool.problem.message} />}
+                        </>
                     )}
                 </div>
             </div>
@@ -181,6 +208,46 @@ function ToolRow({
     );
 }
 
+/** Catalog rows never diagnose or check a tool: an owner explicitly chooses to set it up. */
+function CatalogToolRow({
+    tool,
+    onSignIn,
+}: {
+    readonly tool: ReadAiTool;
+    readonly onSignIn: (method: AiToolAuthMethod) => void;
+}) {
+    const method = preferredMethod(tool);
+    return (
+        <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-4">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+                <span
+                    aria-hidden
+                    className="inline-flex size-8 shrink-0 items-center justify-center rounded-control bg-neutral-soft text-text-muted [&>svg]:size-4"
+                >
+                    <Bot />
+                </span>
+                <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="text-sm font-medium">{tool.name}</span>
+                    <StatusPill tone="neutral">{statusLabel(tool.status)}</StatusPill>
+                </span>
+            </div>
+            {method === null ? (
+                <span className="text-xs text-text-muted ps-11 sm:ps-0">{m.ai_tools_setup_on_host()}</span>
+            ) : (
+                <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                        onSignIn(method);
+                    }}
+                >
+                    {m.ai_tools_setup()}
+                </Button>
+            )}
+        </li>
+    );
+}
+
 /**
  * The AI tools the project's agents work with: whether each one can work right now, how it signs in, and the owner's
  * way to sign it in again from the browser. `?signIn=<tool>` opens that tool's sign-in, e.g. from a failed chat reply.
@@ -195,15 +262,21 @@ export function AiToolsPage() {
     const navigate = useNavigate({ from: '/settings/ai-tools' });
     const [signingIn, setSigningIn] = useState<SigningIn | null>(null);
     const [signingOut, setSigningOut] = useState<ReadAiTool | null>(null);
+    const [showCatalog, setShowCatalog] = useState(false);
+    const availableItems = tools.data?.availableItems ?? [];
 
     // A link that asks for one tool's sign-in opens it once the list is in, then drops the request from the URL so a
     // reload does not start another sign-in.
-    const asked = search.signIn === undefined ? undefined : tools.data?.find(({ id }) => id === search.signIn);
     const [answered, setAnswered] = useState<string | undefined>(undefined);
-    if (asked !== undefined && asked.id !== answered) {
-        setAnswered(asked.id);
-        const method = preferredMethod(asked);
-        if (manages && method !== null && asked.status !== 'not-installed') setSigningIn({ tool: asked, method });
+    if (search.signIn !== undefined && tools.data !== undefined && search.signIn !== answered) {
+        setAnswered(search.signIn);
+        const asked = tools.data.items.find(({ id }) => id === search.signIn);
+        if (asked !== undefined && manages && asked.status !== 'not-installed') {
+            const method = preferredMethod(asked);
+            if (method !== null) setSigningIn({ tool: asked, method });
+        }
+    } else if (search.signIn === undefined && answered !== undefined) {
+        setAnswered(undefined);
     }
     useEffect(() => {
         if (answered !== undefined) void navigate({ search: {}, replace: true });
@@ -253,11 +326,11 @@ export function AiToolsPage() {
                     ) : (
                         <Skeleton shape="block" className="h-32 w-full" />
                     )
-                ) : tools.data.length === 0 ? (
+                ) : tools.data.items.length === 0 ? (
                     <EmptyState variant="inline" headingLevel={3} icon={<Bot />} title={m.ai_tools_empty()} />
                 ) : (
                     <ul className="flex flex-col divide-y divide-hairline">
-                        {tools.data.map((tool) => (
+                        {tools.data.items.map((tool) => (
                             <ToolRow
                                 key={tool.id}
                                 tool={tool}
@@ -277,6 +350,35 @@ export function AiToolsPage() {
                     </ul>
                 )}
             </Section>
+            {manages && availableItems.length > 0 ? (
+                <div className="flex flex-col gap-2">
+                    <Button
+                        className="w-fit"
+                        size="sm"
+                        variant="secondary"
+                        aria-expanded={showCatalog}
+                        onClick={() => {
+                            setShowCatalog((shown) => !shown);
+                        }}
+                    >
+                        <Plus aria-hidden />
+                        {m.ai_tools_add()}
+                    </Button>
+                    {showCatalog ? (
+                        <ul aria-label={m.ai_tools_available()} className="flex flex-col divide-y divide-hairline">
+                            {availableItems.map((tool) => (
+                                <CatalogToolRow
+                                    key={tool.id}
+                                    tool={tool}
+                                    onSignIn={(method) => {
+                                        setSigningIn({ tool, method });
+                                    }}
+                                />
+                            ))}
+                        </ul>
+                    ) : null}
+                </div>
+            ) : null}
             <p className="text-xs text-text-muted">{m.ai_tools_trust()}</p>
             {signingIn === null ? null : (
                 <AiToolSignInDialog

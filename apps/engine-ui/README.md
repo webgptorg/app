@@ -6,11 +6,21 @@ It is built into a hashed static bundle, signed and logged as part of a release.
 
 Sign-in and setup are not here: they belong to the open engine gateway, and this UI loads only after authentication. A 401 `unauthenticated` from the API sends the browser to `SIGN_IN_PATH?next=<current path>`.
 
+## Native web app installation
+
+The engine's own `/manifest.webmanifest` supplies the current project's name, a stable start URL, scope and identity at
+`/`, and fullscreen display. The HTML link explicitly sends same-origin credentials: the manifest, including the project
+name, is private and served only with a valid gateway session. Versioned opaque PNG icons under `/pwa/` are generic to
+Promptbook and contain no project data, so the browser can fetch them for its launcher outside the signed-in page. These
+are engine-owned routes, not files in the signed static bundle; the mock implements the same routes. There is no
+installation button or service worker; installation starts from the browser's own menu. A bare Vite preview is only the
+static bundle, not an engine on which to test native installation.
+
 ## The CSP is the contract
 
 The bundle runs under `ENGINE_UI_CSP` from `@ptbk/engine-api`, verbatim: no inline scripts or styles, no `eval`, no external origins, Trusted Types with the single policy name `ptbk-html`. What follows from it:
 
-- `index.html` holds one module script, one stylesheet link and the icon link (a hashed SVG in the bundle, so the manifest signs it), nothing inline. Assets are never inlined as `data:` URLs (`assetsInlineLimit: 0`), and the modulepreload polyfill (an inline script) is off.
+- `index.html` holds one module script, one stylesheet link, the favicon link (a hashed SVG in the bundle, so the release manifest signs it), and same-origin links for the engine-owned web app manifest and Apple touch icon; nothing inline. Assets are never inlined as `data:` URLs (`assetsInlineLimit: 0`), and the modulepreload polyfill (an inline script) is off.
 - No top-level await in the entry: it turns off Rolldown's merging of common chunks into the entry, which keeps `src/app/zod-jitless.ts` running before any zod schema is built (zod's `new Function` probe is a Trusted Types violation).
 - React's `style` prop is fine (CSSOM); libraries that append `<style>` or set `style` attributes as strings are not. TanStack devtools inject styles, so they load only on the dev server.
 - The book editor (CodeMirror 6) mounts in a shadow root, where `style-mod` adopts its rules as a constructable stylesheet; in the document it would append `<style>` elements ([ADR 0013](../../docs/adr/0013-book-editor.md)). Its stylesheet is adopted the same way, and its CSS draws small SVG backgrounds as `data:` images, which `img-src` allows and the dist test exempts in exactly that shape.

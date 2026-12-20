@@ -6,9 +6,9 @@ import type { Attention } from '../../app/registry/feature';
 import { m } from '../../paraglide/messages';
 import { AI_TOOLS_READ, aiToolKeys, needsSignIn, useAiTools } from './ai-tools-queries';
 
-/** A tool that needs signing in stops agents, so Home asks for it; a failed check is visible on the page itself. */
+/** Only configured tools can stop agents, so Home asks for their sign-ins; a failed check is visible on the page itself. */
 function useAiToolsAttention(): Attention {
-    const tools = useAiTools().data;
+    const tools = useAiTools().data?.items;
     return { count: tools?.filter(needsSignIn).length ?? 0, to: '/settings/ai-tools', pending: tools === undefined };
 }
 

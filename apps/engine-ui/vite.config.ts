@@ -65,6 +65,15 @@ export default defineConfig({
     },
     // The dev server injects inline scripts and styles for HMR, so it gets no CSP; the built bundle is what
     // `test:csp` holds to the engine's policy.
-    server: mockEngineUrl === undefined ? {} : { proxy: { [ENGINE_API_PREFIX]: { target: mockEngineUrl } } },
+    server:
+        mockEngineUrl === undefined
+            ? {}
+            : {
+                  proxy: {
+                      [ENGINE_API_PREFIX]: { target: mockEngineUrl },
+                      '/manifest.webmanifest': { target: mockEngineUrl },
+                      '/pwa/': { target: mockEngineUrl },
+                  },
+              },
     preview: { headers: { 'Content-Security-Policy': ENGINE_UI_CSP } },
 });
