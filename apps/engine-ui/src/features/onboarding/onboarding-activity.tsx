@@ -1,8 +1,10 @@
 import type { OnboardingActivity } from '@ptbk/engine-api';
 import { Spinner } from '@ptbk/ui';
-import { Check, Minus, X } from 'lucide-react';
+import { Check, Clock, Minus, X } from 'lucide-react';
 
 import { cx } from '../../app/cx';
+import { availabilityLabel, AvailabilityRecheckTime } from '../../app/harness-availability';
+import { OriginalDiagnostic } from '../../app/original-diagnostic';
 import { m } from '../../paraglide/messages';
 import { onboardingCopy } from './onboarding-copy';
 
@@ -42,27 +44,52 @@ export function OnboardingActivityList({
         <ol aria-label={m.onboarding_activity_label()} className={cx('flex flex-col gap-2.5', className)}>
             {activity.map((item) => (
                 <li key={item.id} className="flex items-start gap-3 text-sm">
-                    <StatusIcon status={item.status} />
+                    {item.availability === undefined ? (
+                        <StatusIcon status={item.status} />
+                    ) : (
+                        <Clock aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
+                    )}
                     <div className="flex min-w-0 flex-col gap-0.5">
                         <span
                             className={cx(
                                 '[overflow-wrap:anywhere]',
-                                item.status === 'skipped' || item.status === 'done' ? 'text-text-muted' : 'text-text',
+                                item.availability === undefined && (item.status === 'skipped' || item.status === 'done')
+                                    ? 'text-text-muted'
+                                    : 'text-text',
                             )}
                         >
-                            <span className="sr-only">{`${STATUS_LABELS[item.status]()}: `}</span>
+                            {item.availability === undefined ? (
+                                <span className="sr-only">{`${STATUS_LABELS[item.status]()}: `}</span>
+                            ) : null}
                             {onboardingCopy(item.label)}
-                            {item.status === 'skipped' ? (
+                            {item.availability === undefined && item.status === 'skipped' ? (
                                 <span
                                     aria-hidden
                                     className="text-text-muted"
                                 >{` · ${m.onboarding_activity_skipped()}`}</span>
                             ) : null}
                         </span>
-                        {item.detail === null ? null : (
-                            <span className="text-xs [overflow-wrap:anywhere] text-text-muted">
-                                {onboardingCopy(item.detail)}
-                            </span>
+                        {item.availability === undefined ? (
+                            item.detail === null ? null : (
+                                <span className="text-xs [overflow-wrap:anywhere] text-text-muted">
+                                    {onboardingCopy(item.detail)}
+                                </span>
+                            )
+                        ) : (
+                            <>
+                                <span className="text-xs text-warning">
+                                    {availabilityLabel(item.availability.kind)}
+                                </span>
+                                <span className="text-xs text-text-muted">
+                                    {item.availability.kind === 'budget'
+                                        ? m.harness_availability_budget_help()
+                                        : m.onboarding_activity_deferred_check()}
+                                </span>
+                                <AvailabilityRecheckTime at={item.availability.recheckAt} />
+                                {item.detail === null ? null : (
+                                    <OriginalDiagnostic text={onboardingCopy(item.detail)} />
+                                )}
+                            </>
                         )}
                     </div>
                 </li>

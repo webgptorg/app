@@ -17,6 +17,7 @@ import { Bot, KeyRound, LogIn, LogOut } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { unwrap } from '../../app/api-errors';
+import { availabilityLabel, AvailabilityRecheckTime } from '../../app/harness-availability';
 import { useEngineApi } from '../../app/engine-api-context';
 import { useStepUpAwareMutation } from '../../app/mutations';
 import { OriginalDiagnostic } from '../../app/original-diagnostic';
@@ -88,6 +89,8 @@ function ToolRow({
     const installed = tool.status !== 'not-installed';
     const preferred = preferredMethod(tool);
     const auth = authLabel(tool.auth);
+    // Sign-in and installation requirements stay actionable; availability describes an existing configured tool.
+    const availability = tool.status === 'error' ? tool.availability : undefined;
     const menu: MenuEntry[] = [];
     if (manages && installed) {
         for (const method of tool.signInMethods) {
@@ -127,8 +130,20 @@ function ToolRow({
                     <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                         {/* Tool names and the engine's messages are text nodes only. */}
                         <span className="text-sm font-medium">{tool.name}</span>
-                        <StatusPill tone={tool.checking ? 'live' : statusTone(tool.status)}>
-                            {tool.checking ? m.ai_tools_checking() : statusLabel(tool.status)}
+                        <StatusPill
+                            tone={
+                                tool.checking
+                                    ? 'live'
+                                    : availability !== undefined
+                                      ? 'warning'
+                                      : statusTone(tool.status)
+                            }
+                        >
+                            {tool.checking
+                                ? m.ai_tools_checking()
+                                : availability !== undefined
+                                  ? availabilityLabel(availability.kind)
+                                  : statusLabel(tool.status)}
                         </StatusPill>
                     </span>
                     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-text-muted tabular-nums">
@@ -146,8 +161,20 @@ function ToolRow({
                             </>
                         ) : null}
                     </span>
-                    {tool.problem === null ? null : (
-                        <ToolProblem problem={tool.problem} danger={tool.status === 'needs-sign-in'} />
+                    {availability === undefined ? (
+                        tool.problem === null ? null : (
+                            <ToolProblem problem={tool.problem} danger={tool.status === 'needs-sign-in'} />
+                        )
+                    ) : (
+                        <>
+                            <p className="text-xs text-text-muted">
+                                {availability.kind === 'budget'
+                                    ? m.harness_availability_budget_help()
+                                    : m.ai_tools_availability_help()}
+                            </p>
+                            <AvailabilityRecheckTime at={availability.recheckAt} />
+                            {tool.problem === null ? null : <OriginalDiagnostic text={tool.problem.message} />}
+                        </>
                     )}
                 </div>
             </div>

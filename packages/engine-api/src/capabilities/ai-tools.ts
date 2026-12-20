@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { AiToolId, AiToolSignInId, OpaqueId, Timestamp } from '../common';
+import { AiToolId, AiToolSignInId, HarnessAvailability, OpaqueId, Timestamp } from '../common';
 import { defineRoute } from '../route';
 import { openEnum, toTolerant } from '../tolerant';
 import { KNOWN_CAPABILITIES } from './capability';
@@ -88,6 +88,8 @@ const toolFields = {
     checkedAt: Timestamp.nullable(),
     /** A check runs now; `ai-tool.changed` follows when it ends. */
     checking: z.boolean(),
+    /** An unavailable tool stays configured; the engine can use other tools and recheck this one. */
+    availability: HarnessAvailability.optional(),
 };
 
 export const AiTool = z

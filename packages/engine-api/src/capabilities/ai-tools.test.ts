@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { ChatRecheck } from '../chats';
-import { ProblemDetails } from '../common';
+import { HarnessAvailability, ProblemDetails } from '../common';
 import { EngineEvent, EngineEventReader } from '../events';
 import { createProblem } from '../problem';
 import {
@@ -13,6 +13,7 @@ import {
     AnswerAiToolSignInBody,
     StartAiToolSignInBody,
 } from './ai-tools';
+import { OnboardingState, OnboardingStateReader } from './onboarding';
 
 const SIGNED_IN = {
     id: 'claude-code',
@@ -64,6 +65,50 @@ describe('ai-tools@1 schemas', () => {
                 problem: { code: 'quota-exceeded', message: 'Out of credit.' },
             }).success,
         ).toBe(true);
+    });
+
+    it('reports deferred availability without changing the existing status vocabulary', () => {
+        const availability = { kind: 'quota', recheckAt: '2026-12-19T05:21:00Z' } as const;
+        const restricted = {
+            ...SIGNED_IN,
+            status: 'error',
+            problem: { code: 'quota-exceeded', message: 'Usage limit reached.' },
+            availability,
+        };
+        expect(AiTool.parse(restricted).availability).toEqual(availability);
+        expect(
+            AiToolReader.parse({ ...restricted, availability: { ...availability, future: true } }).availability,
+        ).toEqual(availability);
+        expect(AiToolReader.parse(SIGNED_IN).availability).toBeUndefined();
+        const activity = { id: 'check-1', label: 'Check Claude Code', status: 'done', detail: null, availability };
+        const state = {
+            status: 'working',
+            deferred: false,
+            canDefer: false,
+            progress: null,
+            activity: [activity],
+            prompt: null,
+        };
+        expect(OnboardingState.parse(state).activity[0]?.availability).toEqual(availability);
+        expect(
+            OnboardingStateReader.parse({
+                ...state,
+                activity: [{ ...activity, availability: { ...availability, future: true } }],
+            }).activity[0]?.availability,
+        ).toEqual(availability);
+        expect(
+            ChatRecheck.parse({
+                cause: 'Usage limit reached.',
+                nextAt: availability.recheckAt,
+                rounds: 1,
+                availability: { ...availability, toolName: 'Claude Code' },
+            }),
+        ).toMatchObject({ aiToolId: null, availability: { ...availability, toolName: 'Claude Code' } });
+        expect(HarnessAvailability.safeParse({ kind: 'temporary' }).success).toBe(true);
+        expect(HarnessAvailability.safeParse({ kind: 'budget' }).success).toBe(true);
+        expect(HarnessAvailability.safeParse({ kind: 'quota', recheckAt: '06:21' }).success).toBe(false);
+        expect(HarnessAvailability.safeParse({ ...availability, apiKey: 'secret' }).success).toBe(false);
+        expect(HarnessAvailability.safeParse({ kind: 'unknown' }).success).toBe(false);
     });
 
     it('refuses what an engine must never send: unknown fields, repeated methods, a key-shaped field', () => {
