@@ -172,6 +172,18 @@ describe('setup.html', () => {
         expect(valid?.querySelector('button[data-action="create"]')).not.toBeNull();
     });
 
+    it('directs expired and missing links to the newest CLI link before suggesting another command, in both languages', () => {
+        const document = parse('setup.html');
+        for (const state of ['expired', 'missing']) {
+            const section = document.querySelector(`section[data-state="${state}"]`);
+            const english = section?.querySelector('[data-lang="en"]:not(span)')?.textContent ?? '';
+            const czech = section?.querySelector('[data-lang="cs"]:not(span)')?.textContent ?? '';
+            expect(english).toMatch(/newest.+link/s);
+            expect(czech).toMatch(/nejnovější odkaz/);
+            expect(section?.querySelectorAll('code')).toHaveLength(2);
+        }
+    });
+
     it("uses onboarding.md's English copy", () => {
         const text = parse('setup.html').body.textContent.replace(/\s+/g, ' ');
         for (const copy of [
@@ -180,9 +192,9 @@ describe('setup.html', () => {
             'Confirm on your device: fingerprint, face, PIN or security key.',
             'The passkey prompt was closed or timed out. Try again when you are ready.',
             'Sign in from any device with this passkey. To add a device without synced passkeys, use Security in the project.',
-            'Setup is done. If you started on the Promptbook dashboard, its tab shows this project as ready by itself; you can close it.',
+            'Your passkey is ready. Open your project to continue. If you started on the Promptbook dashboard, its tab shows this project as ready by itself; you can close it.',
             'This setup link has expired',
-            "Setup links work for 30 minutes. On the project's server, run {{setupLinkCommand}} for a new one.",
+            "Setup links work for 30 minutes. If the initialization command is still running in your terminal, open the newest link or scan the newest QR code there. Otherwise, run {{setupLinkCommand}} on the project's server.",
             'This project already has an owner',
             'Sign in with your passkey. If you are the owner and lost every passkey, run {{resetOwnerCommand}} on the server.',
             "This page needs the setup link from the project's terminal",
