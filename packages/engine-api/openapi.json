@@ -16877,6 +16877,9 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "availability": {
+                            "$ref": "#/components/schemas/HarnessAvailability"
                           }
                         },
                         "required": ["id", "label", "status", "detail"],
@@ -18188,6 +18191,9 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "availability": {
+                            "$ref": "#/components/schemas/HarnessAvailability"
                           }
                         },
                         "required": ["id", "label", "status", "detail"],
@@ -19344,6 +19350,9 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "availability": {
+                            "$ref": "#/components/schemas/HarnessAvailability"
                           }
                         },
                         "required": ["id", "label", "status", "detail"],
@@ -22712,7 +22721,7 @@
     "/ai-tools": {
       "get": {
         "operationId": "listAiTools",
-        "summary": "List the project's AI tools with their status, in the engine's order",
+        "summary": "List configured AI tools and catalog",
         "tags": ["ai-tools"],
         "x-required-permission": "ai-tools.read",
         "x-capability": {
@@ -22916,8 +22925,8 @@
     "/ai-tools/{aiToolId}/check": {
       "post": {
         "operationId": "checkAiTool",
-        "summary": "Check now: make a real call through the tool and update its status",
-        "description": "Answers 202 with the tool, `checking` while the call runs (or already settled when it was quick); `ai-tool.changed` follows when it ends. Idempotent while a check runs. It changes no credential, so `ai-tools.read` is enough; the engine rate-limits it, since each check is a model call.",
+        "summary": "Check configured tool",
+        "description": "202: tool, `checking` if pending. Event on completion: `ai-tool.changed`. Catalog: 404. Rate-limited model call, idempotent while checking; read permission suffices (no credential changes).",
         "tags": ["ai-tools"],
         "x-required-permission": "ai-tools.read",
         "x-capability": {
@@ -23040,8 +23049,8 @@
     "/ai-tools/{aiToolId}/sign-ins": {
       "post": {
         "operationId": "startAiToolSignIn",
-        "summary": "Sign the tool in again, with the provider account or an API key; answers the first prompt",
-        "description": "The current credentials keep working until the new ones are verified. A method not in the tool's `signInMethods` is 422 `ai-tool-method-unsupported`. Starting ends any earlier sign-in of the tool.",
+        "summary": "Sign in or set up an AI tool",
+        "description": "201: first prompt. Verified credentials replace old ones and configure catalog tools. Methods outside `signInMethods`: 422 `ai-tool-method-unsupported`. Ends prior sign-in.",
         "tags": ["ai-tools"],
         "x-required-permission": "ai-tools.manage",
         "x-capability": {
@@ -23427,7 +23436,7 @@
       "post": {
         "operationId": "answerAiToolSignIn",
         "summary": "Answer the sign-in's prompt, or take one of its alternatives",
-        "description": "A `promptId` that is not the current prompt is 409 `ai-tool-sign-in-stale` and changes nothing. An answer of another kind than the prompt, or an alternative it does not offer without `href`, is 400 `validation-failed`. A key is verified with a real call before it replaces anything; it and any login code are never logged, audited, stored outside the engine’s credential store or sent back.",
+        "description": "Stale `promptId`: 409 `ai-tool-sign-in-stale`, no changes. Wrong answer kind or unoffered alternative without `href`: 400 `validation-failed`. A real call verifies a key before replacement. Keys and login codes are never logged, audited, returned or stored outside the engine’s credential store.",
         "tags": ["ai-tools"],
         "x-required-permission": "ai-tools.manage",
         "x-capability": {
@@ -23646,8 +23655,8 @@
     "/ai-tools/{aiToolId}/credentials": {
       "delete": {
         "operationId": "signOutAiTool",
-        "summary": "Sign the tool out on this project: its account sign-in or API key is removed from the engine",
-        "description": "Idempotent. The tool answers as `needs-sign-in` with `not-signed-in` afterwards, and work that runs on it fails with `ai-tool-sign-in-required` until it is signed in again.",
+        "summary": "Sign out and remove project credentials",
+        "description": "Idempotent; catalog tools return 404. Returns `needs-sign-in` with `not-signed-in`. Work fails with `ai-tool-sign-in-required` until sign-in.",
         "tags": ["ai-tools"],
         "x-required-permission": "ai-tools.manage",
         "x-capability": {
@@ -23838,6 +23847,130 @@
           "429": {
             "description": "Problem: `rate-limited`, `update-check-too-soon`.",
             "x-problem-codes": ["rate-limited", "update-check-too-soon"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Problem: `internal-error`.",
+            "x-problem-codes": ["internal-error"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Problem: `unavailable`.",
+            "x-problem-codes": ["unavailable"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/updates/engine/prioritize": {
+      "post": {
+        "operationId": "prioritizeEngineUpdate",
+        "summary": "Prioritize an eligible pending engine update",
+        "description": "Requires a pending release offered for prioritization in GET /security. The version must match the pending release so a stale request cannot apply to a different release. A manual policy requires an already approved one-time update. Repeating an accepted request for the same pending release is safe. Policy, eligibility, verification and safe restart checks still apply. An unavailable or stale offer returns 409 `engine-update-not-pending`. Audited as `updates.engine-prioritize`.",
+        "tags": ["updates"],
+        "x-required-permission": "settings.manage",
+        "x-capability": {
+          "id": "engine-update-priority",
+          "version": 1,
+          "label": "engine-update-priority@1"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "$ref": "#/components/schemas/SemVer"
+                  }
+                },
+                "required": ["version"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Success, no content."
+          },
+          "400": {
+            "description": "Problem: `validation-failed`.",
+            "x-problem-codes": ["validation-failed"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem: `unauthenticated`.",
+            "x-problem-codes": ["unauthenticated"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Problem: `forbidden`.",
+            "x-problem-codes": ["forbidden"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Problem: `capability-not-supported`.",
+            "x-problem-codes": ["capability-not-supported"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Problem: `engine-update-not-pending`.",
+            "x-problem-codes": ["engine-update-not-pending"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Problem: `rate-limited`.",
+            "x-problem-codes": ["rate-limited"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -26425,9 +26558,12 @@
           "checking": {
             "type": "boolean"
           },
+          "availability": {
+            "$ref": "#/components/schemas/HarnessAvailability"
+          },
           "status": {
             "type": "string",
-            "enum": ["signed-in", "needs-sign-in", "error", "not-installed"]
+            "enum": ["signed-in", "needs-sign-in", "error", "not-installed", "not-configured", "disabled"]
           },
           "problem": {
             "anyOf": [
@@ -26472,6 +26608,13 @@
         "type": "object",
         "properties": {
           "items": {
+            "maxItems": 16,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiTool"
+            }
+          },
+          "availableItems": {
             "maxItems": 16,
             "type": "array",
             "items": {
@@ -26525,6 +26668,9 @@
                       "type": "null"
                     }
                   ]
+                },
+                "availability": {
+                  "$ref": "#/components/schemas/HarnessAvailability"
                 }
               },
               "required": ["id", "label", "status", "detail"],
@@ -27014,6 +27160,7 @@
           "settings.dashboard-removals",
           "settings.dashboard-attention",
           "updates.ui-check",
+          "updates.engine-prioritize",
           "wallet.record.save",
           "wallet.record.update",
           "wallet.record.delete",
@@ -27588,6 +27735,9 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "availability": {
+                    "$ref": "#/components/schemas/HarnessAvailability"
                   }
                 },
                 "required": ["cause", "nextAt", "rounds", "aiToolId"],
@@ -28505,6 +28655,25 @@
           }
         },
         "required": ["items", "nextCursor"],
+        "additionalProperties": false
+      },
+      "HarnessAvailability": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": ["quota", "temporary", "budget"]
+          },
+          "recheckAt": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "toolName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        },
+        "required": ["kind"],
         "additionalProperties": false
       },
       "Hostname": {
@@ -29504,6 +29673,7 @@
               "ai-tool-not-installed",
               "ai-tool-sign-in-stale",
               "update-policy-manual",
+              "engine-update-not-pending",
               "payload-too-large",
               "unsupported-media-type",
               "invalid-book",
@@ -30696,6 +30866,14 @@
                   }
                 ]
               },
+              "canPrioritize": {
+                "default": false,
+                "type": "boolean"
+              },
+              "prioritized": {
+                "default": false,
+                "type": "boolean"
+              },
               "checkedAt": {
                 "default": null,
                 "anyOf": [
@@ -30722,7 +30900,17 @@
                 ]
               }
             },
-            "required": ["status", "policy", "pinnedVersion", "availableVersion", "eligibleAt", "checkedAt", "command"],
+            "required": [
+              "status",
+              "policy",
+              "pinnedVersion",
+              "availableVersion",
+              "eligibleAt",
+              "canPrioritize",
+              "prioritized",
+              "checkedAt",
+              "command"
+            ],
             "additionalProperties": false
           },
           "ui": {

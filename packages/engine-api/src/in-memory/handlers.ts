@@ -590,7 +590,12 @@ export const HANDLERS: Handlers = {
             pinnedVersion: body.policy === 'pinned' ? body.pinnedVersion : null,
         };
         ctx.state.settings = { ...ctx.state.settings, updatePolicy };
-        ctx.state.security = { ...ctx.state.security, update: { ...ctx.state.security.update, ...updatePolicy } };
+        const { update } = ctx.state.security;
+        const changed = update.policy !== updatePolicy.policy || update.pinnedVersion !== updatePolicy.pinnedVersion;
+        ctx.state.security = {
+            ...ctx.state.security,
+            update: { ...update, ...updatePolicy, ...(changed && { canPrioritize: false, prioritized: false }) },
+        };
         return ok(updatePolicy);
     },
 

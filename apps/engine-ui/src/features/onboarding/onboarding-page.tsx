@@ -2,19 +2,23 @@ import type { AnswerOnboardingBody, ReadOnboardingPrompt, ReadOnboardingState } 
 import { Banner, BrandRobot, Button, ErrorState, RobotGuide, Skeleton, Spinner } from '@ptbk/ui';
 import type { RobotPose } from '@ptbk/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 
 import { classifyApiError, unwrap } from '../../app/api-errors';
+import { useBrowser } from '../../app/browser-context';
 import { cx } from '../../app/cx';
 import { useEngineApi } from '../../app/engine-api-context';
 import { ButtonLink } from '../../app/link';
 import { m } from '../../paraglide/messages';
 import { useDocumentTitle } from '../shell/document-title';
 import { OnboardingActivityList } from './onboarding-activity';
-import { onboardingPromptCopy } from './onboarding-copy';
+import { isProjectFinishConfirmation, onboardingPromptCopy } from './onboarding-copy';
 import type { OnboardingPromptView } from './onboarding-copy';
-import { onboardingKeys, onboardingQueryOptions } from './onboarding-queries';
+import { OnboardingHandoffProgress } from './onboarding-handoff';
+import { isHandoffInterruption, readHandoffStart, writeHandoffStart } from './onboarding-handoff-state';
+import { isSettling, ONBOARDING_POLL_MS, onboardingKeys, onboardingQueryOptions } from './onboarding-queries';
 import { PromptForm } from './prompt-form';
 import type { PromptAnswer } from './prompt-form';
 import { SetupProgressBar, SetupTimeline } from './onboarding-timeline';
@@ -91,16 +95,26 @@ export function OnboardingPage() {
     useDocumentTitle(m.onboarding_title());
     const engineApi = useEngineApi();
     const queryClient = useQueryClient();
-    const state = useQuery(onboardingQueryOptions(engineApi));
+    const navigate = useNavigate();
+    const { storage } = useBrowser();
+    const [handoff, setHandoff] = useState(() => {
+        const startedAt = readHandoffStart(storage);
+        return startedAt === null ? null : { startedAt, stopped: false };
+    });
+    const startedAt = handoff?.stopped === false ? handoff.startedAt : null;
     const openChatter = useOpenChatter();
     const [failed, setFailed] = useState(false);
-    const enginePrompt = state.data?.prompt;
-    const prompt = enginePrompt ? onboardingPromptCopy(enginePrompt) : null;
-    const titles = useStepTitles(state.data?.progress?.step, prompt?.title);
     const focus = useFocusAfterAnswer();
 
     const answer = useMutation({
-        mutationFn: async ({ prompt, submit }: { readonly prompt: ReadOnboardingPrompt; readonly submit: Submit }) => {
+        mutationFn: async ({
+            prompt,
+            submit,
+        }: {
+            readonly prompt: ReadOnboardingPrompt;
+            readonly submit: Submit;
+            readonly finishing: boolean;
+        }) => {
             const next = unwrap(
                 await engineApi.onboarding.answer(answerBody(prompt.id, submit), AbortSignal.timeout(30_000)),
             );
@@ -109,22 +123,72 @@ export function OnboardingPage() {
             await queryClient.cancelQueries({ queryKey: onboardingKeys.state });
             return next;
         },
-        onMutate: () => {
+        onMutate: async ({ finishing }) => {
             setFailed(false);
+            if (!finishing) return;
+            const confirmedAt = Date.now();
+            writeHandoffStart(storage, confirmedAt);
+            setHandoff({ startedAt: confirmedAt, stopped: false });
+            await queryClient.cancelQueries({ queryKey: onboardingKeys.state });
         },
-        onSuccess: (next) => {
+        onSuccess: (next, { finishing }) => {
             queryClient.setQueryData<ReadOnboardingState>(onboardingKeys.state, next);
+            if (finishing && next.status === 'pending') {
+                writeHandoffStart(storage, null);
+                setHandoff(null);
+            }
             focus.answered();
         },
-        onError: (error) => {
+        onError: async (error, { finishing }) => {
+            const stale = isProblem(error, 'onboarding-prompt-stale');
+            if (finishing) {
+                if (stale || isHandoffInterruption(error)) {
+                    // The engine may have accepted the answer before the connection closed. Only read its state.
+                    await queryClient.cancelQueries({ queryKey: onboardingKeys.state });
+                    await queryClient.invalidateQueries({ queryKey: onboardingKeys.state });
+                    return;
+                }
+                writeHandoffStart(storage, null);
+                setHandoff(null);
+            }
             // Another tab or the engine itself moved on: show where it is now rather than an error.
-            if (isProblem(error, 'onboarding-prompt-stale')) {
+            if (stale) {
                 void queryClient.invalidateQueries({ queryKey: onboardingKeys.state });
                 return;
             }
             setFailed(true);
         },
     });
+
+    const state = useQuery({
+        ...onboardingQueryOptions(engineApi),
+        refetchInterval: ({ state }) => {
+            if (startedAt !== null) {
+                if (answer.isPending || (state.error !== null && !isHandoffInterruption(state.error))) return false;
+                return ONBOARDING_POLL_MS;
+            }
+            return isSettling(state.data) ? ONBOARDING_POLL_MS : false;
+        },
+    });
+    const enginePrompt = state.data?.prompt;
+    const prompt = enginePrompt ? onboardingPromptCopy(enginePrompt) : null;
+    const titles = useStepTitles(state.data?.progress?.step, prompt?.title);
+    // A cached copy of the confirmation is still visible to the query while the answer goes out.
+    const returnedToPrompt =
+        startedAt !== null && state.isSuccess && state.dataUpdatedAt > startedAt && state.data.status === 'pending';
+    const finished = !answer.isPending && state.isSuccess && state.data.status === 'completed';
+    const stopped = !answer.isPending && (returnedToPrompt || (state.isError && !isHandoffInterruption(state.error)));
+    if (handoff !== null && !handoff.stopped && stopped) setHandoff({ ...handoff, stopped: true });
+    useEffect(() => {
+        if (handoff === null) return;
+        if (handoff.stopped) {
+            if (readHandoffStart(storage) === handoff.startedAt) writeHandoffStart(storage, null);
+        } else if (finished) {
+            void navigate({ to: '/', replace: true }).then(() => {
+                if (readHandoffStart(storage) === handoff.startedAt) writeHandoffStart(storage, null);
+            });
+        }
+    }, [finished, handoff, navigate, storage]);
 
     const skip = useMutation({
         mutationFn: async () => {
@@ -143,6 +207,20 @@ export function OnboardingPage() {
             }
         },
     });
+
+    if (startedAt !== null && !stopped) {
+        return (
+            <section aria-labelledby="page-title" className="mx-auto w-full max-w-xl py-2 md:py-10">
+                <OnboardingHandoffProgress
+                    startedAt={startedAt}
+                    checking={answer.isPending || state.isFetching}
+                    onCheck={() => {
+                        void state.refetch({ cancelRefetch: false });
+                    }}
+                />
+            </section>
+        );
+    }
 
     const open = state.data !== undefined && state.data.status !== 'completed';
     const progress = open ? state.data.progress : null;
@@ -184,7 +262,16 @@ export function OnboardingPage() {
                             busy={answer.isPending}
                             heading={focus.heading}
                             onSubmit={(prompt, submit) => {
-                                answer.mutate({ prompt, submit });
+                                answer.mutate({
+                                    prompt,
+                                    submit,
+                                    finishing:
+                                        !state.data.canDefer &&
+                                        submit.action === 'answer' &&
+                                        submit.answer.kind === 'confirm' &&
+                                        submit.answer.confirmed &&
+                                        isProjectFinishConfirmation(prompt),
+                                });
                             }}
                         />
                     )}
@@ -259,6 +346,7 @@ function OnboardingBody({
     readonly heading: RefObject<HTMLHeadingElement | null>;
     readonly onSubmit: (prompt: ReadOnboardingPrompt, submit: Submit) => void;
 }) {
+    const deferredChecks = state.activity.some((item) => item.availability !== undefined);
     if (state.status === 'completed') {
         return (
             <div className="flex flex-col gap-8">
@@ -267,8 +355,15 @@ function OnboardingBody({
                     <h1 ref={heading} id="page-title" tabIndex={-1} className={HEADING}>
                         {m.onboarding_done_title()}
                     </h1>
-                    <p className="text-sm text-text-muted">{m.onboarding_done_body()}</p>
+                    <p className="text-sm text-text-muted">
+                        {deferredChecks ? m.onboarding_done_deferred_body() : m.onboarding_done_body()}
+                    </p>
                 </div>
+                {deferredChecks ? (
+                    <OnboardingActivityList
+                        activity={state.activity.filter((item) => item.availability !== undefined)}
+                    />
+                ) : null}
                 <div>
                     <ButtonLink to="/" variant="primary" size="lg">
                         {m.onboarding_done_home()}
@@ -278,9 +373,8 @@ function OnboardingBody({
         );
     }
     const guide = guideFor(prompt);
-    // While a prompt waits, the work before it stays in view only when something failed, e.g. a harness that did not
-    // install while setup goes on with another one.
-    const keptActivity = prompt !== null && state.activity.some((item) => item.status === 'failed');
+    // While a prompt waits, retain failures and deferred checks: setup can move on without losing that explanation.
+    const keptActivity = prompt !== null && (deferredChecks || state.activity.some((item) => item.status === 'failed'));
     return (
         <div className="flex flex-col gap-8">
             <RobotGuide pose={guide.pose}>{guide.line}</RobotGuide>

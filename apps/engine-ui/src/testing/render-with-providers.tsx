@@ -33,6 +33,8 @@ import { createTestEngineApi, TEST_NOW } from './test-engine-api';
 export interface RenderWithProvidersOptions {
     /** The URL to start at; defaults to `/`. */
     readonly path?: string;
+    /** The engine's origin, overriding the default test origin. */
+    readonly origin?: string;
     /** The step-up's window; without it the step-up takes the full-page round trip, as with a blocked popup. */
     readonly popups?: StepUpPopups;
     /** Live browser channels, e.g. `inMemoryLiveChannels()` bound to the test's engine. */
@@ -104,7 +106,7 @@ export function renderWithProviders(options: RenderWithProvidersOptions = {}): R
         { engineApi, queryClient, features: options.features ?? FEATURES },
         { history: createMemoryHistory({ initialEntries: [options.path ?? '/'] }), matchMedia: media.matchMedia },
     );
-    const location = createFakeLocation(options.path ?? '/');
+    const location = createFakeLocation(options.path ?? '/', options.origin);
     const fetch = vi.fn<typeof globalThis.fetch>(
         options.fetch ?? (() => Promise.resolve(new Response(null, { status: 200 }))),
     );

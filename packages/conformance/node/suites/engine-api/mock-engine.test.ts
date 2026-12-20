@@ -69,7 +69,8 @@ async function runAgainstMock(
             `MOCK_SCENARIO=small-team MOCK_SEED=1 MOCK_VOICE=${voice} ` +
                 `MOCK_WALLET_DESKTOP=${voice === 'enabled' ? 'available' : 'disabled'} ` +
                 'MOCK_CAPABILITIES=runs,tasks,files,chat-attachments,triggers,integrations,test-chat,access-requests,file-scanning,' +
-                'members,member-profile,api-tokens,audit,book-editor,agent-management,onboarding,wallet,ai-tools,updates,notifications,project-brief',
+                'members,member-profile,api-tokens,audit,book-editor,agent-management,onboarding,wallet,ai-tools,updates,' +
+                'engine-update-priority,notifications,project-brief',
         ),
         suites: [ENGINE_API_PLATFORM_SUITE],
         targets,

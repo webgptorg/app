@@ -24,6 +24,11 @@ Each entry has this shape. Platform authors: add yours at the top of the list, o
 - **Redo:** what the engine's agent must change, re-run or drop; "nothing" if it is inert.
 ```
 
+### 2026-12-19: Temporary harness availability
+
+- **Changed:** optional `availability` on `AiTool`, `OnboardingActivity` and `ChatRecheck` reports `quota`, `temporary` or `budget` (and optionally a planned `recheckAt` and a `toolName`). This is additive within existing versions; see [Temporary availability](ai-tools.md#temporary-availability).
+- **Redo:** distinguish a configured harness's temporary unavailability from a real credential or installation failure; continue setup and work with other permitted tools, schedule rechecks on the engine, and keep `ChatRecheck.aiToolId` exclusively for a sign-in requirement. Never echo credentials.
+
 ### 2026-12-10: Chat attachments
 
 - **Changed:** optional `chat-attachments@1`. The `/chats/{chatId}/messages` body accepts `fileIds` alongside text and saved messages report their `attachments`. The API version stays 1.15.0. See [Chat attachments](engine-api.md#chat-attachments) for upload, permissions, compatibility and failure cases.
@@ -132,6 +137,11 @@ The engine orders choices and may send `featured: false` for secondary integrati
   - **AT-14** Two projects of one OS user: signing one in or out does not change the other (each its own profile), and concurrent turns in both no longer race on token refresh.
   - **AT-15** On a Hetzner box: expire the Claude sign-in, send a chat message; the turn fails with `recheck.aiToolId: 'claude-code'`, the UI's "Sign in again" completes the sign-in in the browser, and the waiting recheck answers. No SSH involved.
   - **AT-16** Same box: switch Claude Code to an API key from Settings › AI tools, then back to the account, with the chat working after each switch.
+
+### Prioritize an engine update (`engine-update-priority@1`)
+
+- **Changed:** `GET /security` can report `update.canPrioritize` and `update.prioritized`; `POST /updates/engine/prioritize` uses `settings.manage` and the selected version to prioritize a pending release. See [updates.md](updates.md).
+- **Engine:** advertise this capability independently of the UI loader, keep the update policy and restart checks in force, and publish `updates.changed` when priority changes. A stale release request returns 409 `engine-update-not-pending`.
 
 ### 2026-11-24: Updates (updates@1) and the missing periodic UI check
 

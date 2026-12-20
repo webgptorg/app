@@ -35,6 +35,7 @@ import {
     ClientInfo,
     DashboardUserId,
     FolderId,
+    HarnessAvailability,
     MemberId,
     OpaqueId,
     OrgId,
@@ -342,6 +343,7 @@ export interface InMemorySeedChat {
         readonly author?: ParticipantRef;
         /** The AI tool the failure needs signed in again (`ai-tool-sign-in-required`). */
         readonly aiToolId?: string;
+        readonly availability?: Unbranded<HarnessAvailability>;
     };
 }
 
@@ -1488,6 +1490,7 @@ const AUDITED: Partial<Record<EngineApiRouteId, AuditRule>> = {
     updateSettings: { action: 'settings.update', kind: null },
     setUpdatePolicy: { action: 'settings.update-policy', kind: null },
     checkForUiUpdate: { action: 'updates.ui-check', kind: null },
+    prioritizeEngineUpdate: { action: 'updates.engine-prioritize', kind: null },
     revokePasskey: { action: 'passkey.revoke', kind: 'passkey', param: 'passkeyId' },
     revokeSession: { action: 'session.revoke', kind: 'session', param: 'sessionId' },
     revokeMyPasskey: { action: 'passkey.revoke', kind: 'passkey', param: 'passkeyId' },
@@ -1928,6 +1931,9 @@ function replayChat(ctx: EngineContext, seed: InMemorySeedChat): ChatRecord {
             author: ParticipantRef.parse(author),
             prompt: lastUserMessage(clock, record),
             aiToolId: seed.recheck.aiToolId === undefined ? null : AiToolId.parse(seed.recheck.aiToolId),
+            ...(seed.recheck.availability === undefined
+                ? {}
+                : { availability: HarnessAvailability.parse(seed.recheck.availability) }),
         };
     }
     if (record.placeholderTitle && record.title === '') {

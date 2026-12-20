@@ -866,6 +866,29 @@ describe('channel version 2', () => {
     });
 });
 
+describe('channel version 3', () => {
+    it('refuses clipboard for watchers or stale frames, without retaining content in the simulator', async () => {
+        const world = setup();
+        const tab = world.agentTab();
+        const watching = await watch(world, world.watcher, tab.id);
+        const owned = await control(world, tab.id);
+        const watcher = world.join(world.watcher, watching.id, [3, 2, 1]);
+        const viewer = world.join(world.owner, owned.id, [3, 2, 1]);
+        const frame = viewer.frames.at(-1)?.seq;
+        const text = 'fixture\nžluťoučký';
+        viewer.send({ type: 'clipboard', action: 'paste', id: 1, frame, text });
+        expect(viewer.messages.at(-1)).toEqual({ type: 'clipboard-result', id: 1, status: 'blocked' });
+        viewer.send({ type: 'frame-ack', seq: frame });
+        viewer.send({ type: 'clipboard', action: 'paste', id: 2, frame, text });
+        expect(viewer.messages.at(-1)).toEqual({ type: 'clipboard-result', id: 2, status: 'unavailable' });
+        const watchingFrame = watcher.frames.at(-1)?.seq;
+        watcher.send({ type: 'frame-ack', seq: watchingFrame });
+        watcher.send({ type: 'clipboard', action: 'copy', id: 3, frame: watchingFrame });
+        expect(watcher.messages.at(-1)).toEqual({ type: 'clipboard-result', id: 3, status: 'blocked' });
+        expect(JSON.stringify([...viewer.messages, ...watcher.messages])).not.toContain('žluťoučký');
+    });
+});
+
 describe('control', () => {
     it('is exclusive, pauses the agent and replays the controller’s input', async () => {
         const world = setup();

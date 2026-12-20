@@ -478,9 +478,10 @@ export interface EngineApiClient {
         discuss(body: Body<'discussProjectBrief'>, signal: AbortSignal): Result<'discussProjectBrief'>;
     };
 
-    /** `updates@1`: the UI loader's normal check, run now; its result, or why it did not run. */
+    /** `updates@1` checks for the app bundle; `engine-update-priority@1` prioritizes a queued engine release. */
     readonly updates: {
         checkUi(signal: AbortSignal): Result<'checkForUiUpdate'>;
+        prioritizeEngine(version: string, signal: AbortSignal): Result<'prioritizeEngineUpdate'>;
     };
     /** `notifications@1`: the caller's own inbox. */
     readonly notifications: {
@@ -715,7 +716,10 @@ export function createEngineApiClient(transport: EngineApiTransport): EngineApiC
             refresh: (signal) => call(R.refreshProjectBrief, {}, signal),
             discuss: (body, signal) => call(R.discussProjectBrief, { body }, signal),
         },
-        updates: { checkUi: (signal) => call(R.checkForUiUpdate, {}, signal) },
+        updates: {
+            checkUi: (signal) => call(R.checkForUiUpdate, {}, signal),
+            prioritizeEngine: (version, signal) => call(R.prioritizeEngineUpdate, { body: { version } }, signal),
+        },
         notifications: {
             list: (query, signal) => call(R.listMyNotifications, { query }, signal),
             counts: (signal) => call(R.getMyNotificationCounts, {}, signal),

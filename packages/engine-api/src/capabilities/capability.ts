@@ -88,6 +88,8 @@ export const KNOWN_CAPABILITIES = {
      * normal UI check early. Without it those fields are `null` and the UI offers no "Check now".
      */
     updates: { id: 'updates', version: 1 },
+    /** Prioritizes an eligible engine update independently of the signed UI loader. */
+    engineUpdatePriority: { id: 'engine-update-priority', version: 1 },
     /**
      * The engine's inbox (ADR 0027): items with their content for each member, unseen counts, and the owner's switch
      * for sending those counts in the heartbeat. Without it the UI shows no inbox and the heartbeat no `attention`.

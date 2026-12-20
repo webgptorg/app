@@ -44,7 +44,7 @@ The link URL, `https://<dashboard host>/link#<link code>`, names the dashboard a
 
 ## Requirements
 
-- **Host:** on macOS and Linux, use Bash or zsh and curl. The local installer supplies compatible Git, Node.js and npm as needed. Its Node.js downloads support x64 and arm64. Windows PowerShell supports x64 and ARM64 and supplies missing prerequisites under the current Windows account. The dedicated VPS installer supports Ubuntu 24.04 x86-64 with systemd and root/sudo access. Existing Docker deployments keep their own prerequisites.
+- **Host:** on macOS and Linux, use Bash or zsh and curl. The local installer supplies compatible Git, Node.js and npm as needed. Its Node.js downloads support x64 and arm64. On Windows x64 and ARM64, PowerShell and Git Bash use the same per-user installer. The dedicated VPS installer supports Ubuntu 24.04 x86-64 with systemd and root/sudo access. Existing Docker deployments keep their own prerequisites.
 - **Resources:** the engine team sets the minimum and the installer checks it. Agents running coding CLIs and a headless browser need memory; state the number in the installer's preflight, not only in docs.
 - **Network:** outbound HTTPS (TCP 443) only. Nothing inbound, no public IP, no open port. See [Networking](#networking).
 - **Clock:** synchronised (NTP). Heartbeats are refused more than 2 minutes off, and certificates need the right time.
@@ -61,14 +61,18 @@ curl -fsSL https://app.ptbk.io/install-server.sh | PTBK_LINK=<code> bash   # Ubu
 ```
 
 ```powershell
-$env:PTBK_LINK='<code>'; irm https://app.ptbk.io/install.ps1 | iex       # Windows
+$env:PTBK_LINK='<code>'; irm 'https://app.ptbk.io/install.ps1' | iex     # Windows PowerShell
+```
+
+```bash
+PTBK_LINK='<code>' powershell.exe -NoProfile -Command "iex (irm 'https://app.ptbk.io/install.ps1' -ErrorAction Stop)" # Windows Git Bash
 ```
 
 App serves each script with the exact published release it selects at that moment, the same way it does when it issues a link.
 
 ### Engine-first setup
 
-On macOS or Linux, copy the Bash command from **macOS / Linux**. The script prepares prerequisites under the local user account. It asks before installing Git or Alpine packages as administrator, and on Linux with systemd before enabling linger, so the project starts again after a reboot without you logging in. Approve the macOS developer tools dialog if it opens. On Windows, paste the command from **Windows PowerShell**. It prepares Git, Node.js and npm under your account, installs the exact CLI and pairs the project in that console. For the native setup wizard, use the download and pairing command in **Windows EXE**.
+On macOS or Linux, copy the Bash command from **macOS / Linux**. The script prepares prerequisites under the local user account. It asks before installing Git or Alpine packages as administrator, and on Linux with systemd before enabling linger, so the project starts again after a reboot without you logging in. Approve the macOS developer tools dialog if it opens. On Windows, copy the command for **Windows PowerShell** or **Windows Git Bash**. Both prepare Git, Node.js and npm under your account and pair with the selected CLI. The two `ptbk` launchers in `%LOCALAPPDATA%\Promptbook\terminal\bin` share the verified CLI and Node.js. Open a new terminal to use them from either shell. For the native setup wizard, use the download and pairing command in **Windows EXE**.
 
 The commands work outside a project and stop after installation/version failure. The engine chooses its standard projects home, reserves an identity and private draft, starts and pairs before requesting an agenda. Repeating the same pairing resumes that draft or reports the completed project; another pairing gets another engine. No `mkdir`, `cd`, fixed agenda, local/global question or second `connect` is part of new-engine setup.
 
@@ -76,7 +80,7 @@ The engine prints the owner setup link locally (optionally QR/open). It is disti
 
 For a clean VPS, the script downloads the reviewed immutable Ubuntu bootstrap, verifies its SHA-256, then passes the App URL through `--prepare-only --link-stdin` with `--version`. Sudo prepares the system; the engine and AI credentials belong to `promptbook`. The engine prints its setup link outside the install log. Stdin avoids sudo arguments but does not erase a pasted command from shell history.
 
-AI prompts must use the current pairing code and this flow rather than creating an unrelated project from a generic website prompt. Preserve supported dependencies, sign-ins, data, native tool approvals and SSH host verification; do not buy a server. The default PowerShell command pairs in the same session. When installing the EXE manually, open a fresh PowerShell and copy the pairing command from its tab.
+AI prompts must use the current pairing code and this flow rather than creating an unrelated project from a generic website prompt. Preserve supported dependencies, sign-ins, data, native tool approvals and SSH host verification; do not buy a server. Both Windows terminal commands pair as part of setup. When installing the EXE manually, open a fresh PowerShell and copy the pairing command from its tab.
 
 A working relay alone is not a usable signed UI. Configure the approved release mirror and trust policy (a [staging build](ui-loader.md#staging-builds) embeds both); inspect the authenticated security response's UI version, bundle hash, release-log index and last update outcome. The loader refuses unsigned/incompatible/revoked bundles and does not serve a cached bundle without a trust policy. Never bypass these checks to make the installer appear complete.
 

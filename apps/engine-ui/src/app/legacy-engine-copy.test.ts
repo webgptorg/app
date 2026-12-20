@@ -24,6 +24,9 @@ describe('engine copy in Czech', () => {
         expect(taskConditionCopy({ kind: 'dependency', met: false, text: 'Ship beta: pending' })).toBe(
             'Ship beta: Ještě není hotovo',
         );
+        expect(taskCopy('Router is assigning routing ({Ship beta}).')).toBe(
+            'Router vybírá agenta nebo model ({Ship beta}).',
+        );
         expect(taskCopy('Waiting for my colleague.')).toBe('Waiting for my colleague.');
         await setLocale('en', { reload: false });
         expect(taskCopy(reason)).toBe(reason);

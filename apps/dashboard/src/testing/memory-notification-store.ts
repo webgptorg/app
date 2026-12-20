@@ -111,6 +111,35 @@ export function createMemoryNotificationStore(): MemoryNotificationStore {
                     .sort((a, b) => (a.dueAt ?? 0) - (b.dueAt ?? 0) || a.id.localeCompare(b.id))
                     .slice(0, limit),
             ),
+        claimStatusWindow({ orgId, userId, variant, start, end, now, retryAt }) {
+            const wave = rows
+                .filter(isOpen)
+                .filter(
+                    (row) =>
+                        row.orgId === orgId &&
+                        row.userId === userId &&
+                        row.kind === 'project-status' &&
+                        row.variant === variant &&
+                        row.dueAt !== null &&
+                        row.dueAt >= start &&
+                        row.dueAt <= end,
+                );
+            if (wave.some((row) => row.dueAt !== null && row.dueAt > now)) return Promise.resolve([]);
+            for (const row of wave) replace(row.id, (current) => ({ ...current, dueAt: retryAt }));
+            return Promise.resolve(wave.map((row) => ({ ...row, dueAt: retryAt })));
+        },
+        pendingStatusIds(ids, retryAt) {
+            const claimed = new Set(ids);
+            return Promise.resolve(
+                new Set(
+                    rows
+                        .filter(
+                            (row) => isOpen(row) && row.seenAt === null && row.dueAt === retryAt && claimed.has(row.id),
+                        )
+                        .map((row) => row.id),
+                ),
+            );
+        },
         lastEmailedAt(orgId, userId, engineId) {
             const times = rows
                 .filter((row) => row.orgId === orgId && row.userId === userId && row.engineId === engineId)

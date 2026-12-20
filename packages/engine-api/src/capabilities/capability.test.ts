@@ -82,6 +82,7 @@ describe('supports', () => {
             'voice-output@1',
             'ai-tools@1',
             'updates@1',
+            'engine-update-priority@1',
             'notifications@1',
             'project-brief@1',
         ]);

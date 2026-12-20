@@ -1,0 +1,43 @@
+name: Renew staging UI revocations
+
+on:
+  schedule:
+    - cron: '27 5 * * *'
+  workflow_dispatch: {}
+
+permissions: {}
+concurrency:
+  group: ui-staging-revocations
+  cancel-in-progress: false
+
+jobs:
+  renew:
+    if: >-
+      github.repository == 'webgptorg/app' && github.ref == 'refs/heads/main' &&
+      vars.UI_STAGING_AUTO == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: ui-staging
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: bun install --frozen-lockfile
+      - name: Verify and conditionally renew the current list in place
+        env:
+          UI_RELEASE_KEY: ${{ secrets.UI_STAGING_RELEASE_KEY }}
+          R2_ENDPOINT: ${{ vars.UI_STAGING_R2_ENDPOINT }}
+          R2_BUCKET: ${{ vars.UI_STAGING_R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.UI_STAGING_R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.UI_STAGING_R2_SECRET_ACCESS_KEY }}
+        run: bash scripts/ui-staging-revocations.sh

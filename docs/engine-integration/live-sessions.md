@@ -130,9 +130,9 @@ No `chrome://`, `about:`, `devtools:`, extension, `file:` or `view-source:` page
 
 ### Input is input, not code
 
-The browser sends pointer, wheel and key events in tab coordinates. The engine replays them with the browser's input API (CDP `Input.dispatchMouseEvent`, `Input.dispatchKeyEvent`). No JavaScript, CDP commands, clipboard, file chooser or downloads from the client. Keys are a closed set of named keys or one printable character, with Shift as the only modifier, so no shortcut can reach the clipboard, print, save, devtools or a new tab. A file chooser or download the page itself opens is cancelled by the engine while a human controls the tab.
+The browser sends pointer, wheel and key events in tab coordinates. The engine replays them with the browser's input API (CDP `Input.dispatchMouseEvent`, `Input.dispatchKeyEvent`). No JavaScript, CDP commands, file chooser or downloads from the client. Before v3 there is no clipboard transfer; v3 uses only the explicit text command below. Keys are a closed set of named keys or one printable character, with Shift as the only modifier, so no shortcut can reach the clipboard, print, save, devtools or a new tab. A file chooser or download the page itself opens is cancelled by the engine while a human controls the tab.
 
-A controller on channel version 2 may submit an HTTPS address to an origin its session already allows, including to return to a permitted origin when the current page is hidden. Back, forward and reload are accepted only when the current page and destination are both permitted. This does not allow access to browser-internal or secret pages and cannot extend the engine's allowlist. Reject user information in the submitted URL, never echo it, and never persist or log it. The engine reports only the current origin and whether back or forward is available.
+A controller on channel version 2 or later may submit an HTTPS address to an origin its session already allows, including to return to a permitted origin when the current page is hidden. Back, forward and reload are accepted only when the current page and destination are both permitted. This does not allow access to browser-internal or secret pages and cannot extend the engine's allowlist. Reject user information in the submitted URL, never echo it, and never persist or log it. The engine reports only the current origin and whether back or forward is available.
 
 ### Audit
 
@@ -153,7 +153,9 @@ Every open, control change, hand-back, end, attach and refusal goes to the audit
 
 ### Control messages
 
-Text messages are JSON objects with a `type`, at most `MAX_LIVE_CONTROL_MESSAGE_BYTES` (4 KiB). The engine parses what the browser sends strictly for the negotiated channel version (`LiveClientMessage`, `parseLiveClientMessage`): anything unknown, malformed or too large ends the channel with `end { reason: 'protocol-error' }` and close code 1008. The browser reads what the engine sends tolerantly (`readLiveEngineMessage`): unknown types are skipped, unknown fields stripped, unknown enum values read as `unknown`. A client that supports version 2 offers `[2, 1]`, and uses the version selected by `hello`.
+Clipboard in v3 is plain text only, on explicit Ctrl/Cmd+C or Ctrl/Cmd+V while the remote canvas has focus (the virtual address field remains local). The client sends `clipboard { action: 'copy' | 'paste', id, frame, text? }` (text is required only for paste); the engine replies `clipboard-result { id, status: 'ok' | 'blocked' | 'unavailable' | 'too-large', text? }` to that same attachment. It must recheck the controlling grant, visibility, acknowledged frame, document and channel generation; no copy from password fields or protected pages, no agent/tool access, history, audit or telemetry content. Both directions retain the 4 KiB serialized UTF-8 envelope limit; oversized content is refused, never silently truncated. A timeout, detach, hiding, navigation, end or loss of control cancels the pending local transfer. No relay or CSP changes.
+
+Text messages are JSON objects with a `type`, at most `MAX_LIVE_CONTROL_MESSAGE_BYTES` (4 KiB). The engine parses what the browser sends strictly for the negotiated channel version (`LiveClientMessage`, `parseLiveClientMessage`): anything unknown, malformed or too large ends the channel with `end { reason: 'protocol-error' }` and close code 1008. The browser reads what the engine sends tolerantly (`readLiveEngineMessage`): unknown types are skipped, unknown fields stripped, unknown enum values read as `unknown`. A client that supports version 3 offers `[3, 2, 1]`, and uses the version selected by `hello`. Version 3 retains all v2 navigation, resize and frame-bound input behavior.
 
 Browser to engine:
 
@@ -186,7 +188,7 @@ Engine to browser:
 - `{ kind: 'wheel', x, y, deltaX, deltaY }`, deltas within ±10,000
 - `{ kind: 'key', action: 'down' | 'up', key, shift }`, `key` one of `LIVE_NAMED_KEYS` (Enter, Tab, Backspace, Delete, Escape, the arrows, Home, End, PageUp, PageDown) or exactly one printable character
 
-In version 2 the controller's visible `view` can also resize the tab, bounded to 3,840 × 2,400 CSS px. Watchers cannot resize it. Before applying input, the engine verifies that the referenced frame was recently acknowledged and represents the current document and viewport. Otherwise it returns `input-refused { reason: 'blocked' }` instead of replaying the input over a different page or layout.
+Starting in version 2 the controller's visible `view` can also resize the tab, bounded to 3,840 × 2,400 CSS px. Watchers cannot resize it. Before applying input, the engine verifies that the referenced frame was recently acknowledged and represents the current document and viewport. Otherwise it returns `input-refused { reason: 'blocked' }` instead of replaying the input over a different page or layout.
 
 More than `MAX_LIVE_INPUT_PER_S` (120) input events and navigation commands combined in a second ends the channel with `protocol-error`. The browser coalesces pointer moves to one per animation frame.
 

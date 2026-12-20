@@ -29,8 +29,9 @@ export const aiToolKeys = {
 export function aiToolsQueryOptions(engineApi: EngineApiClient) {
     return queryOptions({
         queryKey: aiToolKeys.list(),
-        queryFn: async ({ signal }) => unwrap(await engineApi.aiTools.list(signal)).items,
-        refetchInterval: (query) => (query.state.data?.some(({ checking }) => checking) ? AI_TOOLS_POLL_MS : false),
+        queryFn: async ({ signal }) => unwrap(await engineApi.aiTools.list(signal)),
+        refetchInterval: (query) =>
+            query.state.data?.items.some(({ checking }) => checking) ? AI_TOOLS_POLL_MS : false,
     });
 }
 

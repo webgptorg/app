@@ -138,6 +138,52 @@ export function createD1NotificationStore(db: Database): NotificationStore {
             return rows.map(toRecord);
         },
 
+        async claimStatusWindow({ orgId, userId, variant, start, end, now, retryAt }) {
+            const scope = and(
+                open,
+                eq(notifications.orgId, orgId),
+                eq(notifications.userId, userId),
+                eq(notifications.kind, 'project-status'),
+                eq(notifications.variant, variant),
+                gt(notifications.dueAt, start - 1),
+                lte(notifications.dueAt, end),
+            );
+            if (end > now) {
+                const future = await db
+                    .select({ id: notifications.id })
+                    .from(notifications)
+                    .where(and(scope, gt(notifications.dueAt, now)))
+                    .limit(1)
+                    .get();
+                if (future !== undefined) return [];
+            }
+            // UPDATE RETURNING admits each row to only one worker. The lease expires without a cleanup job.
+            const claimed = await db
+                .update(notifications)
+                .set({ dueAt: retryAt })
+                .where(and(scope, lte(notifications.dueAt, now)))
+                .returning();
+            return claimed.map(toRecord);
+        },
+        async pendingStatusIds(ids, retryAt) {
+            const pending = new Set<(typeof ids)[number]>();
+            for (const part of chunks(ids)) {
+                const matches = await db
+                    .select({ id: notifications.id })
+                    .from(notifications)
+                    .where(
+                        and(
+                            open,
+                            isNull(notifications.seenAt),
+                            eq(notifications.dueAt, retryAt),
+                            inArray(notifications.id, part),
+                        ),
+                    )
+                    .all();
+                for (const row of matches) pending.add(notificationIdSchema.parse(row.id));
+            }
+            return pending;
+        },
         async lastEmailedAt(orgId, userId, engineId) {
             const row = await db
                 .select({ at: max(notifications.emailedAt) })

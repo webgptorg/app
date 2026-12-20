@@ -1,6 +1,8 @@
 import {
     decodeLiveMedia,
     LIVE_CHANNEL_VERSIONS,
+    LIVE_CLIPBOARD_CHANNEL_VERSION,
+    MAX_LIVE_CONTROL_MESSAGE_BYTES,
     LIVE_NAVIGATION_CHANNEL_VERSION,
     MAX_LIVE_COORDINATE,
     readLiveEngineMessage,
@@ -8,6 +10,8 @@ import {
 import type {
     EngineApiClient,
     LiveClientMessage,
+    LiveClipboardCommand,
+    LiveClipboardResult,
     LiveInputEventV2,
     LiveMedia,
     LiveNavigationCommand,
@@ -95,6 +99,12 @@ export interface LiveSession {
      * under the input rate limit.
      */
     readonly input: (event: LiveInputEventV2, essential: boolean) => boolean;
+    /** Starts a one-shot transfer tied to this displayed document and the focused viewer. */
+    readonly clipboard: (
+        action: 'copy' | 'paste',
+        readText: () => Promise<string>,
+        signal: AbortSignal,
+    ) => Promise<LiveClipboardResult>;
     readonly navigate: (command: LiveNavigationCommand) => boolean;
     /** The engine answered a control change or a read for this session. */
     readonly update: (session: ReadBrowserSession) => void;
@@ -171,9 +181,19 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
     }
     let queued: PendingFrame | null = null;
     let disposed = false;
+    let clipboardId = 0;
+    let clipboardEpoch = 0;
+    let pendingClipboard: { id: number; complete: (result: LiveClipboardResult) => void } | null = null;
 
     const set = (change: Partial<LiveView>) => {
         view = { ...view, ...change };
+        if (
+            view.mode !== 'controlling' ||
+            view.connection !== 'open' ||
+            view.blocked !== null ||
+            view.endReason !== null
+        )
+            cancelClipboard();
         for (const listener of [...listeners]) listener();
     };
     const send = (message: LiveClientMessage) => {
@@ -192,7 +212,14 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
         if (of === generation) send({ type: 'frame-ack', seq });
     };
 
+    const cancelClipboard = () => {
+        clipboardEpoch += 1;
+        if (pendingClipboard !== null)
+            pendingClipboard.complete({ type: 'clipboard-result', id: pendingClipboard.id, status: 'blocked' });
+    };
+
     const closeChannel = () => {
+        cancelClipboard();
         generation += 1;
         const open = connection;
         connection = null;
@@ -275,12 +302,16 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
             case 'hello':
                 set({ version: message.version });
                 return;
+            case 'clipboard-result':
+                if (pendingClipboard?.id === message.id) pendingClipboard.complete(message);
+                return;
             case 'input-refused':
                 return;
             case 'state':
                 set({ mode: message.mode, agent: message.agent, others: message.others, viewport: message.viewport });
                 return;
             case 'navigated':
+                cancelClipboard();
                 pageGeneration += 1;
                 shownFrame = null;
                 drawer?.clear();
@@ -299,6 +330,7 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
                 set({ navigationRefused: message.reason });
                 return;
             case 'blocked':
+                cancelClipboard();
                 pageGeneration += 1;
                 shownFrame = null;
                 drawer?.clear();
@@ -401,6 +433,7 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
             return () => {
                 if (drawer !== target) return;
                 drawer = null;
+                cancelClipboard();
                 shownFrame = null;
                 if (view.hasFrame) set({ hasFrame: false, frameViewport: null });
                 sendView();
@@ -415,12 +448,13 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
         setPageVisible: (visible) => {
             if (visible === pageVisible) return;
             pageVisible = visible;
+            if (!visible) cancelClipboard();
             sendView();
         },
         input: (event, essential) => {
             if (view.mode !== 'controlling' || view.blocked !== null || view.connection !== 'open') return false;
             if (view.endReason !== null || view.version === null) return false;
-            if (view.version === LIVE_NAVIGATION_CHANNEL_VERSION) {
+            if (view.version >= LIVE_NAVIGATION_CHANNEL_VERSION) {
                 if (shownFrame === null || !budget(essential)) return false;
                 send({ type: 'input', frame: shownFrame, event });
             } else {
@@ -430,8 +464,63 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
             }
             return true;
         },
+        clipboard: async (action, readText, signal) => {
+            clipboardId = (clipboardId % 0xffffffff) + 1;
+            const id = clipboardId;
+            const result = (status: LiveClipboardResult['status']): LiveClipboardResult => ({
+                type: 'clipboard-result',
+                id,
+                status,
+            });
+            const frame = shownFrame;
+            const channelGeneration = generation;
+            const documentGeneration = pageGeneration;
+            const transferEpoch = clipboardEpoch;
+            const current = () =>
+                !disposed &&
+                !signal.aborted &&
+                pageVisible &&
+                drawer !== null &&
+                view.mode === 'controlling' &&
+                view.blocked === null &&
+                view.connection === 'open' &&
+                view.endReason === null &&
+                view.version === LIVE_CLIPBOARD_CHANNEL_VERSION &&
+                channelGeneration === generation &&
+                documentGeneration === pageGeneration &&
+                transferEpoch === clipboardEpoch;
+            if (view.version !== LIVE_CLIPBOARD_CHANNEL_VERSION) return result('unavailable');
+            const hasPendingClipboard = () => pendingClipboard !== null;
+            if (frame === null || !current() || hasPendingClipboard()) return result('blocked');
+            // Read only in the originating keyboard gesture, never when the connection starts.
+            const text = action === 'paste' ? await readText() : undefined;
+            if (!current() || hasPendingClipboard() || id !== clipboardId || !budget(true)) return result('blocked');
+            const command: LiveClipboardCommand =
+                action === 'paste'
+                    ? { type: 'clipboard', action, id, frame, text: text ?? '' }
+                    : { type: 'clipboard', action, id, frame };
+            if (new TextEncoder().encode(JSON.stringify(command)).byteLength > MAX_LIVE_CONTROL_MESSAGE_BYTES)
+                return result('too-large');
+            return new Promise<LiveClipboardResult>((resolve) => {
+                const complete = (response: LiveClipboardResult) => {
+                    clearTimeout(timeout);
+                    signal.removeEventListener('abort', abort);
+                    if (pendingClipboard?.id === id) pendingClipboard = null;
+                    resolve(current() ? response : result('blocked'));
+                };
+                const abort = () => {
+                    complete(result('blocked'));
+                };
+                const timeout = setTimeout(() => {
+                    complete(result('unavailable'));
+                }, 5_000);
+                pendingClipboard = { id, complete };
+                signal.addEventListener('abort', abort, { once: true });
+                send(command);
+            });
+        },
         navigate: (command) => {
-            if (view.version !== LIVE_NAVIGATION_CHANNEL_VERSION || view.mode !== 'controlling') return false;
+            if ((view.version ?? 0) < LIVE_NAVIGATION_CHANNEL_VERSION || view.mode !== 'controlling') return false;
             if (view.connection !== 'open' || view.endReason !== null || !budget(true)) return false;
             if (view.navigationRefused !== null) set({ navigationRefused: null });
             send(command);

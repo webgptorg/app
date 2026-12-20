@@ -13,7 +13,15 @@ describe('the staging trust policy', () => {
             repositoryId: '1411959168',
             workflowPath: '.github/workflows/ui-release.yml',
         });
-        expect(policy.releaseKeys).toHaveLength(1);
+    });
+
+    it('trusts the original staging release key and the second, independent one', async () => {
+        const policy = await readTrustPolicy(STAGING_POLICY_FILE);
+        // Engines in the field and every published release depend on the first key: adding one must not drop it.
+        expect(policy.releaseKeys).toEqual([
+            { publicKey: '2yvEnNV41TFH_fqDTZusRBwNtJA7AyAw6OPgO5aYTkM' },
+            { publicKey: 'jdAa5svnTBpS_-e69yKAsGgF_vlI870_E_t04VrWZ4o' },
+        ]);
     });
 
     it('is a staging profile whose releases install 5 minutes after publishing', async () => {

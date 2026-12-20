@@ -153,7 +153,7 @@ main() {
     unset PTBK_LINK
     [[ "$code" =~ ^[a-z2-7]{25}[aeimquy4]$ ]] || fail 'Set PTBK_LINK to the pairing code shown in Promptbook App.'
     link="__PTBK_ORIGIN__/link#$code"
-    case "$(uname -s)" in Darwin) platform=darwin ;; Linux) platform=linux ;; *) fail 'Use the Windows PowerShell command on Windows.' ;; esac
+    case "$(uname -s)" in Darwin) platform=darwin ;; Linux) platform=linux ;; *) fail 'On Windows, use the Windows PowerShell or Windows Git Bash command from Promptbook App.' ;; esac
     prepare_git
     # Only a CLI in our own prefix is reused. Any other `ptbk` on PATH may be a wrapper that runs as someone else.
     root="$HOME/.local/share/promptbook"
