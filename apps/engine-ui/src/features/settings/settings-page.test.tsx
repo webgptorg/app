@@ -105,6 +105,21 @@ describe('settings: updates', { timeout: TIMEOUT_MS }, () => {
         expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull();
     });
 
+    it('explains why an automatic engine update waits and whether new work can start', async () => {
+        const { engine } = renderSettings();
+        const { update } = engine.controller.updateSecurity({});
+        engine.controller.updateSecurity({
+            update: {
+                ...update,
+                status: 'pending',
+                availableVersion: '1.1.0',
+                progress: { reason: 'draining', since: TEST_NOW.toISOString(), activeWork: 2 },
+            },
+        });
+        await screen.findByText('Active work is finishing. New requests remain queued.');
+        expect(within(updatesCard()).getByText('1.1.0')).toBeDefined();
+    });
+
     it('shows the running version and changes the policy', async () => {
         const { user, container } = renderSettings();
         await screen.findByRole('combobox', { name: 'Policy' });
@@ -318,7 +333,7 @@ describe('settings: app updates (updates@1)', { timeout: TIMEOUT_MS }, () => {
         });
         expect(await screen.findByText('npm install --global ptbk@1.1.0')).toBeDefined();
         expect(screen.getByRole('button', { name: 'Copy update command' })).toBeDefined();
-        expect(screen.getByText(/Run this in the project folder/)).toBeDefined();
+        expect(screen.getByText(/For a one-time update request/)).toBeDefined();
         expect(screen.getByText('The project now serves version 1.2.0. Reload this page to use it.')).toBeDefined();
         expect(within(updatesCard()).getByRole('button', { name: 'Reload' })).toBeDefined();
     });

@@ -616,11 +616,10 @@ describe('home', { timeout: TIMEOUT_MS }, () => {
 
     it('shows the update banner when GET /security says one is available', async () => {
         const engine = createHomeEngine();
-        const current = await engine.client.security.get(AbortSignal.timeout(1000));
-        if (current.kind !== 'ok') throw new Error('no security overview');
+        const current = engine.controller.updateSecurity({});
         engine.controller.updateSecurity({
             update: {
-                ...current.data.update,
+                ...current.update,
                 status: 'available',
                 availableVersion: '9.1.0',
                 eligibleAt: '2026-10-02T12:00:00.000Z',
@@ -672,22 +671,21 @@ describe('home', { timeout: TIMEOUT_MS }, () => {
 
     it('refreshes the engine offer when an update is queued and removes it during installation', async () => {
         const engine = createHomeEngine();
-        const current = await engine.client.security.get(AbortSignal.timeout(1000));
-        if (current.kind !== 'ok') throw new Error('no security overview');
+        const current = engine.controller.updateSecurity({});
         renderWithProviders({ path: '/', engineApi: engine.client });
         await feed();
-        const update = { ...current.data.update, availableVersion: '9.1.0-10' };
+        const update = { ...current.update, availableVersion: '9.1.0-10' };
 
         act(() => {
             engine.controller.updateSecurity({ update: { ...update, status: 'pending' } });
-            engine.controller.emit({ type: 'updates.changed', uiVersion: current.data.ui.version });
+            engine.controller.emit({ type: 'updates.changed', uiVersion: current.ui.version });
         });
         expect(await screen.findByText('Update waiting to install')).toBeDefined();
         expect(screen.getByText('Version 9.1.0-10 is available.')).toBeDefined();
 
         act(() => {
             engine.controller.updateSecurity({ update: { ...update, status: 'installing' } });
-            engine.controller.emit({ type: 'updates.changed', uiVersion: current.data.ui.version });
+            engine.controller.emit({ type: 'updates.changed', uiVersion: current.ui.version });
         });
         await waitFor(() => {
             expect(screen.queryByText('Update waiting to install')).toBeNull();
