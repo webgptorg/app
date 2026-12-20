@@ -6,6 +6,7 @@ import { EngineEvent, EngineEventReader } from '../events';
 import { createProblem } from '../problem';
 import {
     AiTool,
+    AiToolList,
     AiToolListReader,
     AiToolReader,
     AiToolSignIn,
@@ -109,6 +110,38 @@ describe('ai-tools@1 schemas', () => {
         expect(HarnessAvailability.safeParse({ kind: 'quota', recheckAt: '06:21' }).success).toBe(false);
         expect(HarnessAvailability.safeParse({ ...availability, apiKey: 'secret' }).success).toBe(false);
         expect(HarnessAvailability.safeParse({ kind: 'unknown' }).success).toBe(false);
+    });
+
+    it('separates configured tools from the neutral, optional catalog and still reads legacy lists', () => {
+        const catalog = [
+            { ...SIGNED_IN, id: 'opencode', auth: null, checkedAt: null, status: 'not-configured' },
+            { ...SIGNED_IN, id: 'qwen', auth: null, checkedAt: null, status: 'disabled' },
+        ];
+        const deferred = {
+            ...SIGNED_IN,
+            id: 'codex',
+            status: 'error',
+            problem: { code: 'quota-exceeded', message: 'Usage limit reached.' },
+            availability: { kind: 'quota', recheckAt: '2026-12-19T05:21:00Z' },
+        };
+        const list = { items: [SIGNED_IN, deferred], availableItems: catalog };
+        expect(AiToolList.safeParse(list).success).toBe(true);
+        expect(AiToolListReader.parse(list)).toEqual(list);
+        expect(AiToolListReader.parse({ items: [SIGNED_IN] }).availableItems).toBeUndefined();
+        expect(AiToolList.safeParse({ items: catalog }).success).toBe(false);
+        expect(AiToolList.safeParse({ items: [SIGNED_IN], availableItems: [SIGNED_IN] }).success).toBe(false);
+        expect(
+            AiToolList.safeParse({ items: [SIGNED_IN], availableItems: [{ ...catalog[0], id: SIGNED_IN.id }] }).success,
+        ).toBe(false);
+        expect(
+            AiToolList.safeParse({
+                items: Array.from({ length: 16 }, (_, index) => ({ ...SIGNED_IN, id: `tool-${String(index)}` })),
+                availableItems: catalog,
+            }).success,
+        ).toBe(false);
+        expect(
+            AiTool.safeParse({ ...catalog[0], problem: { code: 'not-signed-in', message: 'Not signed in.' } }).success,
+        ).toBe(false);
     });
 
     it('refuses what an engine must never send: unknown fields, repeated methods, a key-shaped field', () => {
