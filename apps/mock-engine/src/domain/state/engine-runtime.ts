@@ -86,6 +86,8 @@ export interface EngineRuntimeOptions {
      * with the fake agent tab and sign-in allowlist.
      */
     readonly liveBrowser?: boolean;
+    /** `MOCK_WALLET_DESKTOP`: opt into a fake host desktop or the same contract with no graphical host. */
+    readonly walletDesktop?: 'available' | 'headless';
     /** `MOCK_VOICE=enabled`: every core advertises `voice-input@1` and `voice-output@1` whatever the capability list says. */
     readonly voice?: boolean;
     /** `PTBK_DASHBOARD_ATTENTION=off`: every core starts with the owner's notification counts switch off. */
@@ -195,7 +197,18 @@ export async function createEngineRuntime(options: EngineRuntimeOptions): Promis
     const listeners: (() => void)[] = [];
     const effective = (capabilities: readonly CapabilityRef[]): readonly CapabilityRef[] => {
         const browser = options.liveBrowser === true ? withLiveBrowser(capabilities) : capabilities;
-        return options.voice === true ? withVoice(browser) : browser;
+        const desktop =
+            options.walletDesktop === undefined
+                ? browser
+                : [
+                      ...browser,
+                      ...[
+                          KNOWN_CAPABILITIES.wallet,
+                          KNOWN_CAPABILITIES.walletSignIn,
+                          KNOWN_CAPABILITIES.walletDesktop,
+                      ].filter((ref) => !supports({ capabilities: browser }, ref)),
+                  ];
+        return options.voice === true ? withVoice(desktop) : desktop;
     };
     let current = { seed: options.seed, scenario: options.scenario, capabilities: effective(options.capabilities) };
     const now = (): string => new Date(clock.nowMs()).toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -251,6 +264,7 @@ export async function createEngineRuntime(options: EngineRuntimeOptions): Promis
             capabilities,
             authorizer: { can: decideOwnership },
             ...(options.browserPermissions === undefined ? {} : { browserPermissions: options.browserPermissions }),
+            ...(options.walletDesktop === undefined ? {} : { walletDesktop: options.walletDesktop }),
             uploadPolicies: MOCK_UPLOAD_POLICIES,
             sleep: clockSleep(clock),
             checks: createEngineChecks({

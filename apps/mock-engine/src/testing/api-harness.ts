@@ -80,6 +80,8 @@ export interface ApiHarnessOptions {
     readonly passkeys?: 'seeded' | 'none';
     /** `MOCK_LIVE_BROWSER`: off by default, as in a started mock. */
     readonly liveBrowser?: boolean;
+    /** `MOCK_WALLET_DESKTOP`: disabled by default, fake desktop or headless when provided. */
+    readonly walletDesktop?: 'available' | 'headless';
     /** `MOCK_VOICE`: off by default, as in a started mock. */
     readonly voice?: boolean;
 }
@@ -202,6 +204,7 @@ export async function createApiHarness(options: ApiHarnessOptions = {}): Promise
                   simulation: options.simulation ?? { mode: 'paused', speed: 1 },
                   passkeys: options.passkeys ?? (options.onboarding === undefined ? 'seeded' : 'none'),
                   liveBrowser: options.liveBrowser ?? false,
+                  ...(options.walletDesktop === undefined ? {} : { walletDesktop: options.walletDesktop }),
                   voice: options.voice ?? false,
                   browserPermissions: (memberId, sessionId) => sessionStore?.permissionsOf(memberId, sessionId) ?? null,
                   faults: () => faults.plan(),

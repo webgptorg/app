@@ -101,6 +101,8 @@ export interface MockEngineConfig {
      * A draft no environment advertises by accident, so it is off by default and refused with `NODE_ENV=production`.
      */
     readonly liveBrowser: boolean;
+    /** `MOCK_WALLET_DESKTOP=available|headless`: Wallet desktop acceptance fixture, off and not for production. */
+    readonly walletDesktop?: 'available' | 'headless';
     /**
      * `MOCK_VOICE=enabled`: advertises `voice-input@1` and `voice-output@1` with the in-memory engine's fake transcriber
      * and speech, whatever the capability list says. Not rolled out, so it is off by default and refused with
@@ -478,6 +480,10 @@ const envSchema = z.strictObject({
         'must be no-project, pending or completed',
     ).optional(),
     MOCK_LIVE_BROWSER: toggle.default('disabled'),
+    MOCK_WALLET_DESKTOP: value(
+        z.enum(['disabled', 'available', 'headless']),
+        'must be disabled, available or headless',
+    ).default('disabled'),
     MOCK_VOICE: toggle.default('disabled'),
     MOCK_CONTROL: toggle.default('disabled'),
     MOCK_CONTROL_HOST: value(
@@ -621,6 +627,9 @@ export function parseMockEngineConfig(env: Env): ParsedMockEngineConfig {
         if (result.data.MOCK_LIVE_BROWSER === 'enabled') {
             problems.push('MOCK_LIVE_BROWSER: must not be enabled in production');
         }
+        if (result.data.MOCK_WALLET_DESKTOP !== 'disabled') {
+            problems.push('MOCK_WALLET_DESKTOP: must not be enabled in production');
+        }
         if (result.data.MOCK_VOICE === 'enabled') problems.push('MOCK_VOICE: must not be enabled in production');
         if (result.data.MOCK_UI_FAKE_PROVENANCE === 'enabled') {
             problems.push('MOCK_UI_FAKE_PROVENANCE: must not be enabled in production');
@@ -670,6 +679,7 @@ export function parseMockEngineConfig(env: Env): ParsedMockEngineConfig {
         passkeys: parsedEnv.MOCK_PASSKEYS,
         onboarding: parsedEnv.MOCK_ONBOARDING ?? null,
         liveBrowser: parsedEnv.MOCK_LIVE_BROWSER === 'enabled',
+        ...(parsedEnv.MOCK_WALLET_DESKTOP === 'disabled' ? {} : { walletDesktop: parsedEnv.MOCK_WALLET_DESKTOP }),
         voice: parsedEnv.MOCK_VOICE === 'enabled',
         control:
             parsedEnv.MOCK_CONTROL === 'enabled'

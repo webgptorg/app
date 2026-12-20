@@ -435,6 +435,7 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
                 drawer = null;
                 cancelClipboard();
                 shownFrame = null;
+                if (view.hasFrame) set({ hasFrame: false, frameViewport: null });
                 sendView();
             };
         },
