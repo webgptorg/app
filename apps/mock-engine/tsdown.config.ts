@@ -13,14 +13,17 @@ export default defineConfig({
     dts: false,
     clean: true,
     // The reference gateway pages are read at runtime, so the engine image carries them next to the bundle.
-    copy: {
-        from: [
-            '../../packages/gateway-pages/pages/*.html',
-            '../../packages/gateway-pages/pages/*.css',
-            '../../packages/gateway-pages/pages/*.js',
-        ],
-        to: 'dist/gateway-pages',
-    },
+    copy: [
+        {
+            from: [
+                '../../packages/gateway-pages/pages/*.html',
+                '../../packages/gateway-pages/pages/*.css',
+                '../../packages/gateway-pages/pages/*.js',
+            ],
+            to: 'dist/gateway-pages',
+        },
+        { from: 'src/adapters/http/pwa-icons/*.png', to: 'dist/pwa-icons' },
+    ],
     deps: {
         alwaysBundle: [/.*/],
         onlyBundle: [

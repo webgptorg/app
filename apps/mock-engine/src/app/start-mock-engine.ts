@@ -36,6 +36,7 @@ import { createHttpApp } from '../adapters/http/http-app';
 import type { Route } from '../adapters/http/route';
 import { createSpikeRoutes } from '../adapters/http/spike-routes';
 import { createUiRoutes } from '../adapters/http/ui-routes';
+import { createPwaRoutes } from '../adapters/http/pwa-routes';
 import { tlsCertificateInfo } from '../adapters/certificate-fingerprint';
 import { createClientHelloRouter } from '../adapters/client-hello-router';
 import { createTlsAlpnResponder } from '../adapters/tls-alpn-responder';
@@ -890,6 +891,7 @@ export function createInTunnelRoutes(deps: {
             : createPasskeyRoutes({ ...deps.passkeys, engineId: deps.engineId, devLogin: deps.devLogin })),
         ...createEngineApiRoutes({ core: deps.core }),
         createLiveChannelRoute({ core: deps.core }),
+        ...createPwaRoutes({ core: deps.core }),
         ...createUiRoutes({ store: deps.bundles ?? NO_BUNDLES }),
     ];
 }
