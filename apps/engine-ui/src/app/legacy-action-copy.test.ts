@@ -42,7 +42,7 @@ describe('the Czech context for waiting work', () => {
             'Shadowed: Main.book wins the same name "Report", so this copy is not a separate task.',
             'Úkol „Report“ už je definovaný v Main.book. Tato kopie není samostatný úkol.',
         ],
-        ['Router is assigning routing (Export invoices).', 'Router přiřazuje agenta (Export invoices).'],
+        ['Router is assigning routing (Export invoices).', 'Router vybírá agenta nebo model (Export invoices).'],
     ])('translates the engine’s reason %s without rewriting its names or data', (source, expected) => {
         expect(taskCopy(source)).toBe(expected);
     });
