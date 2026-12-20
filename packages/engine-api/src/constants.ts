@@ -42,7 +42,14 @@ export const JOIN_PROBLEM = {
 } as const;
 
 /** Path prefixes the UI loader's SPA fallback must never shadow. */
-export const ENGINE_RESERVED_PATHS = ['/api/', '/auth/', '/setup', '/.well-known/'] as const;
+export const ENGINE_RESERVED_PATHS = [
+    '/api/',
+    '/auth/',
+    '/setup',
+    '/.well-known/',
+    '/manifest.webmanifest',
+    '/pwa/',
+] as const;
 
 /**
  * The exact Content-Security-Policy the engine sends with the UI. The bundle, the mock engine, conformance and the real
