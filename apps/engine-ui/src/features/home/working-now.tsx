@@ -1,8 +1,8 @@
 import { AgentId, KNOWN_CAPABILITIES } from '@ptbk/engine-api';
 import type { ReadChat, ReadRun, ReadTask } from '@ptbk/engine-api';
-import { EmptyState, Section } from '@ptbk/ui';
+import { Section } from '@ptbk/ui';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, CirclePause, ListTodo } from 'lucide-react';
+import { Activity, ListTodo } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { useEngineApi } from '../../app/engine-api-context';
@@ -19,6 +19,7 @@ import { runListQueryOptions } from '../runs/runs-queries';
 import { taskCopy, taskDisplayName } from '../tasks/task-copy';
 import { useAgentLook } from './use-agent-look';
 import { useHomeTasks } from './use-home-tasks';
+import { SchedulerIdleStatus } from './scheduler-idle-status';
 
 function Timer({ since }: { readonly since: string | null }) {
     const elapsed = useElapsedMs(since ?? '');
@@ -159,12 +160,7 @@ export function WorkingNow({ chats }: { readonly chats: readonly ReadChat[] | un
     return (
         <Section title={m.home_working_now()} {...(count === 0 ? {} : { count })}>
             {count === 0 ? (
-                <EmptyState
-                    variant="inline"
-                    headingLevel={3}
-                    icon={<CirclePause aria-hidden />}
-                    title={m.home_working_none()}
-                />
+                <SchedulerIdleStatus />
             ) : (
                 <ul className="soft-surface flex flex-col divide-y divide-hairline [--tint:var(--color-live)]">
                     {replies.map(({ chat, working }) => (
