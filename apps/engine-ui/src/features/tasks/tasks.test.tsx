@@ -83,6 +83,46 @@ describe('tasks', { timeout: TIMEOUT_MS }, () => {
         expect(screen.getByRole('button', { name: 'Status: Blocked or failed' })).toBeTruthy();
     });
 
+    it('shows why routing is waiting even when the task already has an agent', async () => {
+        const seed = createDemoSeed(TEST_NOW);
+        const tasks = (seed.tasks ?? []).map((record) => {
+            if (record.task.id === 'task-ship-billing') {
+                return {
+                    ...record,
+                    task: {
+                        ...record.task,
+                        state: 'needs-assignment' as const,
+                        stateReason: 'The assigned agent needs a model.',
+                        next: 'The engine will retry routing automatically.',
+                    },
+                };
+            }
+            if (record.task.id === 'task-migrate-invoices') {
+                return {
+                    ...record,
+                    task: {
+                        ...record.task,
+                        state: 'assigning' as const,
+                        stateReason: 'Router is assigning routing ({Migrate the old invoices}).',
+                        next: 'Router is assigning routing ({Migrate the old invoices}).',
+                    },
+                };
+            }
+            return record;
+        });
+        const engineApi = createInMemoryEngineApiClient({ clock: { now: () => TEST_NOW }, seed: { ...seed, tasks } });
+        renderWithProviders({ path: '/tasks?status=ready', engineApi });
+        await firstRow();
+        expect(screen.getByText('Routing pending')).toBeTruthy();
+        expect(screen.getByText('The assigned agent needs a model.')).toBeTruthy();
+        expect(screen.getByText('The engine will retry routing automatically.')).toBeTruthy();
+        expect(screen.getByRole('link', { name: 'Ada' })).toBeTruthy();
+        expect(screen.getByText('Routing in progress')).toBeTruthy();
+        expect(screen.getAllByText('Router is assigning routing ({Migrate the old invoices}).')).toHaveLength(1);
+        expect(screen.queryByText('Needs an agent')).toBeNull();
+        expect(screen.queryByRole('button', { name: /retry/i })).toBeNull();
+    });
+
     it('offers to clear a filter that leaves nothing', async () => {
         const { user, router } = renderWithProviders({ path: '/tasks?status=retired', engineApi: demoEngine() });
         await screen.findByText('No task matches');
