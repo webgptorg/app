@@ -543,7 +543,10 @@ export const AI_TOOL_HANDLERS: Pick<
                     const all = [...tools];
                     const a = all.findIndex(([, item]) => item === record);
                     const b = all.findIndex(([, item]) => item === other);
-                    [all[a], all[b]] = [all[b]!, all[a]!];
+                    const first = all[a];
+                    const second = all[b];
+                    if (first === undefined || second === undefined) return invalid('direction', 'No adjacent tool');
+                    [all[a], all[b]] = [second, first];
                     tools.clear();
                     for (const [id, item] of all) tools.set(id, item);
                 }

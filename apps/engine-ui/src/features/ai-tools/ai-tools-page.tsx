@@ -452,9 +452,7 @@ function ManagedAiToolsPage() {
     const [handled, setHandled] = useState<string>();
     const items = inventory.data?.items ?? [];
     const catalog = inventory.data?.catalog ?? [];
-    useEffect(() => {
-        if (!manages || search.signIn === undefined || inventory.data === undefined || handled === search.signIn)
-            return;
+    if (manages && search.signIn !== undefined && inventory.data !== undefined && handled !== search.signIn) {
         const id = search.signIn;
         const alias = id === 'codex' ? 'openai-codex' : id === 'gemini-cli' ? 'gemini' : id;
         const found =
@@ -465,12 +463,16 @@ function ManagedAiToolsPage() {
         const method = found ? preferredMethod(found.tool) : null;
         if (found && method) setSigningIn({ tool: found.tool, method });
         setHandled(id);
-        void navigate({ search: {}, replace: true });
-    }, [search.signIn, inventory.data, handled, manages, navigate]);
+    } else if (search.signIn === undefined && handled !== undefined) {
+        setHandled(undefined);
+    }
+    useEffect(() => {
+        if (handled !== undefined) void navigate({ search: {}, replace: true });
+    }, [handled, navigate]);
 
     const mutation = useStepUpAwareMutation({
         mutationFn: async (body: ManageAiToolBody) =>
-            unwrap(await engineApi.aiTools.manage(body, AbortSignal.timeout(240000))),
+            unwrap(await engineApi.aiTools.manage(body, AbortSignal.timeout(660000))),
         invalidates: [aiToolKeys.all],
         errorMessage: () => m.ai_tools_management_failed(),
         onSuccess: (result, body) => {
@@ -511,7 +513,9 @@ function ManagedAiToolsPage() {
             unwrap(await engineApi.aiTools.signOut(tool.id, AbortSignal.timeout(REQUEST_TIMEOUT_MS))),
         invalidates: [aiToolKeys.all],
         errorMessage: (_, tool) => m.ai_tools_sign_out_failed({ name: tool.name }),
-        onSuccess: () => setSigningOut(null),
+        onSuccess: () => {
+            setSigningOut(null);
+        },
     });
     const suggestName = (id: string) => {
         let candidate = id.toLowerCase().replace(/_/g, '-');
@@ -568,12 +572,13 @@ function ManagedAiToolsPage() {
                                                     kind: 'item' as const,
                                                     id: 'up',
                                                     label: m.ai_tools_move_up(),
-                                                    onSelect: () =>
+                                                    onSelect: () => {
                                                         mutation.mutate({
                                                             ...base(item),
                                                             action: 'move',
                                                             direction: 'up',
-                                                        }),
+                                                        });
+                                                    },
                                                 },
                                             ]
                                           : []),
@@ -583,12 +588,13 @@ function ManagedAiToolsPage() {
                                                     kind: 'item' as const,
                                                     id: 'down',
                                                     label: m.ai_tools_move_down(),
-                                                    onSelect: () =>
+                                                    onSelect: () => {
                                                         mutation.mutate({
                                                             ...base(item),
                                                             action: 'move',
                                                             direction: 'down',
-                                                        }),
+                                                        });
+                                                    },
                                                 },
                                             ]
                                           : []),
@@ -596,23 +602,25 @@ function ManagedAiToolsPage() {
                                           kind: 'item',
                                           id: 'toggle',
                                           label: item.enabled ? m.ai_tools_disable() : m.ai_tools_enable(),
-                                          onSelect: () =>
+                                          onSelect: () => {
                                               mutation.mutate({
                                                   ...base(item),
                                                   action: item.enabled ? 'disable' : 'enable',
-                                              }),
+                                              });
+                                          },
                                       },
                                       {
                                           kind: 'item',
                                           id: 'remove',
                                           tone: 'danger',
                                           label: m.ai_tools_remove(),
-                                          onSelect: () =>
+                                          onSelect: () => {
                                               setConfirmation({
                                                   body: { ...base(item), action: 'remove' },
                                                   title: m.ai_tools_remove_title({ name: item.instanceName }),
                                                   message: m.ai_tools_remove_body(),
-                                              }),
+                                              });
+                                          },
                                       },
                                   ]
                                 : [];
@@ -624,9 +632,15 @@ function ManagedAiToolsPage() {
                                     manages={manages}
                                     extraMenu={menu}
                                     checking={check.isPending && check.variables.id === item.tool.id}
-                                    onCheck={() => check.mutate(item.tool)}
-                                    onSignIn={(method) => setSigningIn({ tool: item.tool, method })}
-                                    onSignOut={() => setSigningOut(item.tool)}
+                                    onCheck={() => {
+                                        check.mutate(item.tool);
+                                    }}
+                                    onSignIn={(method) => {
+                                        setSigningIn({ tool: item.tool, method });
+                                    }}
+                                    onSignOut={() => {
+                                        setSigningOut(item.tool);
+                                    }}
                                 />
                             );
                         })}
@@ -699,7 +713,9 @@ function ManagedAiToolsPage() {
                             <Input
                                 value={name}
                                 disabled={mutation.isPending}
-                                onChange={(event) => setName(event.target.value)}
+                                onChange={(event) => {
+                                    setName(event.target.value);
+                                }}
                                 maxLength={64}
                             />
                         </label>
@@ -712,8 +728,12 @@ function ManagedAiToolsPage() {
             {confirmation !== null ? (
                 <ConfirmDialog
                     open
-                    onClose={() => setConfirmation(null)}
-                    onConfirm={() => mutation.mutate(confirmation.body)}
+                    onClose={() => {
+                        setConfirmation(null);
+                    }}
+                    onConfirm={() => {
+                        mutation.mutate(confirmation.body);
+                    }}
                     title={confirmation.title}
                     description={confirmation.message}
                     confirmLabel={m.ai_tools_confirm_change()}
@@ -734,8 +754,12 @@ function ManagedAiToolsPage() {
             {signingOut !== null ? (
                 <ConfirmDialog
                     open
-                    onClose={() => setSigningOut(null)}
-                    onConfirm={() => signOut.mutate(signingOut)}
+                    onClose={() => {
+                        setSigningOut(null);
+                    }}
+                    onConfirm={() => {
+                        signOut.mutate(signingOut);
+                    }}
                     title={m.ai_tools_sign_out_title({ name: signingOut.name })}
                     description={m.ai_tools_sign_out_body({ name: signingOut.name })}
                     confirmLabel={m.ai_tools_sign_out()}

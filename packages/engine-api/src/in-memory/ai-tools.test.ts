@@ -463,6 +463,11 @@ describe('ai-tools@1 in the in-memory engine', () => {
     });
 });
 
+function required<T>(value: T | undefined): T {
+    if (value === undefined) throw new Error('Expected harness instance');
+    return value;
+}
+
 describe('named harness management', () => {
     it('adds a second provider connection disabled, signs it in independently, renames, moves and removes it', async () => {
         const { owner } = setup({ capabilities: [...DEFAULT_CAPABILITIES, KNOWN_CAPABILITIES.aiToolManagement] });
@@ -471,20 +476,20 @@ describe('named harness management', () => {
             await owner.aiTools.manage({ action: 'add', variant: 'claude-code', name: 'second-claude' }, signal()),
         );
         expect(added.status).toBe('applied');
-        const item = ok(await owner.aiTools.inventory(signal())).items.find(
-            (value) => value.instanceName === 'second-claude',
-        )!;
+        const item = required(
+            ok(await owner.aiTools.inventory(signal())).items.find((value) => value.instanceName === 'second-claude'),
+        );
         expect(item.enabled).toBe(false);
         expect(item.tool.id).not.toBe(CLAUDE);
         const pending = ok(await owner.aiTools.startSignIn(item.tool.id, { method: 'api-key' }, signal()));
         await answerSecret(owner, pending, 'sk-ant-test-not-a-real-key-0000000000');
-        const current = ok(await owner.aiTools.inventory(signal())).items.find(
-            (value) => value.tool.id === item.tool.id,
-        )!;
+        const current = required(
+            ok(await owner.aiTools.inventory(signal())).items.find((value) => value.tool.id === item.tool.id),
+        );
         expect(current.enabled).toBe(true);
         expect(current.tool.status).toBe('signed-in');
         expect(ok(await owner.aiTools.get(CLAUDE, signal())).auth).toEqual(
-            before.items.find((value) => value.tool.id === CLAUDE)!.tool.auth,
+            required(before.items.find((value) => value.tool.id === CLAUDE)).tool.auth,
         );
         expect(
             codeOf(
@@ -501,18 +506,18 @@ describe('named harness management', () => {
             ),
         );
         expect(renamed.status).toBe('applied');
-        const fresh = ok(await owner.aiTools.inventory(signal())).items.find(
-            (value) => value.instanceName === 'backup-claude',
-        )!;
+        const fresh = required(
+            ok(await owner.aiTools.inventory(signal())).items.find((value) => value.instanceName === 'backup-claude'),
+        );
         ok(
             await owner.aiTools.manage(
                 { action: 'move', id: fresh.tool.id, revision: fresh.revision, direction: 'up' },
                 signal(),
             ),
         );
-        const moved = ok(await owner.aiTools.inventory(signal())).items.find(
-            (value) => value.instanceName === 'backup-claude',
-        )!;
+        const moved = required(
+            ok(await owner.aiTools.inventory(signal())).items.find((value) => value.instanceName === 'backup-claude'),
+        );
         ok(await owner.aiTools.manage({ action: 'remove', id: moved.tool.id, revision: moved.revision }, signal()));
         expect(ok(await owner.aiTools.inventory(signal())).items.map((value) => value.instanceName)).toEqual(
             before.items.map((value) => value.instanceName),
@@ -534,7 +539,7 @@ describe('named harness management', () => {
         const { items } = ok(await owner.aiTools.inventory(signal()));
         for (const item of items.slice(0, -1))
             ok(await owner.aiTools.manage({ action: 'disable', id: item.tool.id, revision: item.revision }, signal()));
-        const last = items.at(-1)!;
+        const last = required(items.at(-1));
         const result = ok(
             await owner.aiTools.manage({ action: 'disable', id: last.tool.id, revision: last.revision }, signal()),
         );

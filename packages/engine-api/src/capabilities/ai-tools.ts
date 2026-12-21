@@ -301,6 +301,7 @@ export const AI_TOOL_ROUTES = {
         stepUp: true,
         capability: KNOWN_CAPABILITIES.aiToolManagement,
         body: { kind: 'json', schema: ManageAiToolBody },
+        problems: ['revision-conflict'],
         responses: { 200: { kind: 'json', schema: managementResult, read: managementResultReader } },
     }),
     listAiTools: defineRoute({
