@@ -450,6 +450,9 @@ export interface EngineApiClient {
     readonly security: {
         get(signal: AbortSignal): Result<'getSecurityOverview'>;
     };
+    readonly schedulerStatus: {
+        get(signal: AbortSignal): Result<'getSchedulerStatus'>;
+    };
     /** `project-brief@1`: the same project-wide status and actions as the Console. */
     readonly projectBrief: {
         get(signal: AbortSignal): Result<'getProjectBrief'>;
@@ -681,6 +684,7 @@ export function createEngineApiClient(transport: EngineApiTransport): EngineApiC
             list: (query, signal) => call(R.listActivity, { query }, signal),
         },
         security: { get: (signal) => call(R.getSecurityOverview, {}, signal) },
+        schedulerStatus: { get: (signal) => call(R.getSchedulerStatus, {}, signal) },
         projectBrief: {
             get: (signal) => call(R.getProjectBrief, {}, signal),
             refresh: (signal) => call(R.refreshProjectBrief, {}, signal),

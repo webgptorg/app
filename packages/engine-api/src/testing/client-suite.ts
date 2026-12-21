@@ -1153,6 +1153,7 @@ export function engineApiClientSuite(makeEngine: MakeEngine): void {
                 { id: 'updates', version: 1 },
                 { id: 'engine-update-priority', version: 1 },
                 { id: 'notifications', version: 1 },
+                { id: 'scheduler-status', version: 1 },
                 { id: 'project-brief', version: 1 },
             ]);
             expect(info.engineId).toMatch(/^[a-z2-7]{26}$/);
@@ -1167,6 +1168,12 @@ export function engineApiClientSuite(makeEngine: MakeEngine): void {
                 first.id,
             ]);
             expect(ids(ok(await client.chats.listAll({ q: 'bet' }, signal())).items)).toEqual([second.id]);
+        });
+
+        it('reads the scheduler status without changing it', async () => {
+            const { client } = engine();
+            const status = ok(await client.schedulerStatus.get(signal()));
+            expect(ok(await client.schedulerStatus.get(signal()))).toEqual(status);
         });
 
         it('pages and filters runs, newest first by default', async () => {

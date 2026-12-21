@@ -13,6 +13,7 @@ import type { FileScanStatus } from './capabilities/files';
 import { Integration } from './capabilities/integrations';
 import type { IntegrationStatus } from './capabilities/integrations';
 import type { OnboardingState } from './capabilities/onboarding';
+import { SchedulerStatus } from './capabilities/scheduler-status';
 import { ProjectBriefResponse } from './capabilities/project-brief';
 import { AiToolProblem } from './capabilities/ai-tools';
 import type { AiTool } from './capabilities/ai-tools';
@@ -271,6 +272,7 @@ export interface InMemorySeed {
     };
     readonly settings?: Unbranded<z.input<typeof Settings>>;
     /** The latest saved owner brief, without triggering a generation on read. */
+    readonly schedulerStatus?: Unbranded<z.input<typeof SchedulerStatus>>;
     readonly projectBrief?: Unbranded<z.input<typeof ProjectBriefResponse>>;
     readonly security?: Unbranded<z.input<typeof SecurityOverview>>;
     readonly members?: readonly Unbranded<z.input<typeof Member>>[];
@@ -1716,6 +1718,9 @@ function createState(
             capabilities,
         }),
         settings,
+        schedulerStatus: SchedulerStatus.parse(
+            seed.schedulerStatus ?? { state: 'no-work', nextGoalAt: null, nextTaskAt: null },
+        ),
         projectBrief,
         projectBriefHistory: new Map(projectBrief.brief === null ? [] : [[projectBrief.brief.at, projectBrief.brief]]),
         security: SecurityOverview.parse(seed.security ?? defaultSecurity(at)),

@@ -649,6 +649,7 @@ export const HANDLERS: Handlers = {
     ...UPDATES_HANDLERS,
     ...NOTIFICATION_HANDLERS,
     ...PROJECT_BRIEF_HANDLERS,
+    getSchedulerStatus: (_, ctx) => ok(ctx.state.schedulerStatus),
     ...RUN_HANDLERS,
     ...TASK_HANDLERS,
     ...FILE_HANDLERS,

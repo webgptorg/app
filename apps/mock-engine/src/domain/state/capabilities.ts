@@ -26,6 +26,7 @@ const MOCK_CAPABILITIES = {
     updates: KNOWN_CAPABILITIES.updates,
     'engine-update-priority': KNOWN_CAPABILITIES.engineUpdatePriority,
     notifications: KNOWN_CAPABILITIES.notifications,
+    'scheduler-status': KNOWN_CAPABILITIES.schedulerStatus,
     'project-brief': KNOWN_CAPABILITIES.projectBrief,
 } as const satisfies Readonly<Record<string, CapabilityRef>>;
 
@@ -43,7 +44,7 @@ export const FULL_CAPABILITY_NAMES: readonly MockCapabilityName[] = ALL_CAPABILI
 
 /**
  * The `reborn` profile: only what the Reborn engine has (its specs/app/integration.md), so the UI shows what a real
- * engine will: its tasks, onboarding, uploads for chat and onboarding, its Wallet, and its project brief.
+ * engine will: its tasks, onboarding, uploads for chat and onboarding, its Wallet, its project brief, and passive scheduler status.
  */
 export const REBORN_CAPABILITY_NAMES: readonly MockCapabilityName[] = [
     'tasks',
@@ -52,6 +53,7 @@ export const REBORN_CAPABILITY_NAMES: readonly MockCapabilityName[] = [
     'onboarding',
     'wallet',
     'project-brief',
+    'scheduler-status',
     'engine-update-priority',
 ];
 

@@ -4,6 +4,7 @@ import type { AuditEntry } from '../audit';
 import type { Activity } from '../capabilities/activity';
 import type { FileMetadata, FilePurpose, FileUploadPolicy, FileVersion } from '../capabilities/files';
 import type { Integration } from '../capabilities/integrations';
+import type { SchedulerStatus } from '../capabilities/scheduler-status';
 import type { ProjectBrief, ProjectBriefResponse } from '../capabilities/project-brief';
 import type { RunDetail } from '../capabilities/runs';
 import type { TaskRecord } from './tasks';
@@ -86,6 +87,7 @@ export interface InMemoryState {
     readonly orgId: OrgId;
     engine: EngineInfo;
     settings: Settings;
+    readonly schedulerStatus: SchedulerStatus;
     projectBrief: ProjectBriefResponse;
     /** The original timestamp is the key used by Discuss, even if a newer brief has arrived. */
     readonly projectBriefHistory: Map<string, ProjectBrief>;

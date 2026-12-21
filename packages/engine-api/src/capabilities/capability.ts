@@ -94,6 +94,7 @@ export const KNOWN_CAPABILITIES = {
      */
     notifications: { id: 'notifications', version: 1 },
     /** Chatter's project-wide status, shared by the Console and Home. */
+    schedulerStatus: { id: 'scheduler-status', version: 1 },
     projectBrief: { id: 'project-brief', version: 1 },
 } as const satisfies Readonly<Record<string, CapabilityRef>>;
 
