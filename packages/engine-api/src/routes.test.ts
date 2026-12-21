@@ -82,6 +82,7 @@ const CAPABILITY_BY_PATH = [
     ['/onboarding', KNOWN_CAPABILITIES.onboarding],
     ['/wallet', KNOWN_CAPABILITIES.wallet],
     ['/ai-tools', KNOWN_CAPABILITIES.aiTools],
+    ['/ai-tool-management', KNOWN_CAPABILITIES.aiToolManagement],
     ['/updates/ui', KNOWN_CAPABILITIES.updates],
     ['/updates/engine', KNOWN_CAPABILITIES.engineUpdatePriority],
     ['/scheduler-status', KNOWN_CAPABILITIES.schedulerStatus],

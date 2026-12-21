@@ -1,4 +1,5 @@
 import { AiToolListReader, KNOWN_CAPABILITIES, OWNER_PERMISSIONS } from '@ptbk/engine-api';
+import { DEFAULT_CAPABILITIES } from '@ptbk/engine-api/in-memory';
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -231,5 +232,27 @@ describe('AI tools', { timeout: TIMEOUT_MS }, () => {
         });
         expect(await screen.findByText(/project owner can sign it in again/)).toBeDefined();
         expect(screen.queryByRole('link', { name: 'Sign in again' })).toBeNull();
+    });
+});
+
+describe('named AI tools', { timeout: TIMEOUT_MS }, () => {
+    it('can add a separate connection for an existing provider without reopening onboarding', async () => {
+        const { user, engine } = renderPage({
+            capabilities: [...DEFAULT_CAPABILITIES, KNOWN_CAPABILITIES.aiToolManagement],
+        });
+        await screen.findByText('claude-code');
+        await user.click(screen.getByRole('button', { name: 'Add AI tool' }));
+        const add = await screen.findByRole('dialog', { name: 'Add AI tool' });
+        await user.selectOptions(within(add).getByRole('combobox'), 'claude-code');
+        await user.clear(within(add).getByRole('textbox'));
+        await user.type(within(add).getByRole('textbox'), 'backup-claude');
+        await user.click(within(add).getByRole('button', { name: 'Add AI tool' }));
+        await screen.findByRole('dialog', { name: 'Sign in to Claude Code' });
+        const result = await engine.client.aiTools.inventory(new AbortController().signal);
+        expect(result.kind).toBe('ok');
+        if (result.kind === 'ok')
+            expect(
+                result.data.items.filter((item) => item.variant === 'claude-code').map((item) => item.instanceName),
+            ).toEqual(['claude-code', 'backup-claude']);
     });
 });

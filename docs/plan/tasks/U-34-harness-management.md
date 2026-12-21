@@ -1,8 +1,8 @@
-# U-34: Manage harness instances after onboarding
+# U-34. Manage harness instances after onboarding
 
-**Depends on:** U-25, C-18, M-13
-
-**Status:** in progress (feat/u-34-harness-management)
+- **Lane:** Engine UI · **Module:** engine-ui, engine-api, mock engine · **Milestone:** M5
+- **Depends on:** U-25, C-18, M-13
+- **Status:** in progress (feat/u-34-harness-management)
 
 ## Scope
 

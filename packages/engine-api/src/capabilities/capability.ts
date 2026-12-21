@@ -81,6 +81,8 @@ export const KNOWN_CAPABILITIES = {
      * with an API key from the browser, so a server never needs a terminal for it.
      */
     aiTools: { id: 'ai-tools', version: 1 },
+    /** Named harness CRUD and installation, independent from the original status API. */
+    aiToolManagement: { id: 'ai-tool-management', version: 1 },
     /**
      * Updates from the browser: the next UI check and the engine's update command in `GET /security`, and running the
      * normal UI check early. Without it those fields are `null` and the UI offers no "Check now".
