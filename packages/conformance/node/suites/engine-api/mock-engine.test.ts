@@ -68,7 +68,7 @@ async function runAgainstMock(
             `MOCK_SCENARIO=small-team MOCK_SEED=1 MOCK_VOICE=${voice} ` +
                 'MOCK_CAPABILITIES=runs,tasks,files,chat-attachments,triggers,integrations,test-chat,access-requests,file-scanning,' +
                 'members,member-profile,api-tokens,audit,book-editor,agent-management,onboarding,wallet,ai-tools,updates,' +
-                'engine-update-priority,notifications,project-brief',
+                'engine-update-priority,notifications,project-brief,scheduler-status',
         ),
         suites: [ENGINE_API_PLATFORM_SUITE],
         targets,
