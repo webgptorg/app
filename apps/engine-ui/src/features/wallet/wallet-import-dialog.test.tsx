@@ -26,6 +26,35 @@ async function openImport() {
 }
 
 describe('Wallet import', { timeout: 30_000 }, () => {
+    it('uses a localized file picker and keeps import details collapsed without retaining the export name', async () => {
+        const { user } = renderWithProviders({
+            path: '/wallet',
+            engineApi: createSecurityEngine().client,
+            locale: 'cs',
+        });
+        await screen.findByRole('region', { name: 'Uložená přihlášení' });
+        await user.click(screen.getByRole('button', { name: 'Importovat přihlášení' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Import přihlášení' });
+        const scope = within(dialog);
+        expect(scope.getByRole('button', { name: 'Vybrat soubor' })).toBeDefined();
+        expect(scope.getByText('Žádný soubor není vybrán')).toBeDefined();
+        const summary = scope.getByText('Bezpečnost a podrobnosti importu');
+        expect(summary.closest('details')).not.toHaveProperty('open', true);
+        await user.click(summary);
+        expect(summary.closest('details')).toHaveProperty('open', true);
+        expect(scope.getByText(/Použijte nešifrovaný export/)).toBeDefined();
+        await user.click(summary);
+
+        const input = scope.getByLabelText('Soubor s exportem');
+        await user.upload(input, exportFile(CSV, 'private-filename-canary.csv'));
+        expect(await scope.findByText('Export načten')).toBeDefined();
+        expect(scope.getByText('2 nová přihlášení')).toBeDefined();
+        expect(scope.getByRole('button', { name: 'Importovat (2)' })).toBeDefined();
+        expect(input).toHaveProperty('value', '');
+        expect(dialog.textContent).not.toContain('private-filename-canary');
+        expect(summary.closest('details')).not.toHaveProperty('open', true);
+    });
+
     it('previews selected logins, writes only the selection and never stores or renders passwords', async () => {
         const engine = createSecurityEngine();
         const add = vi.spyOn(engine.client.wallet, 'add');
@@ -35,7 +64,7 @@ describe('Wallet import', { timeout: 30_000 }, () => {
         const other = await within(dialog).findByRole('checkbox', { name: 'Other · grace' });
         await app.user.click(other);
         expect(documentText()).not.toContain('canary');
-        await app.user.click(within(dialog).getByRole('button', { name: 'Import selected (1)' }));
+        await app.user.click(within(dialog).getByRole('button', { name: 'Import (1)' }));
         expect(await within(dialog).findByText('Import finished.')).toBeDefined();
         expect(add).toHaveBeenCalledTimes(1);
         expect(add.mock.calls[0]?.[0]).toEqual({
@@ -79,7 +108,7 @@ describe('Wallet import', { timeout: 30_000 }, () => {
         await user.click(within(dialog).getByRole('checkbox', { name: 'Select all new logins' }));
         expect(existing).toHaveProperty('checked', false);
         await user.click(existing);
-        await user.click(within(dialog).getByRole('button', { name: 'Import selected (1)' }));
+        await user.click(within(dialog).getByRole('button', { name: 'Import (1)' }));
         expect(await within(dialog).findByText('Import finished.')).toBeDefined();
         expect(add.mock.calls[0]?.[0].origin).toBe('https://new.example');
     });
@@ -105,7 +134,7 @@ describe('Wallet import', { timeout: 30_000 }, () => {
         expect(await within(dialog).findByText(/The file could not be read/)).toBeDefined();
         await user.upload(fileInput, exportFile('url,username,password\nandroidapp://example,ada,pw'));
         expect(await within(dialog).findByText('No supported website logins were found.')).toBeDefined();
-        expect(within(dialog).getByText(/^Skipped 1 entries/)).toBeDefined();
+        expect(within(dialog).getByText('1 skipped')).toBeDefined();
         expect(documentText()).not.toContain('secret-canary');
     });
 
@@ -123,7 +152,7 @@ describe('Wallet import', { timeout: 30_000 }, () => {
             exportFile(CSV + '\nThird,https://third.example,alice,third-canary'),
         );
         await within(dialog).findByRole('checkbox', { name: 'Other · grace' });
-        await user.click(within(dialog).getByRole('button', { name: 'Import selected (3)' }));
+        await user.click(within(dialog).getByRole('button', { name: 'Import (3)' }));
         expect(await within(dialog).findByText(/The remaining logins were not imported/)).toBeDefined();
         expect(within(dialog).getByText('Saved 1 of 3 selected logins.')).toBeDefined();
         expect(add).toHaveBeenCalledTimes(2);
@@ -142,7 +171,7 @@ describe('Wallet import', { timeout: 30_000 }, () => {
         const dialog = await openImport();
         await user.upload(within(dialog).getByLabelText('Export file'), exportFile());
         await within(dialog).findByRole('checkbox', { name: 'Other · grace' });
-        await user.click(within(dialog).getByRole('button', { name: 'Import selected (2)' }));
+        await user.click(within(dialog).getByRole('button', { name: 'Import (2)' }));
         const stepUp = await screen.findByRole('dialog', { name: 'Confirm it is you' });
         await user.click(within(stepUp).getByRole('button', { name: 'Continue with passkey' }));
         popups.confirm();
@@ -182,7 +211,7 @@ describe('Wallet import', { timeout: 30_000 }, () => {
         const dialog = await openImport();
         await app.user.upload(within(dialog).getByLabelText('Export file'), exportFile());
         await within(dialog).findByRole('checkbox', { name: 'Work · ada' });
-        await app.user.click(within(dialog).getByRole('button', { name: 'Import selected (2)' }));
+        await app.user.click(within(dialog).getByRole('button', { name: 'Import (2)' }));
         const stepUp = await screen.findByRole('dialog', { name: 'Confirm it is you' });
         await app.user.click(within(stepUp).getByRole('button', { name: 'Continue with passkey' }));
         expect(app.location.assign).toHaveBeenCalledOnce();
