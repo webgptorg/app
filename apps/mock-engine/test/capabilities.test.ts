@@ -59,6 +59,7 @@ describe('capabilities through the mock HTTP server (contract)', () => {
         if (task === undefined) throw new Error('no waiting task');
         await okFrom('getTask', owner.tasks.get(task.id, signal()));
         await okFrom('listTaskOccurrences', owner.tasks.listOccurrences(task.id, {}, signal()));
+        await okFrom('getSchedulerStatus', owner.schedulerStatus.get(signal()));
 
         const upload = await okFrom(
             'uploadFile',

@@ -652,8 +652,8 @@ describe('parseIdentityConfig', () => {
                 'updates',
                 'engine-update-priority',
                 'notifications',
-                'project-brief',
                 'scheduler-status',
+                'project-brief',
             ]);
             expect(
                 parseMockEngineConfig({ ...BASE, MOCK_PROFILE: 'full', MOCK_CAPABILITIES: 'runs' }).capabilities,

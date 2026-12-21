@@ -202,8 +202,8 @@ describe('control listener: simulation (M-07)', () => {
                 'updates@1',
                 'engine-update-priority@1',
                 'notifications@1',
-                'project-brief@1',
                 'scheduler-status@1',
+                'project-brief@1',
             ],
             simulation: { mode: 'paused', speed: 1, now: '2026-10-01T00:00:00.000Z' },
         });

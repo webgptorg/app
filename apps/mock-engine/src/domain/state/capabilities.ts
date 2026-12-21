@@ -26,8 +26,8 @@ const MOCK_CAPABILITIES = {
     updates: KNOWN_CAPABILITIES.updates,
     'engine-update-priority': KNOWN_CAPABILITIES.engineUpdatePriority,
     notifications: KNOWN_CAPABILITIES.notifications,
-    'project-brief': KNOWN_CAPABILITIES.projectBrief,
     'scheduler-status': KNOWN_CAPABILITIES.schedulerStatus,
+    'project-brief': KNOWN_CAPABILITIES.projectBrief,
 } as const satisfies Readonly<Record<string, CapabilityRef>>;
 
 export const MockCapabilityName = z.enum(
