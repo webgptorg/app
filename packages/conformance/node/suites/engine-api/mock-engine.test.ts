@@ -21,12 +21,11 @@ const MOCK_SKIPS = {
     'engine-api.me.own-passkeys': 'skip: the member has no passkey to revoke (listing passed)',
 };
 
-/** With `MOCK_VOICE=enabled` the mock advertises every capability this contract defines. */
-const WITH_VOICE = {
-    ...MOCK_SKIPS,
-    'engine-api.capabilities.unadvertised-404':
-        'skip: the engine advertises every optional route this contract defines',
-};
+/**
+ * With `MOCK_VOICE=enabled` the mock advertises every capability it implements. It does not implement
+ * `ai-tool-management@1`, so those routes must answer 404 and `unadvertised-404` runs instead of skipping.
+ */
+const WITH_VOICE = MOCK_SKIPS;
 
 /**
  * Without voice and the live browser their checks skip, and their routes are the unadvertised ones that must answer
