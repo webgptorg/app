@@ -349,6 +349,39 @@ describe('managing named AI tools', { timeout: TIMEOUT_MS }, () => {
         });
     });
 
+    it('opens sign-in from a link, checks, signs out and suggests a free name when the provider changes', async () => {
+        const { user, router } = renderPage(MANAGED, '/settings/ai-tools?signIn=codex');
+        const signIn = await screen.findByRole('dialog', { name: 'Sign in to OpenAI Codex' });
+        await waitFor(() => {
+            expect(router.state.location.search).toEqual({});
+        });
+        await user.keyboard('{Escape}');
+        await waitFor(() => {
+            expect(signIn.isConnected).toBe(false);
+        });
+        await user.click(within(await row('Claude Code')).getByRole('button', { name: 'Check now' }));
+        await waitFor(async () => {
+            expect(within(await row('Claude Code')).getByText('Ready')).toBeDefined();
+        });
+        await choose(user, 'OpenAI Codex', 'Sign out');
+        await user.click(
+            within(await screen.findByRole('dialog', { name: 'Sign OpenAI Codex out?' })).getByRole('button', {
+                name: 'Sign out',
+            }),
+        );
+        await waitFor(async () => {
+            expect(within(await row('OpenAI Codex')).getByText('Needs sign-in')).toBeDefined();
+        });
+        await user.click(screen.getByRole('button', { name: 'Add AI tool' }));
+        const add = await screen.findByRole('dialog', { name: 'Add AI tool' });
+        await user.selectOptions(within(add).getByRole('combobox'), 'codex');
+        expect(within(add).getByRole('textbox')).toHaveProperty('value', 'codex-2');
+        await user.keyboard('{Escape}');
+        await waitFor(() => {
+            expect(screen.queryByRole('dialog', { name: 'Add AI tool' })).toBeNull();
+        });
+    });
+
     it('shows readers the connections without any way to change them', async () => {
         renderPage({ ...MANAGED, permissions: OWNER_PERMISSIONS.filter((p) => p !== 'ai-tools.manage') });
         expect(await row('Claude Code')).toBeDefined();
