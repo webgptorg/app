@@ -11,8 +11,9 @@ import {
     encodeFrame,
 } from '@ptbk/protocol';
 import { ENGINE_API_ROUTES, MemberId, OWNER_PERMISSIONS, SessionId } from '@ptbk/engine-api';
-import { DEFAULT_CAPABILITIES } from '@ptbk/engine-api/in-memory';
 import { describe, expect, it } from 'vitest';
+
+import { FULL_CAPABILITY_NAMES, capabilitiesFor } from '../domain/state/capabilities';
 
 import { tlsCertificateInfo } from '../adapters/certificate-fingerprint';
 import { createDevCa, issueLeaf } from '../adapters/dev-ca';
@@ -274,7 +275,7 @@ describe('startMockEngine', () => {
                 hostname: started.engine.hostname,
                 mode: 'tunnel',
                 dashboardUrl: null,
-                capabilities: DEFAULT_CAPABILITIES,
+                capabilities: capabilitiesFor(FULL_CAPABILITY_NAMES),
             });
             interface Security {
                 relays: { hostname: string; status: string }[];
