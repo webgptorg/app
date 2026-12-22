@@ -80,6 +80,7 @@ describe('supports', () => {
             'voice-input@1',
             'voice-output@1',
             'ai-tools@1',
+            'ai-tool-management@1',
             'updates@1',
             'engine-update-priority@1',
             'notifications@1',

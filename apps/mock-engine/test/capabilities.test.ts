@@ -225,6 +225,12 @@ describe('capabilities through the mock HTTP server (contract)', () => {
         );
         await okFrom('cancelAiToolSignIn', owner.aiTools.cancelSignIn(tool.id, keySignIn.id, signal()));
         await okFrom('signOutAiTool', owner.aiTools.signOut(tool.id, signal()));
+        const [adapter] = (await okFrom('listManagedAiTools', owner.aiTools.inventory(signal()))).catalog;
+        if (adapter === undefined) throw new Error('no AI tool adapter');
+        await okFrom(
+            'manageAiTool',
+            owner.aiTools.manage({ action: 'add', variant: adapter.variant, name: 'contract-tool' }, signal()),
+        );
 
         const [item] = (await okFrom('listMyNotifications', owner.notifications.list({}, signal()))).items;
         if (item === undefined) throw new Error('no seeded notification');

@@ -98,6 +98,8 @@ function validBody(route: RouteDefinition): unknown {
             return { book: 'Matrix', messages: [{ role: 'user', content: 'hello' }] };
         case 'startAiToolSignIn':
             return { method: 'account' };
+        case 'manageAiTool':
+            return { action: 'disable', id: 'unknown-id', revision: '0' };
         case 'answerAiToolSignIn':
             return { promptId: 'matrix-prompt', action: 'alternative', alternativeId: 'api-key' };
         default:
