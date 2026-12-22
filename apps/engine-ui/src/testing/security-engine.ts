@@ -1,4 +1,4 @@
-import type { EngineApiClient, Permission } from '@ptbk/engine-api';
+import type { EngineApiClient, Permission, CapabilityRef } from '@ptbk/engine-api';
 import { createInMemoryEngine } from '@ptbk/engine-api/in-memory';
 import type { InMemoryEngineController, InMemorySeed } from '@ptbk/engine-api/in-memory';
 
@@ -8,6 +8,7 @@ export const OWNER_ID = 'member-owner';
 
 export interface SecurityEngineOptions {
     readonly permissions?: readonly Permission[];
+    readonly capabilities?: readonly CapabilityRef[];
     readonly stepUp?: 'satisfied' | 'required';
     /** Replaces parts of the default seed (engine, members, passkeys, sessions, secrets, security…). */
     readonly seed?: InMemorySeed;
@@ -22,6 +23,7 @@ export interface SecurityEngine {
 export function createSecurityEngine(options: SecurityEngineOptions = {}): SecurityEngine {
     return createInMemoryEngine({
         clock: { now: () => TEST_NOW },
+        ...(options.capabilities === undefined ? {} : { capabilities: options.capabilities }),
         seed: {
             engine: { name: 'Test engine', hostname: 'engine.localhost', dashboardUrl: null, mode: 'local' },
             agents: [{ id: 'agent-ada', source: 'Ada\nPERSONA Research' }],

@@ -23,6 +23,7 @@ const MOCK_CAPABILITIES = {
     onboarding: KNOWN_CAPABILITIES.onboarding,
     wallet: KNOWN_CAPABILITIES.wallet,
     'ai-tools': KNOWN_CAPABILITIES.aiTools,
+    'ai-tool-management': KNOWN_CAPABILITIES.aiToolManagement,
     updates: KNOWN_CAPABILITIES.updates,
     'engine-update-priority': KNOWN_CAPABILITIES.engineUpdatePriority,
     notifications: KNOWN_CAPABILITIES.notifications,

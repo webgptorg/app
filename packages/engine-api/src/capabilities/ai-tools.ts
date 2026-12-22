@@ -220,11 +220,90 @@ export type AnswerAiToolSignInBody = z.infer<typeof AnswerAiToolSignInBody>;
 /** A tool changed: its status, a check started or ended, a sign-in completed. Sent to members with `ai-tools.read`. */
 export const AiToolChangedEvent = z.strictObject({ type: z.literal('ai-tool.changed'), aiToolId: AiToolId });
 
+/**
+ * Named project harness management is independently negotiated. The original provider-addressed list remains
+ * available to older clients; instance IDs also work with the existing check and sign-in routes.
+ */
+export const HarnessInstanceName = z
+    .string()
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+    .max(64);
+const HarnessRevision = z.string().min(1).max(128);
+const managedFields = {
+    instanceName: HarnessInstanceName,
+    variant: ShortText,
+    revision: HarnessRevision,
+    enabled: z.boolean(),
+};
+export const ManagedAiTool = z.strictObject({ ...managedFields, tool: AiTool });
+export const ManagedAiToolReader = z.object({ ...managedFields, tool: AiToolReader });
+export type ReadManagedAiTool = z.output<typeof ManagedAiToolReader>;
+const HarnessCatalogEntry = z.strictObject({
+    variant: ShortText,
+    name: ShortText,
+    canInstall: z.boolean(),
+    installed: z.boolean(),
+});
+const inventoryFields = { catalog: z.array(HarnessCatalogEntry).max(64) };
+export const AiToolInventory = z.strictObject({
+    ...inventoryFields,
+    items: z.array(ManagedAiTool).max(256),
+});
+export const AiToolInventoryReader = z.object({
+    ...inventoryFields,
+    items: z.array(ManagedAiToolReader).max(256),
+});
+const managementTarget = {
+    id: AiToolId,
+    revision: HarnessRevision,
+    confirmLast: z.boolean().default(false),
+    finishCurrent: z.boolean().default(false),
+};
+export const ManageAiToolBody = z.discriminatedUnion('action', [
+    z.strictObject({ action: z.literal('add'), variant: ShortText, name: HarnessInstanceName }),
+    z.strictObject({ action: z.literal('rename'), ...managementTarget, name: HarnessInstanceName }),
+    z.strictObject({ action: z.literal('enable'), ...managementTarget }),
+    z.strictObject({ action: z.literal('disable'), ...managementTarget }),
+    z.strictObject({ action: z.literal('remove'), ...managementTarget }),
+    z.strictObject({ action: z.literal('move'), ...managementTarget, direction: z.enum(['up', 'down']) }),
+]);
+export type ManageAiToolBody = z.input<typeof ManageAiToolBody>;
+const requirement = z.strictObject({ kind: z.enum(['in-use', 'last-of-type']), message: LongText });
+const managementResult = z.discriminatedUnion('status', [
+    z.strictObject({ status: z.literal('applied'), inventory: AiToolInventory }),
+    z.strictObject({ status: z.literal('needs-confirmation'), requirements: z.array(requirement).min(1).max(2) }),
+]);
+const managementResultReader = z.discriminatedUnion('status', [
+    z.object({ status: z.literal('applied'), inventory: AiToolInventoryReader }),
+    z.object({ status: z.literal('needs-confirmation'), requirements: z.array(requirement).min(1).max(2) }),
+]);
+
 const capability = KNOWN_CAPABILITIES.aiTools;
 const oneTool = { kind: 'json', schema: AiTool, read: AiToolReader } as const;
 const oneSignIn = { kind: 'json', schema: AiToolSignIn, read: AiToolSignInReader } as const;
 
 export const AI_TOOL_ROUTES = {
+    listManagedAiTools: defineRoute({
+        id: 'listManagedAiTools',
+        method: 'GET',
+        path: '/ai-tool-management',
+        summary: 'List named harness instances and supported adapters',
+        permission: 'ai-tools.read',
+        capability: KNOWN_CAPABILITIES.aiToolManagement,
+        responses: { 200: { kind: 'json', schema: AiToolInventory, read: AiToolInventoryReader } },
+    }),
+    manageAiTool: defineRoute({
+        id: 'manageAiTool',
+        method: 'POST',
+        path: '/ai-tool-management',
+        summary: 'Manage one harness instance',
+        permission: 'ai-tools.manage',
+        stepUp: true,
+        capability: KNOWN_CAPABILITIES.aiToolManagement,
+        body: { kind: 'json', schema: ManageAiToolBody },
+        problems: ['revision-conflict'],
+        responses: { 200: { kind: 'json', schema: managementResult, read: managementResultReader } },
+    }),
     listAiTools: defineRoute({
         id: 'listAiTools',
         method: 'GET',

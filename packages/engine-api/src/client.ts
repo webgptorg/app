@@ -417,6 +417,8 @@ export interface EngineApiClient {
      * it is `working` or its login waits. A key goes in `answerSignIn` only, and comes back nowhere.
      */
     readonly aiTools: {
+        inventory(signal: AbortSignal): Result<'listManagedAiTools'>;
+        manage(body: Body<'manageAiTool'>, signal: AbortSignal): Result<'manageAiTool'>;
         list(signal: AbortSignal): Result<'listAiTools'>;
         get(aiToolId: Param<'getAiTool', 'aiToolId'>, signal: AbortSignal): Result<'getAiTool'>;
         check(aiToolId: Param<'checkAiTool', 'aiToolId'>, signal: AbortSignal): Result<'checkAiTool'>;
@@ -668,6 +670,8 @@ export function createEngineApiClient(transport: EngineApiTransport): EngineApiC
                 call(R.speakChatMessage, { params: { chatId, messageId }, body }, signal),
         },
         aiTools: {
+            inventory: (signal) => call(R.listManagedAiTools, {}, signal),
+            manage: (body, signal) => call(R.manageAiTool, { body }, signal),
             list: (signal) => call(R.listAiTools, {}, signal),
             get: (aiToolId, signal) => call(R.getAiTool, { params: { aiToolId } }, signal),
             check: (aiToolId, signal) => call(R.checkAiTool, { params: { aiToolId } }, signal),

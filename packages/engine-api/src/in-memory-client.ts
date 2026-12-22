@@ -777,6 +777,7 @@ export const DEFAULT_EVENT_BUFFER_SIZE = 1_000;
  */
 export const DEFAULT_CAPABILITIES: readonly CapabilityRef[] = Object.values(KNOWN_CAPABILITIES).filter(
     (ref) =>
+        ref !== KNOWN_CAPABILITIES.aiToolManagement &&
         ref !== KNOWN_CAPABILITIES.fileScanning &&
         ref !== KNOWN_CAPABILITIES.browserTab &&
         ref !== KNOWN_CAPABILITIES.walletSignIn &&
@@ -1517,6 +1518,7 @@ const AUDITED: Partial<Record<EngineApiRouteId, AuditRule>> = {
     dismissBrowserHelpRequest: { action: 'browser.help.dismiss', kind: 'browser-help-request', param: 'requestId' },
     startAiToolSignIn: { action: 'ai-tool.sign-in.start', kind: 'ai-tool', param: 'aiToolId' },
     signOutAiTool: { action: 'ai-tool.sign-out', kind: 'ai-tool', param: 'aiToolId' },
+    manageAiTool: { action: 'settings.update', kind: null },
 };
 
 function auditTarget(state: InMemoryState, rule: AuditRule, params: unknown, created: unknown): AuditTarget | null {

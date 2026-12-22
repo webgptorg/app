@@ -16,7 +16,7 @@ function useAiToolsAttention(): Attention {
 function useAiToolsEventSync(): void {
     const queryClient = useQueryClient();
     const refresh = () => {
-        void queryClient.invalidateQueries({ queryKey: aiToolKeys.list() });
+        void queryClient.invalidateQueries({ queryKey: aiToolKeys.all });
     };
     useEngineEvents({
         onEvent: (event) => {

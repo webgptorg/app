@@ -1,8 +1,12 @@
-import type { AiToolAuthMethod, ReadAiTool } from '@ptbk/engine-api';
+import { KNOWN_CAPABILITIES, HarnessInstanceName } from '@ptbk/engine-api';
+import type { AiToolAuthMethod, ReadAiTool, ReadManagedAiTool, ManageAiToolBody } from '@ptbk/engine-api';
 import {
     ActionMenu,
     Button,
     ConfirmDialog,
+    Dialog,
+    Input,
+    Select,
     EmptyState,
     RelativeTime,
     Section,
@@ -11,7 +15,7 @@ import {
     useToast,
 } from '@ptbk/ui';
 import type { MenuEntry } from '@ptbk/ui';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { Bot, KeyRound, LogIn, LogOut, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -78,6 +82,8 @@ function ToolRow({
     onCheck,
     onSignIn,
     onSignOut,
+    extraMenu = [],
+    instanceName,
 }: {
     readonly tool: ReadAiTool;
     readonly manages: boolean;
@@ -85,6 +91,8 @@ function ToolRow({
     readonly onCheck: () => void;
     readonly onSignIn: (method: AiToolAuthMethod) => void;
     readonly onSignOut: () => void;
+    readonly extraMenu?: readonly MenuEntry[];
+    readonly instanceName?: string;
 }) {
     const installed = tool.status !== 'not-installed';
     const preferred = preferredMethod(tool);
@@ -117,6 +125,7 @@ function ToolRow({
             });
         }
     }
+    menu.push(...extraMenu);
     return (
         <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-4">
             <div className="flex min-w-0 flex-1 items-start gap-3">
@@ -147,6 +156,7 @@ function ToolRow({
                         </StatusPill>
                     </span>
                     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-text-muted tabular-nums">
+                        {instanceName === undefined ? null : <span>{instanceName}</span>}
                         {auth === null ? null : <span>{auth}</span>}
                         {installed ? (
                             <>
@@ -178,7 +188,7 @@ function ToolRow({
                     )}
                 </div>
             </div>
-            {installed ? (
+            {installed || menu.length > 0 ? (
                 <div className="flex shrink-0 items-center gap-1 ps-11 sm:ps-0">
                     {manages && tool.status === 'needs-sign-in' && preferred !== null ? (
                         <Button
@@ -191,9 +201,11 @@ function ToolRow({
                             {m.ai_tools_sign_in_again()}
                         </Button>
                     ) : null}
-                    <Button size="sm" variant="ghost" loading={checking || tool.checking} onClick={onCheck}>
-                        {m.ai_tools_check_now()}
-                    </Button>
+                    {installed && tool.status !== 'disabled' ? (
+                        <Button size="sm" variant="ghost" loading={checking || tool.checking} onClick={onCheck}>
+                            {m.ai_tools_check_now()}
+                        </Button>
+                    ) : null}
                     {menu.length === 0 ? null : (
                         <ActionMenu
                             label={m.ai_tools_actions_for({ name: tool.name })}
@@ -252,7 +264,7 @@ function CatalogToolRow({
  * The AI tools the project's agents work with: whether each one can work right now, how it signs in, and the owner's
  * way to sign it in again from the browser. `?signIn=<tool>` opens that tool's sign-in, e.g. from a failed chat reply.
  */
-export function AiToolsPage() {
+function LegacyAiToolsPage() {
     const engineApi = useEngineApi();
     const queryClient = useQueryClient();
     const toast = useToast();
@@ -404,6 +416,357 @@ export function AiToolsPage() {
                 tone="danger"
                 loading={signOut.isPending}
             />
+        </Page>
+    );
+}
+
+/** Owners of newer engines edit the named instances; older engines keep the original screen and sign-in paths. */
+export function AiToolsPage() {
+    const management = useAllows({ capability: KNOWN_CAPABILITIES.aiToolManagement, permission: 'ai-tools.read' });
+    return management ? <ManagedAiToolsPage /> : <LegacyAiToolsPage />;
+}
+
+type ExistingManagement = Exclude<ManageAiToolBody, { action: 'add' }>;
+
+function ManagedAiToolsPage() {
+    const engineApi = useEngineApi();
+    const client = useQueryClient();
+    const manages = useAllows(AI_TOOLS_MANAGE);
+    const search = useSearch({ from: '/settings_/ai-tools' });
+    const navigate = useNavigate({ from: '/settings/ai-tools' });
+    const inventory = useQuery({
+        queryKey: [...aiToolKeys.all, 'inventory'],
+        queryFn: async ({ signal }) => unwrap(await engineApi.aiTools.inventory(signal)),
+        refetchInterval: (query) => (query.state.data?.items.some(({ tool }) => tool.checking) ? 2000 : false),
+    });
+    const [signingIn, setSigningIn] = useState<SigningIn | null>(null);
+    const [signingOut, setSigningOut] = useState<ReadAiTool | null>(null);
+    const [editor, setEditor] = useState<'add' | ReadManagedAiTool | null>(null);
+    const [name, setName] = useState('');
+    const [variant, setVariant] = useState('');
+    const [confirmation, setConfirmation] = useState<{
+        body: ExistingManagement;
+        title: string;
+        message: string;
+    } | null>(null);
+    const [handled, setHandled] = useState<string>();
+    const items = inventory.data?.items ?? [];
+    const catalog = inventory.data?.catalog ?? [];
+    if (manages && search.signIn !== undefined && inventory.data !== undefined && handled !== search.signIn) {
+        const id = search.signIn;
+        const alias = id === 'codex' ? 'openai-codex' : id === 'gemini-cli' ? 'gemini' : id;
+        const found =
+            inventory.data.items.find(({ tool }) => tool.id === id) ??
+            inventory.data.items.find(
+                (item) => item.variant === alias && item.enabled && item.tool.status === 'needs-sign-in',
+            );
+        const method = found ? preferredMethod(found.tool) : null;
+        if (found && method) setSigningIn({ tool: found.tool, method });
+        setHandled(id);
+    } else if (search.signIn === undefined && handled !== undefined) {
+        setHandled(undefined);
+    }
+    useEffect(() => {
+        if (handled !== undefined) void navigate({ search: {}, replace: true });
+    }, [handled, navigate]);
+
+    const mutation = useStepUpAwareMutation({
+        mutationFn: async (body: ManageAiToolBody) =>
+            unwrap(await engineApi.aiTools.manage(body, AbortSignal.timeout(660000))),
+        invalidates: [aiToolKeys.all],
+        errorMessage: () => m.ai_tools_management_failed(),
+        onSuccess: (result, body) => {
+            if (result.status === 'needs-confirmation' && body.action !== 'add') {
+                const requirement = result.requirements.find((entry) =>
+                    entry.kind === 'in-use' ? !body.finishCurrent : !body.confirmLast,
+                );
+                if (requirement === undefined) return;
+                setConfirmation({
+                    title: requirement.kind === 'in-use' ? m.ai_tools_in_use_title() : m.ai_tools_last_title(),
+                    message: requirement.kind === 'in-use' ? m.ai_tools_in_use_body() : m.ai_tools_last_body(),
+                    body: {
+                        ...body,
+                        ...(requirement.kind === 'in-use' ? { finishCurrent: true } : { confirmLast: true }),
+                    },
+                });
+                return;
+            }
+            if (result.status !== 'applied') return;
+            client.setQueryData([...aiToolKeys.all, 'inventory'], result.inventory);
+            setEditor(null);
+            setConfirmation(null);
+            if (body.action === 'add') {
+                const created = result.inventory.items.find((item) => item.instanceName === body.name);
+                const method = created ? preferredMethod(created.tool) : null;
+                if (created && method) setSigningIn({ tool: created.tool, method });
+            }
+        },
+    });
+    const check = useStepUpAwareMutation({
+        mutationFn: async (tool: ReadAiTool) =>
+            unwrap(await engineApi.aiTools.check(tool.id, AbortSignal.timeout(REQUEST_TIMEOUT_MS))),
+        invalidates: [aiToolKeys.all],
+        errorMessage: (_, tool) => m.ai_tools_check_failed({ name: tool.name }),
+    });
+    const signOut = useStepUpAwareMutation({
+        mutationFn: async (tool: ReadAiTool) =>
+            unwrap(await engineApi.aiTools.signOut(tool.id, AbortSignal.timeout(REQUEST_TIMEOUT_MS))),
+        invalidates: [aiToolKeys.all],
+        errorMessage: (_, tool) => m.ai_tools_sign_out_failed({ name: tool.name }),
+        onSuccess: () => {
+            setSigningOut(null);
+        },
+    });
+    const suggestName = (id: string) => {
+        let candidate = id.toLowerCase().replace(/_/g, '-');
+        for (let suffix = 2; items.some((item) => item.instanceName === candidate); suffix++)
+            candidate = id.toLowerCase().replace(/_/g, '-') + '-' + String(suffix);
+        return candidate;
+    };
+    const closeEditor = () => {
+        if (!mutation.isPending) setEditor(null);
+    };
+    const base = (item: ReadManagedAiTool) => ({
+        id: item.tool.id,
+        revision: item.revision,
+        confirmLast: false,
+        finishCurrent: false,
+    });
+    return (
+        <Page
+            title={m.ai_tools_title()}
+            description={m.ai_tools_intro()}
+            width="reading"
+            breadcrumbs={[
+                <Crumb key="settings" to="/settings">
+                    {m.settings_title()}
+                </Crumb>,
+            ]}
+        >
+            <Section title={m.ai_tools_section()} divided={false}>
+                {inventory.data === undefined ? (
+                    inventory.isError ? (
+                        <EmptyState variant="inline" headingLevel={3} icon={<Bot />} title={m.ai_tools_load_failed()} />
+                    ) : (
+                        <Skeleton shape="block" className="h-32 w-full" />
+                    )
+                ) : items.length === 0 ? (
+                    <EmptyState variant="inline" headingLevel={3} icon={<Bot />} title={m.ai_tools_empty()} />
+                ) : (
+                    <ul className="flex flex-col divide-y divide-hairline">
+                        {items.map((item, index) => {
+                            const menu: MenuEntry[] = manages
+                                ? [
+                                      {
+                                          kind: 'item',
+                                          id: 'rename',
+                                          label: m.ai_tools_rename(),
+                                          onSelect: () => {
+                                              setName(item.instanceName);
+                                              setEditor(item);
+                                          },
+                                      },
+                                      ...(index > 0
+                                          ? [
+                                                {
+                                                    kind: 'item' as const,
+                                                    id: 'up',
+                                                    label: m.ai_tools_move_up(),
+                                                    onSelect: () => {
+                                                        mutation.mutate({
+                                                            ...base(item),
+                                                            action: 'move',
+                                                            direction: 'up',
+                                                        });
+                                                    },
+                                                },
+                                            ]
+                                          : []),
+                                      ...(index < items.length - 1
+                                          ? [
+                                                {
+                                                    kind: 'item' as const,
+                                                    id: 'down',
+                                                    label: m.ai_tools_move_down(),
+                                                    onSelect: () => {
+                                                        mutation.mutate({
+                                                            ...base(item),
+                                                            action: 'move',
+                                                            direction: 'down',
+                                                        });
+                                                    },
+                                                },
+                                            ]
+                                          : []),
+                                      {
+                                          kind: 'item',
+                                          id: 'toggle',
+                                          label: item.enabled ? m.ai_tools_disable() : m.ai_tools_enable(),
+                                          onSelect: () => {
+                                              mutation.mutate({
+                                                  ...base(item),
+                                                  action: item.enabled ? 'disable' : 'enable',
+                                              });
+                                          },
+                                      },
+                                      {
+                                          kind: 'item',
+                                          id: 'remove',
+                                          tone: 'danger',
+                                          label: m.ai_tools_remove(),
+                                          onSelect: () => {
+                                              setConfirmation({
+                                                  body: { ...base(item), action: 'remove' },
+                                                  title: m.ai_tools_remove_title({ name: item.instanceName }),
+                                                  message: m.ai_tools_remove_body(),
+                                              });
+                                          },
+                                      },
+                                  ]
+                                : [];
+                            return (
+                                <ToolRow
+                                    key={item.tool.id}
+                                    tool={item.tool}
+                                    instanceName={item.instanceName}
+                                    manages={manages}
+                                    extraMenu={menu}
+                                    checking={check.isPending && check.variables.id === item.tool.id}
+                                    onCheck={() => {
+                                        check.mutate(item.tool);
+                                    }}
+                                    onSignIn={(method) => {
+                                        setSigningIn({ tool: item.tool, method });
+                                    }}
+                                    onSignOut={() => {
+                                        setSigningOut(item.tool);
+                                    }}
+                                />
+                            );
+                        })}
+                    </ul>
+                )}
+            </Section>
+            {manages && inventory.data !== undefined ? (
+                <Button
+                    className="w-fit"
+                    size="sm"
+                    variant="secondary"
+                    disabled={mutation.isPending}
+                    onClick={() => {
+                        const first = catalog.find((item) => item.installed || item.canInstall);
+                        setVariant(first?.variant ?? '');
+                        setName(first ? suggestName(first.variant) : '');
+                        setEditor('add');
+                    }}
+                >
+                    <Plus aria-hidden />
+                    {m.ai_tools_add()}
+                </Button>
+            ) : null}
+            <p className="text-xs text-text-muted">{m.ai_tools_trust()}</p>
+            {editor !== null ? (
+                <Dialog
+                    open
+                    onClose={closeEditor}
+                    title={editor === 'add' ? m.ai_tools_add() : m.ai_tools_rename()}
+                    footer={
+                        <Button
+                            loading={mutation.isPending}
+                            disabled={!HarnessInstanceName.safeParse(name).success || (editor === 'add' && !variant)}
+                            onClick={() => {
+                                if (editor === 'add') mutation.mutate({ action: 'add', variant, name });
+                                else mutation.mutate({ ...base(editor), action: 'rename', name });
+                            }}
+                        >
+                            {editor === 'add' ? m.ai_tools_add() : m.ai_tools_save_name()}
+                        </Button>
+                    }
+                >
+                    <div className="flex flex-col gap-3">
+                        {editor === 'add' ? (
+                            <label className="flex flex-col gap-1">
+                                {m.ai_tools_provider()}
+                                <Select
+                                    value={variant}
+                                    disabled={mutation.isPending}
+                                    onChange={(event) => {
+                                        setVariant(event.target.value);
+                                        setName(suggestName(event.target.value));
+                                    }}
+                                >
+                                    {catalog.map((entry) => (
+                                        <option
+                                            key={entry.variant}
+                                            value={entry.variant}
+                                            disabled={!entry.installed && !entry.canInstall}
+                                        >
+                                            {entry.name}
+                                            {entry.installed ? '' : ' — ' + m.ai_tools_install()}
+                                        </option>
+                                    ))}
+                                </Select>
+                            </label>
+                        ) : null}
+                        <label className="flex flex-col gap-1">
+                            {m.ai_tools_instance_name()}
+                            <Input
+                                value={name}
+                                disabled={mutation.isPending}
+                                onChange={(event) => {
+                                    setName(event.target.value);
+                                }}
+                                maxLength={64}
+                            />
+                        </label>
+                        {editor === 'add' ? (
+                            <p className="text-xs text-text-muted">{m.ai_tools_install_help()}</p>
+                        ) : null}
+                    </div>
+                </Dialog>
+            ) : null}
+            {confirmation !== null ? (
+                <ConfirmDialog
+                    open
+                    onClose={() => {
+                        setConfirmation(null);
+                    }}
+                    onConfirm={() => {
+                        mutation.mutate(confirmation.body);
+                    }}
+                    title={confirmation.title}
+                    description={confirmation.message}
+                    confirmLabel={m.ai_tools_confirm_change()}
+                    tone="danger"
+                    loading={mutation.isPending}
+                />
+            ) : null}
+            {signingIn !== null ? (
+                <AiToolSignInDialog
+                    tool={signingIn.tool}
+                    method={signingIn.method}
+                    onClose={() => {
+                        setSigningIn(null);
+                        void client.invalidateQueries({ queryKey: aiToolKeys.all });
+                    }}
+                />
+            ) : null}
+            {signingOut !== null ? (
+                <ConfirmDialog
+                    open
+                    onClose={() => {
+                        setSigningOut(null);
+                    }}
+                    onConfirm={() => {
+                        signOut.mutate(signingOut);
+                    }}
+                    title={m.ai_tools_sign_out_title({ name: signingOut.name })}
+                    description={m.ai_tools_sign_out_body({ name: signingOut.name })}
+                    confirmLabel={m.ai_tools_sign_out()}
+                    tone="danger"
+                    loading={signOut.isPending}
+                />
+            ) : null}
         </Page>
     );
 }

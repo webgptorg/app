@@ -649,6 +649,7 @@ describe('parseIdentityConfig', () => {
                 'onboarding',
                 'wallet',
                 'ai-tools',
+                'ai-tool-management',
                 'updates',
                 'engine-update-priority',
                 'notifications',

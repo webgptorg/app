@@ -162,6 +162,7 @@ bun run plan --check  # validates statuses and dependencies (part of bun run che
 | [U-31](tasks/U-31-czech-localization.md)                 | Czech localization of engine-supplied web copy                                               | U    | M5        |
 | [U-32](tasks/U-32-wallet-attention-context.md)           | One Home action per Wallet request or chat question                                          | U    | M5        |
 | [U-33](tasks/U-33-report-a-problem.md)                   | Engine UI: "Report a problem" through the dashboard                                          | U    | M5        |
+| [U-34](tasks/U-34-harness-management.md)                 | Manage named harness instances after onboarding                                              | U    | M5        |
 
 ## Parallel waves
 

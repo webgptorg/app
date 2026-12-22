@@ -462,3 +462,94 @@ describe('ai-tools@1 in the in-memory engine', () => {
         expect(codeOf(await stale.aiTools.signOut(CLAUDE, signal()))).toBe('step-up-required');
     });
 });
+
+function required<T>(value: T | undefined): T {
+    if (value === undefined) throw new Error('Expected harness instance');
+    return value;
+}
+
+describe('named harness management', () => {
+    it('adds a second provider connection disabled, signs it in independently, renames, moves and removes it', async () => {
+        const { owner } = setup({ capabilities: [...DEFAULT_CAPABILITIES, KNOWN_CAPABILITIES.aiToolManagement] });
+        const before = ok(await owner.aiTools.inventory(signal()));
+        const added = ok(
+            await owner.aiTools.manage({ action: 'add', variant: 'claude-code', name: 'second-claude' }, signal()),
+        );
+        expect(added.status).toBe('applied');
+        const item = required(
+            ok(await owner.aiTools.inventory(signal())).items.find((value) => value.instanceName === 'second-claude'),
+        );
+        expect(item.enabled).toBe(false);
+        expect(item.tool.id).not.toBe(CLAUDE);
+        const pending = ok(await owner.aiTools.startSignIn(item.tool.id, { method: 'api-key' }, signal()));
+        await answerSecret(owner, pending, 'sk-ant-test-not-a-real-key-0000000000');
+        const current = required(
+            ok(await owner.aiTools.inventory(signal())).items.find((value) => value.tool.id === item.tool.id),
+        );
+        expect(current.enabled).toBe(true);
+        expect(current.tool.status).toBe('signed-in');
+        expect(ok(await owner.aiTools.get(CLAUDE, signal())).auth).toEqual(
+            required(before.items.find((value) => value.tool.id === CLAUDE)).tool.auth,
+        );
+        expect(
+            codeOf(
+                await owner.aiTools.manage(
+                    { action: 'rename', id: item.tool.id, revision: item.revision, name: 'stale' },
+                    signal(),
+                ),
+            ),
+        ).toBe('revision-conflict');
+        const renamed = ok(
+            await owner.aiTools.manage(
+                { action: 'rename', id: item.tool.id, revision: current.revision, name: 'backup-claude' },
+                signal(),
+            ),
+        );
+        expect(renamed.status).toBe('applied');
+        const fresh = required(
+            ok(await owner.aiTools.inventory(signal())).items.find((value) => value.instanceName === 'backup-claude'),
+        );
+        ok(
+            await owner.aiTools.manage(
+                { action: 'move', id: fresh.tool.id, revision: fresh.revision, direction: 'up' },
+                signal(),
+            ),
+        );
+        const moved = required(
+            ok(await owner.aiTools.inventory(signal())).items.find((value) => value.instanceName === 'backup-claude'),
+        );
+        ok(await owner.aiTools.manage({ action: 'remove', id: moved.tool.id, revision: moved.revision }, signal()));
+        expect(ok(await owner.aiTools.inventory(signal())).items.map((value) => value.instanceName)).toEqual(
+            before.items.map((value) => value.instanceName),
+        );
+    });
+    it('requires owner and fresh step-up and acknowledges disabling the final enabled connection', async () => {
+        const { owner, clientAs } = setup({
+            capabilities: [...DEFAULT_CAPABILITIES, KNOWN_CAPABILITIES.aiToolManagement],
+        });
+        const body = { action: 'add' as const, variant: 'codex', name: 'backup' };
+        expect(
+            codeOf(
+                await clientAs({
+                    permissions: OWNER_PERMISSIONS.filter((p) => p !== 'ai-tools.manage'),
+                }).aiTools.manage(body, signal()),
+            ),
+        ).toBe('forbidden');
+        expect(codeOf(await clientAs({ stepUp: 'required' }).aiTools.manage(body, signal()))).toBe('step-up-required');
+        const { items } = ok(await owner.aiTools.inventory(signal()));
+        for (const item of items.slice(0, -1))
+            ok(await owner.aiTools.manage({ action: 'disable', id: item.tool.id, revision: item.revision }, signal()));
+        const last = required(items.at(-1));
+        const result = ok(
+            await owner.aiTools.manage({ action: 'disable', id: last.tool.id, revision: last.revision }, signal()),
+        );
+        expect(result.status).toBe('needs-confirmation');
+        const confirmed = ok(
+            await owner.aiTools.manage(
+                { action: 'disable', id: last.tool.id, revision: last.revision, confirmLast: true },
+                signal(),
+            ),
+        );
+        expect(confirmed.status).toBe('applied');
+    });
+});
