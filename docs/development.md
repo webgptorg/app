@@ -335,7 +335,7 @@ It runs C-06's `verifyRelease` with the real Sigstore verifier (built on `@sigst
 
 Engines install nothing without a fresh signed revocation list at `release-log/revocations.json` ([ui-loader.md](engine-integration/ui-loader.md#release-mirror-layout-v1)), so the first list goes up before the first release. Bootstrap the first list manually. For staging, daily renewal runs while `UI_STAGING_AUTO=true`.
 
-A staging list lasts 30 days. The daily job renews it when 16 days or less remain and requires the same signer. If paused or using another release key, renew manually every 14 days with the original signer. For an immediate revocation, pause automatic renewal, fetch the current list and follow the procedure below. Resume after checking the public list. Production's signer and cadence remain [open](engine-integration/README.md#open-points).
+A staging list lasts 30 days. The daily job renews it when 16 days or less remain, with whichever staging release key `UI_STAGING_RELEASE_KEY` holds; either release key may re-sign a list the other signed. If paused, renew manually every 14 days with a staging release key. For an immediate revocation, pause automatic renewal, fetch the current list and follow the procedure below. Resume after checking the public list. Production's signer and cadence remain [open](engine-integration/README.md#open-points).
 
 ```sh
 # the list published now; on the very first issue skip this and pass --first instead of --previous
