@@ -40,3 +40,5 @@ void bootstrap(container, {
     popups: createWindowStepUpPopups(window),
     windowScope: window,
 });
+
+// Nonce 2026-12-22: no-op change that exercises the automatic staging UI release.
