@@ -209,23 +209,78 @@ describe('finishing a project setup', { timeout: 20_000 }, () => {
         expect(engine.answer).toHaveBeenCalledTimes(1);
     });
 
-    it('returns control to the engine’s recovery prompt when finishing fails', async () => {
-        const engine = setupEngine();
-        const { router, user } = renderWithProviders({ path: '/onboarding', engineApi: engine.client });
-        await user.click(await screen.findByRole('button', { name: 'Create and start project' }));
-        await screen.findByRole('heading', finishing);
-        engine.setState(RETRY);
+    it.each([
+        {
+            locale: 'en',
+            create: 'Create and start project',
+            retry: 'Retry',
+            finishing: 'Finishing project setup…',
+            loadFailed: 'The setup could not be loaded.',
+        },
+        {
+            locale: 'cs',
+            create: 'Vytvořit a spustit projekt',
+            retry: 'Zkusit znovu',
+            finishing: 'Dokončujeme nastavení projektu…',
+            loadFailed: 'Nastavení se nepodařilo načíst.',
+        },
+    ] as const)(
+        'allows the owner to retry a finishing failure in $locale and opens Home after reconnecting',
+        async ({ locale, create, retry, finishing, loadFailed }) => {
+            const engine = setupEngine();
+            const { queryClient, router, user } = renderWithProviders({
+                path: '/onboarding',
+                engineApi: engine.client,
+                locale,
+            });
+            const finishingHeading = { level: 1, name: finishing };
 
-        expect(await screen.findByText('The project folder is on a busy drive.', {}, { timeout: 5_000 })).toBeDefined();
-        expect(screen.queryByRole('heading', finishing)).toBeNull();
-        expect(router.state.location.pathname).toBe('/onboarding');
-        expect(engine.answer).toHaveBeenCalledTimes(1);
+            await user.click(await screen.findByRole('button', { name: create }));
+            await screen.findByRole('heading', finishingHeading);
+            engine.setState(RETRY);
 
-        await user.click(screen.getByRole('button', { name: 'Retry' }));
-        expect(await screen.findByRole('heading', finishing)).toBeDefined();
-        expect(engine.answer).toHaveBeenLastCalledWith(
-            { promptId: 'retry', action: 'answer', answer: { kind: 'confirm', confirmed: true } },
-            expect.any(AbortSignal),
-        );
-    });
+            expect(
+                await screen.findByText('The project folder is on a busy drive.', {}, { timeout: 5_000 }),
+            ).toBeDefined();
+            expect(screen.queryByRole('heading', finishingHeading)).toBeNull();
+            expect(router.state.location.pathname).toBe('/onboarding');
+            expect(engine.answer).toHaveBeenCalledTimes(1);
+            expect(engine.answer).toHaveBeenNthCalledWith(
+                1,
+                { promptId: 'review', action: 'answer', answer: { kind: 'confirm', confirmed: true } },
+                expect.any(AbortSignal),
+            );
+
+            engine.answer.mockImplementationOnce(() => {
+                engine.setState(WORKING);
+                engine.setDisconnect(true);
+                return Promise.reject(new TypeError('Failed to fetch'));
+            });
+            await user.click(screen.getByRole('button', { name: retry }));
+            await screen.findByRole('heading', finishingHeading);
+            await waitFor(
+                () => {
+                    expect(queryClient.getQueryState(onboardingKeys.state)?.status).toBe('error');
+                },
+                { timeout: 8_000 },
+            );
+            expect(screen.getByRole('heading', finishingHeading)).toBeDefined();
+            expect(screen.queryByText(loadFailed)).toBeNull();
+            expect(engine.answer).toHaveBeenNthCalledWith(
+                2,
+                { promptId: 'retry', action: 'answer', answer: { kind: 'confirm', confirmed: true } },
+                expect.any(AbortSignal),
+            );
+
+            engine.setState(COMPLETED);
+            engine.setDisconnect(false);
+            await waitFor(
+                () => {
+                    expect(router.state.location.pathname).toBe('/');
+                },
+                { timeout: 8_000 },
+            );
+            expect(engine.answer).toHaveBeenCalledTimes(2);
+        },
+    );
 });
