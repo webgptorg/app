@@ -7,23 +7,22 @@ describe('versionEmoji', () => {
         expect(new Set(VERSION_EMOJI).size).toBe(VERSION_EMOJI.length);
     });
 
-    it('gives consecutive staging releases different emoji', () => {
-        const seen = new Set<string>();
-        for (let run = 100; run < 100 + VERSION_EMOJI.length; run += 1) {
-            seen.add(versionEmoji(`0.2.12-staging.${String(run)}`));
+    it('derives the same emoji from the same version, for app and engine alike', () => {
+        for (const version of ['0.2.12-staging.26', '0.120.0-21', '1.0.0', '0.0.0-dryrun.100000022']) {
+            expect(VERSION_EMOJI).toContain(versionEmoji(version));
+            expect(versionEmoji(version)).toBe(versionEmoji(version));
         }
-        expect(seen.size).toBe(VERSION_EMOJI.length);
     });
 
-    it('picks by the run number, wrapping around the list', () => {
-        expect(versionEmoji('0.2.12-staging.0')).toBe(VERSION_EMOJI[0]);
-        expect(versionEmoji(`0.0.0-dryrun.${String(VERSION_EMOJI.length + 1)}`)).toBe(VERSION_EMOJI[1]);
+    it('pins the hash, so a release keeps its emoji across builds', () => {
+        expect(versionEmoji('')).toBe(VERSION_EMOJI[0x811c9dc5 % VERSION_EMOJI.length]);
     });
 
-    it('is stable for a version without a run number', () => {
-        const emoji = versionEmoji('1.0.0-beta');
-        expect(VERSION_EMOJI).toContain(emoji);
-        expect(versionEmoji('1.0.0-beta')).toBe(emoji);
-        expect(versionEmoji('0.2.12')).not.toBe('');
+    it('spreads versions over the list', () => {
+        const seen = new Set<string>();
+        for (let run = 1; run <= 200; run += 1) {
+            seen.add(versionEmoji(`0.120.0-${String(run)}`));
+        }
+        expect(seen.size).toBeGreaterThan(VERSION_EMOJI.length / 2);
     });
 });

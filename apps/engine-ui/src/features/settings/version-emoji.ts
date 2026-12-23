@@ -70,13 +70,12 @@ export const VERSION_EMOJI: readonly string[] = [
 ];
 
 /**
- * The emoji for a version. Staging and dry-run versions end in their run number, so consecutive releases get
- * different emoji; any other version falls back to a hash of the whole string.
+ * The emoji for a version, a pseudo-hash (FNV-1a) of the version string, so any release of the app or the engine,
+ * stable or pre-release, has its own without a list to keep. Shown as a pair, app and engine, the two identify the
+ * combination a person runs.
  */
 export function versionEmoji(version: string): string {
-    const run = /\.(\d+)$/u.exec(version)?.[1];
-    const index = run === undefined ? fnv1a(version) : Number(run);
-    return VERSION_EMOJI[index % VERSION_EMOJI.length] ?? '';
+    return VERSION_EMOJI[fnv1a(version) % VERSION_EMOJI.length] ?? '';
 }
 
 function fnv1a(text: string): number {
