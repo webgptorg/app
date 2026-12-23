@@ -19,6 +19,7 @@ export const AI_TOOLS_MANAGE: FeatureRequirement = {
 
 /** While a check or a sign-in runs on the engine, and as a fallback when the event stream is down. */
 export const AI_TOOLS_POLL_MS = 2_000;
+const AI_TOOLS_STATUS_REFRESH_MS = 30_000;
 
 export const aiToolKeys = {
     all: ['ai-tools'] as const,
@@ -31,7 +32,7 @@ export function aiToolsQueryOptions(engineApi: EngineApiClient) {
         queryKey: aiToolKeys.list(),
         queryFn: async ({ signal }) => unwrap(await engineApi.aiTools.list(signal)),
         refetchInterval: (query) =>
-            query.state.data?.items.some(({ checking }) => checking) ? AI_TOOLS_POLL_MS : false,
+            query.state.data?.items.some(({ checking }) => checking) ? AI_TOOLS_POLL_MS : AI_TOOLS_STATUS_REFRESH_MS,
     });
 }
 
