@@ -1,4 +1,4 @@
-import { AiToolListReader, KNOWN_CAPABILITIES, OWNER_PERMISSIONS } from '@ptbk/engine-api';
+import { AiToolId, AiToolListReader, KNOWN_CAPABILITIES, OWNER_PERMISSIONS } from '@ptbk/engine-api';
 import { DEFAULT_CAPABILITIES } from '@ptbk/engine-api/in-memory';
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -193,6 +193,24 @@ describe('AI tools', { timeout: TIMEOUT_MS }, () => {
         expect(await screen.findByText('1 AI tool needs signing in')).toBeDefined();
         await user.click(screen.getByRole('link', { name: 'Review' }));
         expect(await screen.findByRole('heading', { level: 1, name: 'AI tools' })).toBeDefined();
+    });
+
+    it('shows operational failures on Home, updates the reason, then clears a recovered tool', async () => {
+        const engine = createSecurityEngine();
+        const codex = AiToolId.parse('codex');
+        engine.controller.failAiToolCheck(codex, { code: 'check-failed', message: 'A check failed.' });
+        await engine.client.aiTools.check(codex, AbortSignal.timeout(1000));
+        renderWithProviders({ path: '/', engineApi: engine.client });
+        expect(await screen.findByText('1 AI tool needs attention')).toBeDefined();
+        expect(await screen.findByText(/OpenAI Codex:.*check failed/i)).toBeDefined();
+        engine.controller.failAiToolCheck(codex, { code: 'quota-exceeded', message: 'Quota.' });
+        await engine.client.aiTools.check(codex, AbortSignal.timeout(1000));
+        expect(await screen.findByText(/OpenAI Codex:.*quota/i)).toBeDefined();
+        engine.controller.failAiToolCheck(codex, null);
+        await engine.client.aiTools.check(codex, AbortSignal.timeout(1000));
+        await waitFor(() => {
+            expect(screen.queryByText('1 AI tool needs attention')).toBeNull();
+        });
     });
 
     it('offers the sign-in on a chat reply that failed for it, to the owner only', async () => {

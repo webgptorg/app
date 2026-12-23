@@ -2538,6 +2538,19 @@
       }
     }
   ],
+  "ai_tools_problem_attention": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} AI nástroj potřebuje pozornost",
+        "countPlural=few": "{count} AI nástroje potřebují pozornost",
+        "countPlural=many": "{count} AI nástrojů potřebuje pozornost",
+        "countPlural=other": "{count} AI nástrojů potřebuje pozornost"
+      }
+    }
+  ],
+  "ai_tools_attention_detail": "{name}: {reason}",
   "ai_tools_intro": "AI nástroje, se kterými Vaši agenti pracují, a jestli teď každý z nich funguje.",
   "ai_tools_section": "Nástroje",
   "ai_tools_load_failed": "AI nástroje se nepodařilo načíst.",

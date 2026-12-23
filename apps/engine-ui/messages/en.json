@@ -2469,6 +2469,17 @@
       }
     }
   ],
+  "ai_tools_problem_attention": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} AI tool needs attention",
+        "countPlural=other": "{count} AI tools need attention"
+      }
+    }
+  ],
+  "ai_tools_attention_detail": "{name}: {reason}",
   "ai_tools_intro": "The AI tools your agents work with, and whether each one can work right now.",
   "ai_tools_section": "Tools",
   "ai_tools_load_failed": "The AI tools could not be loaded.",

@@ -1,15 +1,42 @@
 import { useQueryClient } from '@tanstack/react-query';
 
+import { availabilityLabel } from '../../app/harness-availability';
 import { useEngineEvents } from '../../app/engine-events-context';
 import { defineFeature } from '../../app/registry/feature';
 import type { Attention } from '../../app/registry/feature';
 import { m } from '../../paraglide/messages';
+import { problemLabel, statusLabel } from './ai-tool-labels';
 import { AI_TOOLS_READ, aiToolKeys, needsSignIn, useAiTools } from './ai-tools-queries';
 
-/** Only configured tools can stop agents, so Home asks for their sign-ins; a failed check is visible on the page itself. */
+/** Surface operational errors as well as sign-in problems using the same evidence as Settings. */
 function useAiToolsAttention(): Attention {
     const tools = useAiTools().data?.items;
-    return { count: tools?.filter(needsSignIn).length ?? 0, to: '/settings/ai-tools', pending: tools === undefined };
+    const affected = (tools ?? []).filter(
+        (tool) =>
+            tool.status !== 'disabled' &&
+            tool.status !== 'not-configured' &&
+            (needsSignIn(tool) || tool.status === 'error' || tool.availability !== undefined),
+    );
+    const signInOnly = affected.length > 0 && affected.every(needsSignIn);
+    const count = affected.length;
+    return {
+        count,
+        to: '/settings/ai-tools',
+        pending: tools === undefined,
+        label: signInOnly ? m.ai_tools_attention({ count }) : m.ai_tools_problem_attention({ count }),
+        tone: affected.some(needsSignIn) ? 'danger' : 'warning',
+        detail: affected
+            .map((tool) => {
+                const reason =
+                    tool.availability !== undefined
+                        ? availabilityLabel(tool.availability.kind)
+                        : tool.problem !== null
+                          ? problemLabel(tool.problem.code)
+                          : statusLabel(tool.status);
+                return m.ai_tools_attention_detail({ name: tool.name, reason });
+            })
+            .join(' · '),
+    };
 }
 
 /** `ai-tool.changed` carries only the tool's ID; the list is short, so it is read again whole. */
@@ -29,7 +56,7 @@ function useAiToolsEventSync(): void {
 /**
  * The project's AI tools (`ai-tools@1`): their status, Check now, and signing one in again or with an API key, so a
  * project on a server never needs its terminal for that. A page under Settings, with no entry of its own in the
- * navigation; Home and a failed chat reply link to it when a tool needs signing in.
+ * navigation; Home links to it for operational problems; a failed chat reply links to it for sign-in.
  */
 export const aiToolsFeature = defineFeature({
     id: 'ai-tools',
@@ -46,7 +73,6 @@ export const aiToolsFeature = defineFeature({
         id: 'ai-tools.attention',
         useAttention: useAiToolsAttention,
         label: (count) => m.ai_tools_attention({ count }),
-        tone: 'danger',
     },
     eventSync: { useEventSync: useAiToolsEventSync },
 });
