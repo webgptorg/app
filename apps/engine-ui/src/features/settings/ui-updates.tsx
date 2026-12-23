@@ -13,6 +13,7 @@ import { m } from '../../paraglide/messages';
 import { securityKeys } from '../security/security-keys';
 import { checkOutcomeLabel, refusalReasonLabel } from '../security/security-labels';
 import { PropertyRow } from './property-row';
+import { versionEmoji } from './version-emoji';
 
 /** A check longer than this through the relay is the engine's problem, not the browser's; the result still arrives. */
 const CHECK_TIMEOUT_MS = 120_000;
@@ -120,6 +121,9 @@ export function UiUpdateRows({ overview }: { readonly overview: ReadSecurityOver
                         {m.updates_reload_action()}
                     </Button>
                 )}
+            </PropertyRow>
+            <PropertyRow label={m.updates_app_emoji()} hint={m.updates_app_emoji_hint()}>
+                <span className="text-xl">{versionEmoji(UI_VERSION)}</span>
             </PropertyRow>
             <PropertyRow
                 label={m.updates_last_check()}
