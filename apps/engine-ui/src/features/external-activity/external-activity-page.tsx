@@ -58,14 +58,14 @@ function ActivityList({ search }: { readonly search: ExternalActivitySearch }) {
                     <select
                         className={SELECT}
                         value={search.grouping ?? 'default'}
-                        onChange={(event) =>
+                        onChange={(event) => {
                             change({
                                 grouping: ExternalActivityGrouping.parse(event.target.value),
                                 agent: undefined,
                                 task: undefined,
                                 batch: undefined,
-                            })
-                        }
+                            });
+                        }}
                     >
                         <option value="default">{m.external_view_default()}</option>
                         <option value="ungrouped">{m.external_view_ungrouped()}</option>
@@ -78,7 +78,9 @@ function ActivityList({ search }: { readonly search: ExternalActivitySearch }) {
                     <select
                         className={SELECT}
                         value={search.sort ?? 'smart'}
-                        onChange={(event) => change({ sort: ExternalActivitySort.parse(event.target.value) })}
+                        onChange={(event) => {
+                            change({ sort: ExternalActivitySort.parse(event.target.value) });
+                        }}
                     >
                         <option value="smart">{m.external_sort_smart()}</option>
                         <option value="time">{m.external_sort_time()}</option>
@@ -90,14 +92,14 @@ function ActivityList({ search }: { readonly search: ExternalActivitySearch }) {
                     <select
                         className={SELECT}
                         value={search.outcome ?? ''}
-                        onChange={(event) =>
+                        onChange={(event) => {
                             change({
                                 outcome:
                                     event.target.value === ''
                                         ? undefined
                                         : ExternalActivityOutcome.parse(event.target.value),
-                            })
-                        }
+                            });
+                        }}
                     >
                         <option value="">{m.activity_area_all()}</option>
                         {ExternalActivityOutcome.options.map((outcome) => (
@@ -111,7 +113,9 @@ function ActivityList({ search }: { readonly search: ExternalActivitySearch }) {
                     <input
                         type="checkbox"
                         checked={search.showAll ?? false}
-                        onChange={(event) => change({ showAll: event.target.checked || undefined })}
+                        onChange={(event) => {
+                            change({ showAll: event.target.checked || undefined });
+                        }}
                     />
                     {m.external_show_all()}
                 </label>
@@ -175,7 +179,9 @@ function ActivityList({ search }: { readonly search: ExternalActivitySearch }) {
                             <Button
                                 size="sm"
                                 disabled={offset === 0}
-                                onClick={() => change({ offset: Math.max(0, offset - EXTERNAL_ACTIVITY_PAGE_SIZE) })}
+                                onClick={() => {
+                                    change({ offset: Math.max(0, offset - EXTERNAL_ACTIVITY_PAGE_SIZE) });
+                                }}
                             >
                                 {m.external_previous()}
                             </Button>
@@ -189,7 +195,9 @@ function ActivityList({ search }: { readonly search: ExternalActivitySearch }) {
                             <Button
                                 size="sm"
                                 disabled={offset + EXTERNAL_ACTIVITY_PAGE_SIZE >= data.totalRows}
-                                onClick={() => change({ offset: offset + EXTERNAL_ACTIVITY_PAGE_SIZE })}
+                                onClick={() => {
+                                    change({ offset: offset + EXTERNAL_ACTIVITY_PAGE_SIZE });
+                                }}
                             >
                                 {m.external_next()}
                             </Button>
