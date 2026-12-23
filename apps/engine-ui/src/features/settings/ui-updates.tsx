@@ -122,8 +122,11 @@ export function UiUpdateRows({ overview }: { readonly overview: ReadSecurityOver
                     </Button>
                 )}
             </PropertyRow>
-            <PropertyRow label={m.updates_app_emoji()} hint={m.updates_app_emoji_hint()}>
-                <span className="text-xl">{versionEmoji(UI_VERSION)}</span>
+            <PropertyRow label={m.updates_version_tag()}>
+                <span className="text-xl" title={`${UI_VERSION} + ${overview.engine.version}`}>
+                    {versionEmoji(UI_VERSION)}
+                    {versionEmoji(overview.engine.version)}
+                </span>
             </PropertyRow>
             <PropertyRow
                 label={m.updates_last_check()}
