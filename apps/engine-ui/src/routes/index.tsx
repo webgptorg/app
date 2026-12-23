@@ -1,6 +1,11 @@
 import { KNOWN_CAPABILITIES } from '@ptbk/engine-api';
 import { createFileRoute, redirect } from '@tanstack/react-router';
 
+import {
+    EXTERNAL_ACTIVITY_REQUIREMENT,
+    externalActivityQueryOptions,
+    HOME_EXTERNAL_ACTIVITY,
+} from '../features/external-activity/external-activity-queries';
 import { loadAccess } from '../app/registry/engine-access';
 import { isAllowed } from '../app/registry/visibility';
 import { HomeSearch } from '../features/home/activity/activity-areas';
@@ -84,14 +89,19 @@ export const Route = createFileRoute('/')({
             section(queryClient.query(memberListQueryOptions(engineApi, {})));
             section(queryClient.query(inviteListQueryOptions(engineApi)));
         }
+        const externalActivity = isAllowed(EXTERNAL_ACTIVITY_REQUIREMENT, access);
+        if (externalActivity)
+            prefetch(queryClient.query(externalActivityQueryOptions(engineApi, HOME_EXTERNAL_ACTIVITY)));
         let banner: Promise<unknown> = Promise.resolve();
         if (access.can('agents.read')) {
             prefetch(queryClient.query(agentListQueryOptions(engineApi, AGENT_LOOK_PARAMS)));
             if (homeVariant(knownPermissions(me.permissions)) === 'control-center') {
                 // Waited for in full: the update banner sits above everything, so arriving late it pushed the page down.
                 banner = queryClient.query(securityOverviewQueryOptions(engineApi)).catch(() => undefined);
-                prefetch(loadActivityFeed());
-                prefetch(queryClient.infiniteQuery(activityFeedQueryOptions(engineApi, deps.area)));
+                if (!externalActivity) {
+                    prefetch(loadActivityFeed());
+                    prefetch(queryClient.infiniteQuery(activityFeedQueryOptions(engineApi, deps.area)));
+                }
             }
         }
         await Promise.all([

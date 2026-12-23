@@ -87,6 +87,7 @@ const CAPABILITY_BY_PATH = [
     ['/updates/engine', KNOWN_CAPABILITIES.engineUpdatePriority],
     ['/scheduler-status', KNOWN_CAPABILITIES.schedulerStatus],
     ['/project-brief', KNOWN_CAPABILITIES.projectBrief],
+    ['/external-activity', KNOWN_CAPABILITIES.externalActivity],
     ['/me/notifications', KNOWN_CAPABILITIES.notifications],
     ['/me/profile', KNOWN_CAPABILITIES.memberProfile],
     ['/settings/dashboard-attention', KNOWN_CAPABILITIES.notifications],

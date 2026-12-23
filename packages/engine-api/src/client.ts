@@ -449,6 +449,10 @@ export interface EngineApiClient {
     readonly activity: {
         list(query: Query<'listActivity'>, signal: AbortSignal): Result<'listActivity'>;
     };
+    readonly externalActivity: {
+        list(query: Query<'listExternalActivity'>, signal: AbortSignal): Result<'listExternalActivity'>;
+        detail(path: string, signal: AbortSignal): Result<'getExternalAction'>;
+    };
     readonly security: {
         get(signal: AbortSignal): Result<'getSecurityOverview'>;
     };
@@ -686,6 +690,10 @@ export function createEngineApiClient(transport: EngineApiTransport): EngineApiC
         },
         activity: {
             list: (query, signal) => call(R.listActivity, { query }, signal),
+        },
+        externalActivity: {
+            list: (query, signal) => call(R.listExternalActivity, { query }, signal),
+            detail: (path, signal) => call(R.getExternalAction, { query: { path } }, signal),
         },
         security: { get: (signal) => call(R.getSecurityOverview, {}, signal) },
         schedulerStatus: { get: (signal) => call(R.getSchedulerStatus, {}, signal) },

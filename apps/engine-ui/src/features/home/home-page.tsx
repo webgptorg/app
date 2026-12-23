@@ -2,6 +2,7 @@ import { Skeleton } from '@ptbk/ui';
 import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense } from 'react';
 
+import { EXTERNAL_ACTIVITY_REQUIREMENT } from '../external-activity/external-activity-queries';
 import { useEngineApi } from '../../app/engine-api-context';
 import { useAllows } from '../../app/registry/use-visible-features';
 import { chatListQueryOptions } from '../chat/chat-queries';
@@ -19,6 +20,9 @@ export const HOME_CHATS = {} as const;
 export const loadHomeContent = () => import('./home-content');
 export const loadActivityFeed = () => import('./activity/activity-feed');
 const HomeContent = lazy(() => loadHomeContent().then((module) => ({ default: module.HomeContent })));
+const HomeExternalActivity = lazy(() =>
+    import('../external-activity/home-external-activity').then((module) => ({ default: module.HomeExternalActivity })),
+);
 const ActivityFeed = lazy(() => loadActivityFeed().then((module) => ({ default: module.ActivityFeed })));
 const UpdateBanner = lazy(() => loadHomeContent().then((module) => ({ default: module.UpdateBanner })));
 const OnboardingNotice = lazy(() => loadHomeContent().then((module) => ({ default: module.OnboardingNotice })));
@@ -43,6 +47,7 @@ export function HomePage() {
     const onboarding = useQuery({ ...onboardingQueryOptions(engineApi), enabled: onboardingAllowed }).data;
     const showOnboarding = onboardingAllowed && onboarding !== undefined && onboarding.status !== 'completed';
     // The feed (`GET /activity`) needs `agents.read` too: activity is about agents.
+    const externalActivityVisible = useAllows(EXTERNAL_ACTIVITY_REQUIREMENT);
     const activityVisible = useAllows({ permission: 'agents.read' }) && oversees;
     const chats = useQuery({ ...chatListQueryOptions(engineApi, HOME_CHATS), enabled: chatsVisible });
     return (
@@ -71,7 +76,7 @@ export function HomePage() {
                     chats={chatsVisible ? chats.data?.items : []}
                     chatsFailed={chats.isError}
                 />
-                {activityVisible ? <ActivityFeed /> : null}
+                {externalActivityVisible ? <HomeExternalActivity /> : activityVisible ? <ActivityFeed /> : null}
             </Suspense>
         </section>
     );
