@@ -780,6 +780,7 @@ export const DEFAULT_EVENT_BUFFER_SIZE = 1_000;
 export const DEFAULT_CAPABILITIES: readonly CapabilityRef[] = Object.values(KNOWN_CAPABILITIES).filter(
     (ref) =>
         ref !== KNOWN_CAPABILITIES.externalActivity &&
+        ref !== KNOWN_CAPABILITIES.externalActivityCards &&
         ref !== KNOWN_CAPABILITIES.aiToolManagement &&
         ref !== KNOWN_CAPABILITIES.fileScanning &&
         ref !== KNOWN_CAPABILITIES.browserTab &&

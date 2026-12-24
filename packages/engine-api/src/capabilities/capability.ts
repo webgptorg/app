@@ -99,6 +99,8 @@ export const KNOWN_CAPABILITIES = {
     schedulerStatus: { id: 'scheduler-status', version: 1 },
     projectBrief: { id: 'project-brief', version: 1 },
     externalActivity: { id: 'external-activity', version: 1 },
+    /** Planned cards and separate immutable brief / execution history on the existing routes. */
+    externalActivityCards: { id: 'external-activity-cards', version: 1 },
 } as const satisfies Readonly<Record<string, CapabilityRef>>;
 
 export type KnownCapability = (typeof KNOWN_CAPABILITIES)[keyof typeof KNOWN_CAPABILITIES];

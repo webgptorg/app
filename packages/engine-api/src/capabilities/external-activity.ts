@@ -9,6 +9,8 @@ export const EXTERNAL_ACTIVITY_PERMISSION = 'settings.manage' as const;
 export const ExternalActivityGrouping = z.enum(['default', 'ungrouped', 'task', 'agent']);
 export const ExternalActivitySort = z.enum(['smart', 'time', 'impact']);
 export const ExternalActivityOutcome = z.enum([
+    'planned',
+    'in-progress',
     'success',
     'failed',
     'pending',
@@ -45,6 +47,7 @@ export const ExternalActionSummary = z.strictObject({
     source: Text.optional(),
     system: Text.optional(),
     operation: Text,
+    brief: Text.optional(),
     service: Text.optional(),
     account: Text.optional(),
     target: Text.optional(),
@@ -112,6 +115,11 @@ export type ExternalActivityView = z.infer<typeof ExternalActivityView>;
 export const ExternalActionDetail = z.strictObject({
     summary: ExternalActionSummary,
     content: z.string().max(2_000_000),
+    /** Immutable intended external effect; execution tooling is never part of this description. */
+    brief: Text.optional(),
+    intendedContent: Text.optional(),
+    /** Chronological execution attempts and results, empty for an unattempted plan. */
+    execution: z.string().max(2_000_000).optional(),
     links: z.strictObject({
         task: Text.optional(),
         taskId: TaskId.optional(),

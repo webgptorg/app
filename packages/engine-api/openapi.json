@@ -24564,7 +24564,16 @@
             "required": false,
             "schema": {
               "type": "string",
-              "enum": ["success", "failed", "pending", "partial", "uncertain", "not-performed"]
+              "enum": [
+                "planned",
+                "in-progress",
+                "success",
+                "failed",
+                "pending",
+                "partial",
+                "uncertain",
+                "not-performed"
+              ]
             }
           },
           {
@@ -24786,6 +24795,10 @@
                                 "maxLength": 65536
                               },
                               "operation": {
+                                "type": "string",
+                                "maxLength": 65536
+                              },
+                              "brief": {
                                 "type": "string",
                                 "maxLength": 65536
                               },
@@ -25136,6 +25149,10 @@
                           "type": "string",
                           "maxLength": 65536
                         },
+                        "brief": {
+                          "type": "string",
+                          "maxLength": 65536
+                        },
                         "service": {
                           "type": "string",
                           "maxLength": 65536
@@ -25208,6 +25225,18 @@
                       "additionalProperties": false
                     },
                     "content": {
+                      "type": "string",
+                      "maxLength": 2000000
+                    },
+                    "brief": {
+                      "type": "string",
+                      "maxLength": 65536
+                    },
+                    "intendedContent": {
+                      "type": "string",
+                      "maxLength": 65536
+                    },
+                    "execution": {
                       "type": "string",
                       "maxLength": 2000000
                     },
