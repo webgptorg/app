@@ -309,7 +309,9 @@ describe('settings: updates', { timeout: TIMEOUT_MS }, () => {
         await screen.findByRole('heading', { name: 'Updates' });
         await within(updatesCard()).findByText('Automatic');
         expect(within(updatesCard()).queryByRole('combobox')).toBeNull();
-        expect(within(updatesCard()).queryByRole('button')).toBeNull();
+        expect(within(updatesCard()).getAllByRole('button')).toEqual([
+            within(updatesCard()).getByRole('button', { name: 'Copy version fingerprint' }),
+        ]);
     });
 
     it('is left out without security.read, and the overview is never asked for', async () => {
