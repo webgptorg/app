@@ -1,4 +1,4 @@
-import { versionHash } from './version-emoji';
+import { versionHash } from './version-hash';
 
 /** C major pentatonic over two octaves from C5: any pick of its notes sounds like a tune, never like an error. */
 const SCALE_HZ: readonly number[] = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51];

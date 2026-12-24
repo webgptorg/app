@@ -15,7 +15,6 @@ import { securityKeys } from '../security/security-keys';
 import { checkOutcomeLabel, refusalReasonLabel } from '../security/security-labels';
 import { PropertyRow } from './property-row';
 import { versionEmoji } from './version-emoji';
-import { playTune, sharedAudio } from './version-tune';
 
 /** A check longer than this through the relay is the engine's problem, not the browser's; the result still arrives. */
 const CHECK_TIMEOUT_MS = 120_000;
@@ -135,7 +134,12 @@ export function UiUpdateRows({ overview }: { readonly overview: ReadSecurityOver
                         icon={<Music aria-hidden className="size-4" />}
                         size="sm"
                         onClick={() => {
-                            void playTune(sharedAudio(), [UI_VERSION, overview.engine.version]).catch(() => undefined);
+                            // The player loads on the first click, well within the gesture that lets audio start.
+                            void import('./version-tune')
+                                .then((tune) =>
+                                    tune.playTune(tune.sharedAudio(), [UI_VERSION, overview.engine.version]),
+                                )
+                                .catch(() => undefined);
                         }}
                     />
                 </span>
