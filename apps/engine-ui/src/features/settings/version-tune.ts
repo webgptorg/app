@@ -1,7 +1,10 @@
 import { versionHash } from './version-hash';
 
-/** C major pentatonic over two octaves from C5: any pick of its notes sounds like a tune, never like an error. */
-const SCALE_HZ: readonly number[] = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.51];
+/**
+ * The tune's lowest note, C5. Each note is a step of a pentatonic scale (steps of 12/5 semitones, rounded: C D F G B♭
+ * and on into the next octave), so any pick of them sounds like a tune, never like an error.
+ */
+const BASE_HZ = 523.25;
 const NOTES_PER_PHRASE = 5;
 const NOTE_SECONDS = 0.16;
 const PHRASE_GAP_SECONDS = 0.14;
@@ -21,10 +24,10 @@ export type TuneAudio = Pick<
  */
 export function versionTune(version: string): readonly number[] {
     const hash = versionHash(version);
-    return Array.from(
-        { length: NOTES_PER_PHRASE },
-        (_, index) => SCALE_HZ[(hash >>> (index * 3)) & 7] ?? SCALE_HZ[0] ?? 0,
-    );
+    return Array.from({ length: NOTES_PER_PHRASE }, (_, index) => {
+        const step = (hash >>> (index * 3)) & 7;
+        return BASE_HZ * 2 ** (Math.round((step * 12) / 5) / 12);
+    });
 }
 
 /** Plays each version's tune in turn with a short pause between them: the app's, then the engine's. */

@@ -42,7 +42,8 @@ describe('updateCachedIntegration', () => {
     it('leaves an uncached detail and an empty list alone', () => {
         const queryClient = new QueryClient();
         const list = integrationKeys.list({});
-        queryClient.setQueryData(list, undefined);
+        // A list query that has not loaded yet holds no page.
+        queryClient.getQueryCache().build(queryClient, { queryKey: list });
         updateCachedIntegration(queryClient, A, rename);
         expect(queryClient.getQueryData(integrationKeys.detail(A))).toBeUndefined();
         expect(queryClient.getQueryData(list)).toBeUndefined();
