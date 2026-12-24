@@ -79,6 +79,27 @@ describe('project-integrations@1', () => {
         }
         expect(await api.get(signal())).toMatchObject({ data: { items: [], credentials: [] } });
     });
+    it('declines only an existing decision, leaving informational notices and other requests intact', async () => {
+        const attention = ['script:1', 'setup:2', 'ic_3', 'integration:4'].map((id) => ({
+            id,
+            name: 'review',
+            message: 'Waiting',
+        }));
+        const api = createInMemoryEngine({
+            capabilities,
+            seed: { projectIntegrations: { items: [], imports: [], credentials: [], attention } },
+        }).client.projectIntegrations;
+        const reject = (id: string) => api.manage({ op: 'reject', id }, signal());
+        expect(await api.manage({ op: 'approve-script', id: 'setup:2' }, signal())).toMatchObject({
+            problem: { code: 'not-found' },
+        });
+        expect(await reject('integration:4')).toMatchObject({ problem: { code: 'not-found' } });
+        for (const id of ['script:1', 'setup:2', 'ic_3']) {
+            expect(await reject(id)).toMatchObject({ kind: 'ok' });
+            expect(await reject(id)).toMatchObject({ problem: { code: 'not-found' } });
+        }
+        expect(await api.get(signal())).toMatchObject({ data: { attention: [{ id: 'integration:4' }] } });
+    });
     it('keeps preview separate from installation and handles a skill and an OAuth flow', async () => {
         const api = createInMemoryEngine({
             capabilities,

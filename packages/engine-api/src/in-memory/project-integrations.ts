@@ -31,6 +31,13 @@ export const PROJECT_INTEGRATION_HANDLERS: Pick<Handlers, 'getProjectIntegration
                     candidates: [{ name: 'example', kind: 'http', url: 'https://mcp.example.com', enabled: true }],
                 });
             case 'approve-script':
+            case 'reject':
+                if (
+                    !view.attention.some((entry) => entry.id === body.id) ||
+                    (!body.id.startsWith('script:') &&
+                        (body.op === 'approve-script' || !(body.id.startsWith('setup:') || body.id.startsWith('ic_'))))
+                )
+                    return notFound('integration');
                 view.attention = view.attention.filter((entry) => entry.id !== body.id);
                 return success();
             case 'forget-credential':

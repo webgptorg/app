@@ -86,6 +86,7 @@ export const ManageProjectIntegrationsBody = z.discriminatedUnion('op', [
     }),
     z.strictObject({ op: z.literal('dismiss') }),
     z.strictObject({ op: z.literal('approve-script'), id: Label }),
+    z.strictObject({ op: z.literal('reject'), id: Label }),
 ]);
 export type ManageProjectIntegrationsBody = z.input<typeof ManageProjectIntegrationsBody>;
 

@@ -25116,6 +25116,22 @@
                     },
                     "required": ["op", "id"],
                     "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "op": {
+                        "type": "string",
+                        "const": "reject"
+                      },
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1024
+                      }
+                    },
+                    "required": ["op", "id"],
+                    "additionalProperties": false
                   }
                 ]
               }
