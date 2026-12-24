@@ -139,7 +139,7 @@ export function AccessDialog({ item, onClose }: { readonly item: ProjectIntegrat
                             >
                                 <option value="bearer">{m.sources_bearer()}</option>
                                 <option value="api-key">{m.sources_api_key()}</option>
-                                {item.url?.startsWith('https://') ? (
+                                {URL.parse(item.url ?? '')?.protocol === 'https:' ? (
                                     <option value="oauth">{m.sources_oauth()}</option>
                                 ) : null}
                             </Select>
