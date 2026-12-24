@@ -226,7 +226,12 @@ describe('capability routes', () => {
         // These capabilities extend existing routes without adding any of their own.
         expect([...covered].sort()).toEqual(
             [...Object.values(KNOWN_CAPABILITIES), ...Object.values(RESERVED_CAPABILITIES)]
-                .filter((ref) => ref !== KNOWN_CAPABILITIES.fileScanning && ref !== RESERVED_CAPABILITIES.liveVideo)
+                .filter(
+                    (ref) =>
+                        ref !== KNOWN_CAPABILITIES.fileScanning &&
+                        ref !== KNOWN_CAPABILITIES.externalActivityCards &&
+                        ref !== RESERVED_CAPABILITIES.liveVideo,
+                )
                 .map(({ id }) => id)
                 .sort(),
         );

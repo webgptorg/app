@@ -31,6 +31,7 @@ const MOCK_CAPABILITIES = {
     'project-brief': KNOWN_CAPABILITIES.projectBrief,
     'project-integrations': KNOWN_CAPABILITIES.projectIntegrations,
     'external-activity': KNOWN_CAPABILITIES.externalActivity,
+    'external-activity-cards': KNOWN_CAPABILITIES.externalActivityCards,
 } as const satisfies Readonly<Record<string, CapabilityRef>>;
 
 export const MockCapabilityName = z.enum(
@@ -42,7 +43,11 @@ export const ALL_CAPABILITY_NAMES: readonly MockCapabilityName[] = MockCapabilit
 
 /** The `full` profile: everything but malware scanning and the opt-in external action log (the legacy feed stays available for conformance). */
 export const FULL_CAPABILITY_NAMES: readonly MockCapabilityName[] = ALL_CAPABILITY_NAMES.filter(
-    (name) => name !== 'file-scanning' && name !== 'external-activity' && name !== 'project-integrations',
+    (name) =>
+        name !== 'file-scanning' &&
+        name !== 'external-activity' &&
+        name !== 'external-activity-cards' &&
+        name !== 'project-integrations',
 );
 
 /**

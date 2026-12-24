@@ -228,6 +228,16 @@ const FAILS: readonly Case[] = [
         { tamper: replace(on('GET', /^\/folders$/), () => problem('internal-error', 500)) },
     ],
     [
+        'an external action detail with an undeclared field',
+        'engine-api.schemas.responses-strict',
+        {
+            tamper: editJson(
+                on('GET', /^\/external-activity\/detail$/, query('path', 'actions/conformance/announcement.md')),
+                (data) => ({ ...data, undeclared: true }),
+            ),
+        },
+    ],
+    [
         'JSON sent as text',
         'engine-api.schemas.responses-strict',
         {

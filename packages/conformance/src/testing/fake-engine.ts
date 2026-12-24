@@ -187,6 +187,25 @@ export async function createFakeEngine(options: FakeEngineOptions = {}): Promise
                 })),
             ),
             sessions: [],
+            externalActions: [
+                {
+                    summary: {
+                        path: 'actions/conformance/announcement.md',
+                        task: 'conformance',
+                        operation: 'Publish an announcement',
+                        outcome: 'planned',
+                        brief: 'Publish the project announcement.',
+                        at: at(1),
+                        impact: 0,
+                        attempts: 0,
+                    },
+                    content: '# Publish the project announcement',
+                    brief: 'Publish the project announcement.',
+                    execution: '',
+                    links: {},
+                    methodology: [],
+                },
+            ],
             triggers: [...(demo.triggers ?? []), ended],
             // Mid-setup on an engine paired before its project, so the onboarding checks reach a prompt and a refused
             // "Skip for now".

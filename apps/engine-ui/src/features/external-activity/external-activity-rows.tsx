@@ -1,5 +1,6 @@
 import type { ExternalActivityRow, ExternalActivityTotals } from '@ptbk/engine-api';
-import { RelativeTime } from '@ptbk/ui';
+import { Badge, RelativeTime } from '@ptbk/ui';
+import type { BadgeTone } from '@ptbk/ui';
 import { Activity, ChevronRight, Layers } from 'lucide-react';
 
 import { Link } from '../../app/link';
@@ -8,6 +9,10 @@ import type { ExternalActivitySearch } from './external-activity-search';
 
 export function outcomeLabel(outcome: string): string {
     switch (outcome) {
+        case 'planned':
+            return m.external_outcome_planned();
+        case 'in-progress':
+            return m.external_outcome_in_progress();
         case 'success':
             return m.external_outcome_success();
         case 'failed':
@@ -22,6 +27,24 @@ export function outcomeLabel(outcome: string): string {
             return m.external_outcome_not_performed();
         default:
             return outcome;
+    }
+}
+
+/** Status of the logical effect, independent of task state and execution tool. */
+export function outcomeTone(outcome: string): BadgeTone {
+    switch (outcome) {
+        case 'success':
+            return 'success';
+        case 'failed':
+            return 'danger';
+        case 'in-progress':
+            return 'info';
+        case 'pending':
+        case 'partial':
+        case 'uncertain':
+            return 'warning';
+        default:
+            return 'neutral';
     }
 }
 
@@ -68,7 +91,19 @@ export function ExternalActivityRows({
                         >
                             <Icon aria-hidden className="size-4 shrink-0 text-text-muted" />
                             <span className="flex min-w-0 flex-1 flex-col gap-1">
-                                <span className="break-words text-sm font-medium">{row.label}</span>
+                                <span className="flex flex-wrap items-center gap-2 break-words text-sm font-medium">
+                                    {row.label}
+                                    {row.action === undefined ? null : (
+                                        <Badge tone={outcomeTone(row.action.outcome)}>
+                                            {outcomeLabel(row.action.outcome)}
+                                        </Badge>
+                                    )}
+                                </span>
+                                {row.action?.brief === undefined ? null : (
+                                    <span className="line-clamp-2 whitespace-pre-wrap break-words text-sm text-text">
+                                        {row.action.brief}
+                                    </span>
+                                )}
                                 <span className="break-words text-xs text-text-muted">
                                     {[
                                         row.action?.agent,
@@ -76,7 +111,7 @@ export function ExternalActivityRows({
                                         row.kind === 'action'
                                             ? undefined
                                             : m.external_action_count({ count: row.totals.count }),
-                                        outcome,
+                                        row.kind === 'action' ? undefined : outcome,
                                         row.action?.pending ? m.external_commit_pending() : undefined,
                                     ]
                                         .filter(Boolean)
