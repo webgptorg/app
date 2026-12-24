@@ -29,6 +29,7 @@ const MOCK_CAPABILITIES = {
     notifications: KNOWN_CAPABILITIES.notifications,
     'scheduler-status': KNOWN_CAPABILITIES.schedulerStatus,
     'project-brief': KNOWN_CAPABILITIES.projectBrief,
+    'external-activity': KNOWN_CAPABILITIES.externalActivity,
 } as const satisfies Readonly<Record<string, CapabilityRef>>;
 
 export const MockCapabilityName = z.enum(
@@ -38,9 +39,9 @@ export type MockCapabilityName = z.infer<typeof MockCapabilityName>;
 
 export const ALL_CAPABILITY_NAMES: readonly MockCapabilityName[] = MockCapabilityName.options;
 
-/** The `full` profile: everything but malware scanning, which needs a scanner service. */
+/** The `full` profile: everything but malware scanning and the opt-in external action log (the legacy feed stays available for conformance). */
 export const FULL_CAPABILITY_NAMES: readonly MockCapabilityName[] = ALL_CAPABILITY_NAMES.filter(
-    (name) => name !== 'file-scanning',
+    (name) => name !== 'file-scanning' && name !== 'external-activity',
 );
 
 /**

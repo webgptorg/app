@@ -132,3 +132,5 @@ Code checks permissions (`usePermissions().can()`, `<Can>`, `requirePermission()
 The Sigstore verifier, the ustar codec and the pinned `trusted_root.json` live in [`@ptbk/release-tools`](../../packages/release-tools/README.md), because the mock engine's UI loader (M-05) runs the same code and apps cannot import each other.
 
 Plan: tasks U-01 to U-07, X-03.
+
+The Activity page (`/activity`) and Home preview are available with `external-activity@1` and `settings.manage`. They read the same durable external action log as the Console, including engine-calculated impact and grouping. The UI never initiates or retries an external action from this history.

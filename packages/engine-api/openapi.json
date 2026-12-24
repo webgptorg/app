@@ -24516,6 +24516,826 @@
         }
       }
     },
+    "/external-activity": {
+      "get": {
+        "operationId": "listExternalActivity",
+        "summary": "Read one level of the external action log with engine-calculated totals and ordering",
+        "tags": ["external-activity"],
+        "x-required-permission": "settings.manage",
+        "x-capability": {
+          "id": "external-activity",
+          "version": 1,
+          "label": "external-activity@1"
+        },
+        "parameters": [
+          {
+            "name": "grouping",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "default",
+              "type": "string",
+              "enum": ["default", "ungrouped", "task", "agent"]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "smart",
+              "type": "string",
+              "enum": ["smart", "time", "impact"]
+            }
+          },
+          {
+            "name": "showAll",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "false",
+              "type": "string",
+              "enum": ["true", "false"]
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["success", "failed", "pending", "partial", "uncertain", "not-performed"]
+            }
+          },
+          {
+            "name": "agent",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          },
+          {
+            "name": "task",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          },
+          {
+            "name": "batch",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000000
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "grouping": {
+                      "type": "string",
+                      "enum": ["default", "ungrouped", "task", "agent"]
+                    },
+                    "sort": {
+                      "type": "string",
+                      "enum": ["smart", "time", "impact"]
+                    },
+                    "showAll": {
+                      "type": "boolean"
+                    },
+                    "outcome": {
+                      "type": "string",
+                      "maxLength": 128
+                    },
+                    "path": {
+                      "maxItems": 3,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": ["agent", "task", "batch"]
+                          },
+                          "scope": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2048
+                          },
+                          "label": {
+                            "type": "string",
+                            "maxLength": 65536
+                          }
+                        },
+                        "required": ["kind", "scope", "label"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "level": {
+                      "type": "string",
+                      "enum": ["agents", "tasks", "mixed", "actions"]
+                    },
+                    "rows": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4096
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": ["action", "batch", "task", "agent"]
+                          },
+                          "label": {
+                            "type": "string",
+                            "maxLength": 65536
+                          },
+                          "totals": {
+                            "type": "object",
+                            "properties": {
+                              "count": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "known": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "unknown": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "impact": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "incomplete": {
+                                "type": "boolean"
+                              },
+                              "priority": {
+                                "type": "number"
+                              },
+                              "latestAt": {
+                                "type": "string",
+                                "maxLength": 128
+                              },
+                              "outcomes": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string",
+                                  "maxLength": 128
+                                },
+                                "additionalProperties": {
+                                  "type": "integer",
+                                  "minimum": 0,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "unfiltered": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "filtered": {
+                                "type": "boolean"
+                              },
+                              "display": {
+                                "type": "string",
+                                "maxLength": 65536
+                              }
+                            },
+                            "required": [
+                              "count",
+                              "known",
+                              "unknown",
+                              "incomplete",
+                              "outcomes",
+                              "unfiltered",
+                              "filtered",
+                              "display"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "action": {
+                            "type": "object",
+                            "properties": {
+                              "path": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 2048,
+                                "pattern": "^actions\\/(?:\\.engine\\/(?!\\.\\.?\\/)[^/\\\\]+|(?!\\.(?:engine|methodology)\\/|\\.\\.?\\/)[^/\\\\]+)\\/[^/\\\\]+\\.md$"
+                              },
+                              "task": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 2048
+                              },
+                              "taskName": {
+                                "type": "string",
+                                "maxLength": 65536
+                              },
+                              "source": {
+                                "type": "string",
+                                "maxLength": 65536
+                              },
+                              "system": {
+                                "type": "string",
+                                "maxLength": 65536
+                              },
+                              "operation": {
+                                "type": "string",
+                                "maxLength": 65536
+                              },
+                              "service": {
+                                "type": "string",
+                                "maxLength": 65536
+                              },
+                              "account": {
+                                "type": "string",
+                                "maxLength": 65536
+                              },
+                              "target": {
+                                "type": "string",
+                                "maxLength": 65536
+                              },
+                              "outcome": {
+                                "type": "string",
+                                "maxLength": 128
+                              },
+                              "at": {
+                                "type": "string",
+                                "maxLength": 128
+                              },
+                              "recordedAt": {
+                                "type": "string",
+                                "maxLength": 128
+                              },
+                              "agent": {
+                                "type": "string",
+                                "maxLength": 65536
+                              },
+                              "reference": {
+                                "type": "string",
+                                "maxLength": 65536
+                              },
+                              "evidence": {
+                                "type": "string",
+                                "maxLength": 65536
+                              },
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 2048
+                              },
+                              "impact": {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              "group": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 2048
+                              },
+                              "related": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 2048
+                              },
+                              "attempts": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              },
+                              "session": {
+                                "type": "string",
+                                "maxLength": 65536
+                              },
+                              "pending": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": ["path", "task", "operation", "outcome"],
+                            "additionalProperties": false
+                          },
+                          "batch": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2048
+                          },
+                          "task": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2048
+                          },
+                          "agent": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 2048
+                          },
+                          "note": {
+                            "type": "string",
+                            "maxLength": 65536
+                          }
+                        },
+                        "required": ["key", "kind", "label", "totals"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "totalRows": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "hidden": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "cutoff": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "totals": {
+                      "type": "object",
+                      "properties": {
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "known": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "unknown": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "impact": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "incomplete": {
+                          "type": "boolean"
+                        },
+                        "priority": {
+                          "type": "number"
+                        },
+                        "latestAt": {
+                          "type": "string",
+                          "maxLength": 128
+                        },
+                        "outcomes": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string",
+                            "maxLength": 128
+                          },
+                          "additionalProperties": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          }
+                        },
+                        "unfiltered": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "filtered": {
+                          "type": "boolean"
+                        },
+                        "display": {
+                          "type": "string",
+                          "maxLength": 65536
+                        }
+                      },
+                      "required": [
+                        "count",
+                        "known",
+                        "unknown",
+                        "incomplete",
+                        "outcomes",
+                        "unfiltered",
+                        "filtered",
+                        "display"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "generatedAt": {
+                      "type": "string",
+                      "maxLength": 128
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "grouping",
+                    "sort",
+                    "showAll",
+                    "path",
+                    "level",
+                    "rows",
+                    "totalRows",
+                    "hidden",
+                    "totals",
+                    "generatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Problem: `validation-failed`.",
+            "x-problem-codes": ["validation-failed"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem: `unauthenticated`.",
+            "x-problem-codes": ["unauthenticated"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Problem: `forbidden`.",
+            "x-problem-codes": ["forbidden"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Problem: `capability-not-supported`.",
+            "x-problem-codes": ["capability-not-supported"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Problem: `rate-limited`.",
+            "x-problem-codes": ["rate-limited"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Problem: `internal-error`.",
+            "x-problem-codes": ["internal-error"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Problem: `unavailable`.",
+            "x-problem-codes": ["unavailable"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/external-activity/detail": {
+      "get": {
+        "operationId": "getExternalAction",
+        "summary": "Read one saved external action (never execute or retry it)",
+        "tags": ["external-activity"],
+        "x-required-permission": "settings.manage",
+        "x-capability": {
+          "id": "external-activity",
+          "version": 1,
+          "label": "external-activity@1"
+        },
+        "parameters": [
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "pattern": "^actions\\/(?:\\.engine\\/(?!\\.\\.?\\/)[^/\\\\]+|(?!\\.(?:engine|methodology)\\/|\\.\\.?\\/)[^/\\\\]+)\\/[^/\\\\]+\\.md$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "summary": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2048,
+                          "pattern": "^actions\\/(?:\\.engine\\/(?!\\.\\.?\\/)[^/\\\\]+|(?!\\.(?:engine|methodology)\\/|\\.\\.?\\/)[^/\\\\]+)\\/[^/\\\\]+\\.md$"
+                        },
+                        "task": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2048
+                        },
+                        "taskName": {
+                          "type": "string",
+                          "maxLength": 65536
+                        },
+                        "source": {
+                          "type": "string",
+                          "maxLength": 65536
+                        },
+                        "system": {
+                          "type": "string",
+                          "maxLength": 65536
+                        },
+                        "operation": {
+                          "type": "string",
+                          "maxLength": 65536
+                        },
+                        "service": {
+                          "type": "string",
+                          "maxLength": 65536
+                        },
+                        "account": {
+                          "type": "string",
+                          "maxLength": 65536
+                        },
+                        "target": {
+                          "type": "string",
+                          "maxLength": 65536
+                        },
+                        "outcome": {
+                          "type": "string",
+                          "maxLength": 128
+                        },
+                        "at": {
+                          "type": "string",
+                          "maxLength": 128
+                        },
+                        "recordedAt": {
+                          "type": "string",
+                          "maxLength": 128
+                        },
+                        "agent": {
+                          "type": "string",
+                          "maxLength": 65536
+                        },
+                        "reference": {
+                          "type": "string",
+                          "maxLength": 65536
+                        },
+                        "evidence": {
+                          "type": "string",
+                          "maxLength": 65536
+                        },
+                        "id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2048
+                        },
+                        "impact": {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        "group": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2048
+                        },
+                        "related": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2048
+                        },
+                        "attempts": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "session": {
+                          "type": "string",
+                          "maxLength": 65536
+                        },
+                        "pending": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": ["path", "task", "operation", "outcome"],
+                      "additionalProperties": false
+                    },
+                    "content": {
+                      "type": "string",
+                      "maxLength": 2000000
+                    },
+                    "links": {
+                      "type": "object",
+                      "properties": {
+                        "task": {
+                          "type": "string",
+                          "maxLength": 65536
+                        },
+                        "taskId": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                        },
+                        "evidence": {
+                          "type": "string",
+                          "maxLength": 65536
+                        },
+                        "receipt": {
+                          "type": "string",
+                          "format": "uri"
+                        },
+                        "harness": {
+                          "type": "string",
+                          "maxLength": 65536
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "impactReason": {
+                      "type": "string",
+                      "maxLength": 65536
+                    },
+                    "methodology": {
+                      "maxItems": 1000,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 65536
+                      }
+                    }
+                  },
+                  "required": ["summary", "content", "links", "methodology"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Problem: `validation-failed`.",
+            "x-problem-codes": ["validation-failed"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem: `unauthenticated`.",
+            "x-problem-codes": ["unauthenticated"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Problem: `forbidden`.",
+            "x-problem-codes": ["forbidden"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Problem: `capability-not-supported`, `not-found`.",
+            "x-problem-codes": ["capability-not-supported", "not-found"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Problem: `rate-limited`.",
+            "x-problem-codes": ["rate-limited"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Problem: `internal-error`.",
+            "x-problem-codes": ["internal-error"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Problem: `unavailable`.",
+            "x-problem-codes": ["unavailable"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/scheduler-status": {
       "get": {
         "operationId": "getSchedulerStatus",
