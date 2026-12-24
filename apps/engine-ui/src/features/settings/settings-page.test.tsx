@@ -1,4 +1,5 @@
 import { OWNER_PERMISSIONS } from '@ptbk/engine-api';
+import { deriveVersionFingerprint } from '@ptbk/protocol';
 import { THEME_STORAGE_KEY } from '@ptbk/ui';
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -53,6 +54,51 @@ describe('settings', { timeout: TIMEOUT_MS }, () => {
 });
 
 describe('settings: updates', { timeout: TIMEOUT_MS }, () => {
+    it('shows release and installation dates for the running versions, the public engine link and a copyable fingerprint', async () => {
+        const { engine } = renderSettings();
+        const overview = engine.controller.updateSecurity({});
+        const publishedAt = '2026-10-01T10:00:00Z';
+        const installedAt = '2026-10-10T10:00:00Z';
+        const commit = 'b'.repeat(40);
+        engine.controller.updateSecurity({
+            engine: { ...overview.engine, commit, publishedAt, installedAt },
+            ui: { ...overview.ui, commit: 'a'.repeat(40), publishedAt, installedAt },
+        });
+        await screen.findByText('Engine release published');
+        const card = updatesCard();
+        expect(card.querySelectorAll('time[datetime="2026-10-01T10:00:00.000Z"]')).toHaveLength(2);
+        expect(card.querySelectorAll('time[datetime="2026-10-10T10:00:00.000Z"]')).toHaveLength(2);
+        expect(
+            card.querySelector('a[href="https://github.com/webgptorg/promptbook/commit/' + commit + '"]'),
+        ).not.toBeNull();
+        expect(card.querySelector('a[href*="webgptorg/app"]')).toBeNull();
+        const fingerprint = deriveVersionFingerprint({
+            appVersion: '1.0.0',
+            appCommit: 'a'.repeat(40),
+            engineVersion: overview.engine.version,
+            engineCommit: commit,
+        });
+        expect(within(card).getByText(fingerprint.formatted)).toBeDefined();
+        expect(within(card).getByRole('button', { name: 'Copy version fingerprint' })).toBeDefined();
+    });
+
+    it('does not present a newer served app release as the browser version before reload', async () => {
+        const { engine } = renderSettings();
+        const overview = engine.controller.updateSecurity({});
+        engine.controller.updateSecurity({
+            ui: {
+                ...overview.ui,
+                version: '2.0.0',
+                commit: 'c'.repeat(40),
+                publishedAt: '2026-10-01T10:00:00Z',
+                installedAt: '2026-10-10T10:00:00Z',
+            },
+        });
+        await screen.findByRole('button', { name: 'Reload' });
+        expect(updatesCard().querySelector('time[datetime="2026-10-01T10:00:00.000Z"]')).toBeNull();
+        expect(within(updatesCard()).getByText(/Source commit unavailable/)).toBeDefined();
+    });
+
     it('advances the offered engine version and reports the priority until installation can start', async () => {
         const { user, engine } = renderSettings();
         const { update } = engine.controller.updateSecurity({});
@@ -263,7 +309,9 @@ describe('settings: updates', { timeout: TIMEOUT_MS }, () => {
         await screen.findByRole('heading', { name: 'Updates' });
         await within(updatesCard()).findByText('Automatic');
         expect(within(updatesCard()).queryByRole('combobox')).toBeNull();
-        expect(within(updatesCard()).queryByRole('button')).toBeNull();
+        expect(within(updatesCard()).getAllByRole('button')).toEqual([
+            within(updatesCard()).getByRole('button', { name: 'Copy version fingerprint' }),
+        ]);
     });
 
     it('is left out without security.read, and the overview is never asked for', async () => {

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { EngineVersion, UiBundleManifest, verifyManifestFiles } from '@ptbk/protocol';
+import { EngineVersion, Timestamp, UiBundleManifest, verifyManifestFiles } from '@ptbk/protocol';
 import { readTree } from '@ptbk/release-tools';
 import { z } from 'zod';
 
@@ -23,6 +23,8 @@ const StoredBundle = z.strictObject({
     sha256: z.string().regex(/^[0-9a-f]{64}$/),
     logIndex: z.int().min(0),
     manifest: UiBundleManifest,
+    publishedAt: Timestamp.optional(),
+    installedAt: Timestamp.optional(),
 });
 /** `active: null` once every installed bundle was revoked; a previous bundle is only ever kept beside an active one. */
 const StoredActive = z

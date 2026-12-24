@@ -142,6 +142,8 @@ describe('checkForUiUpdate: install', () => {
         const active = w.store.active();
         expect(active).toMatchObject({ version: '1.0.0', sha256: bundle.sha256, logIndex: 4242 });
         expect(active?.manifest).toEqual(bundle.manifest);
+        expect(active?.publishedAt).toBe(new Date(NOW - 100 * HOUR).toISOString());
+        expect(active?.installedAt).toBe(new Date(NOW).toISOString());
         expect(await w.store.read(active ?? never(), 'index.html')).toBeDefined();
         expect(w.logger.entries).toContainEqual({
             level: 'info',

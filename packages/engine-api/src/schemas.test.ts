@@ -1132,6 +1132,25 @@ describe('updates@1 fields of SecurityOverview', () => {
         expect(SecurityOverviewReader.parse(withUpdates).ui.nextCheckAt).toBe(NOW);
     });
 
+    it('keeps publication and installation metadata separate, and accepts older engines without it', () => {
+        const metadata = { commit: 'a'.repeat(40), publishedAt: NOW, installedAt: '2026-10-25T10:00:00Z' };
+        const value = {
+            ...withUpdates,
+            engine: { ...withUpdates.engine, ...metadata },
+            ui: { ...withUpdates.ui, ...metadata },
+        };
+        expect(SecurityOverview.parse(value).engine).toMatchObject(metadata);
+        expect(SecurityOverviewReader.parse(value).ui).toMatchObject(metadata);
+        expect(SecurityOverviewReader.parse(withUpdates).engine.commit).toBeUndefined();
+        expect(SecurityOverviewReader.parse(withUpdates).ui.installedAt).toBeUndefined();
+        expect(
+            SecurityOverview.safeParse({ ...value, engine: { ...value.engine, commit: 'not-a-commit' } }).success,
+        ).toBe(false);
+        expect(SecurityOverview.safeParse({ ...value, ui: { ...value.ui, publishedAt: 'yesterday' } }).success).toBe(
+            false,
+        );
+    });
+
     it('refuses a command on more than one line, with control characters, empty or too long', () => {
         for (const command of [
             'npm i -g ptbk\nrm -rf ~',
