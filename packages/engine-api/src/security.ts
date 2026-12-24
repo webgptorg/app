@@ -83,7 +83,19 @@ export const MAX_UNEXPECTED_CERTIFICATES = 16;
 
 export const CERTIFICATE_STATUSES = ['valid', 'pending', 'expiring', 'expired', 'error'] as const;
 
+/** Metadata of the installed/running release, not of the latest offered update. Older engines omit it. */
+const releaseMetadataShape = {
+    commit: z
+        .string()
+        .regex(/^[0-9a-f]{40}$/)
+        .nullable()
+        .optional(),
+    publishedAt: Timestamp.nullable().optional(),
+    installedAt: Timestamp.nullable().optional(),
+};
+
 const uiStatusShape = {
+    ...releaseMetadataShape,
     version: SemVer,
     bundleSha256: Sha256Hex,
     releaseLogIndex: RekorLogIndex.nullable(),
@@ -165,6 +177,7 @@ const engineUpdateShape = {
 
 const securityOverviewShape = {
     engine: z.strictObject({
+        ...releaseMetadataShape,
         version: SemVer,
         releaseLogIndex: RekorLogIndex.nullable(),
         releaseLogEntryUuid: RekorEntryUuid.nullable().default(null),

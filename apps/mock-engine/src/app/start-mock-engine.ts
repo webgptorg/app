@@ -240,7 +240,14 @@ function configuredUiLoader(
             runtime.setUi(
                 bundle === undefined
                     ? null
-                    : { version: bundle.version, bundleSha256: bundle.sha256, releaseLogIndex: bundle.logIndex },
+                    : {
+                          version: bundle.version,
+                          bundleSha256: bundle.sha256,
+                          releaseLogIndex: bundle.logIndex,
+                          commit: bundle.manifest.commit,
+                          ...(bundle.publishedAt === undefined ? {} : { publishedAt: bundle.publishedAt }),
+                          ...(bundle.installedAt === undefined ? {} : { installedAt: bundle.installedAt }),
+                      },
             );
         },
         onChecked: (outcome, atMs) => {
