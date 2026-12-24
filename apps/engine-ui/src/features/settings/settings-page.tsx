@@ -10,6 +10,7 @@ import { useThemePreference } from '../../app/theme';
 import { m } from '../../paraglide/messages';
 import { isLocale } from '../../paraglide/runtime';
 import { AI_TOOLS_READ } from '../ai-tools/ai-tools-queries';
+import { PROJECT_INTEGRATIONS } from '../project-integrations/project-integrations-queries';
 import { securityOverviewQueryOptions } from '../security/security-queries';
 import { usePermissions } from '../session/use-permissions';
 import { Page } from '../shell/page';
@@ -28,6 +29,7 @@ export function SettingsPage() {
     const { locale, locales, changeLocale } = useAppLocale();
     const { preference, setPreference } = useThemePreference();
     const { can } = usePermissions();
+    const sources = useAllows(PROJECT_INTEGRATIONS);
     const aiTools = useAllows(AI_TOOLS_READ);
     const overview = useQuery({
         ...securityOverviewQueryOptions(useEngineApi()),
@@ -79,6 +81,13 @@ export function SettingsPage() {
                 <Section title={m.ai_tools_title()} description={m.ai_tools_settings_hint()}>
                     <ButtonLink to="/settings/ai-tools" size="sm" className="w-fit">
                         {m.ai_tools_open()}
+                    </ButtonLink>
+                </Section>
+            ) : null}
+            {sources ? (
+                <Section title={m.sources_title()} description={m.sources_settings()}>
+                    <ButtonLink to="/settings/project-integrations" size="sm" className="w-fit">
+                        {m.sources_open()}
                     </ButtonLink>
                 </Section>
             ) : null}
