@@ -271,6 +271,38 @@ describe('settings: updates', { timeout: TIMEOUT_MS }, () => {
         ).toEqual(['Play the version tune']);
     });
 
+    it('plays the app tune, then the engine tune, from the version tag', async () => {
+        const started: number[] = [];
+        const param = () => ({ value: 0, setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() });
+        class FakeAudioContext {
+            readonly state = 'running';
+            readonly currentTime = 0;
+            readonly destination = {};
+            readonly resume = vi.fn();
+            readonly createGain = () => ({ gain: param(), connect: vi.fn() });
+            readonly createOscillator = () => ({
+                type: 'sine',
+                frequency: param(),
+                connect: vi.fn(),
+                start: (at: number) => {
+                    started.push(at);
+                },
+                stop: vi.fn(),
+            });
+        }
+        vi.stubGlobal('AudioContext', FakeAudioContext);
+        try {
+            const { user } = renderSettings();
+            await screen.findByRole('heading', { name: 'Updates' });
+            await user.click(await within(updatesCard()).findByRole('button', { name: 'Play the version tune' }));
+            await vi.waitFor(() => {
+                expect(started).toHaveLength(10);
+            });
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('is left out without security.read, and the overview is never asked for', async () => {
         const engine = createSecurityEngine({
             permissions: OWNER_PERMISSIONS.filter((permission) => permission !== 'security.read'),
