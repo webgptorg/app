@@ -77,5 +77,6 @@ export const VERSION_EMOJI: readonly string[] = [
  * combination a person runs.
  */
 export function versionEmoji(version: string): string {
-    return VERSION_EMOJI[versionHash(version) % VERSION_EMOJI.length] ?? '';
+    const index = versionHash(version) % VERSION_EMOJI.length;
+    return VERSION_EMOJI.slice(index, index + 1).join('');
 }

@@ -334,6 +334,13 @@ describe('settings: app updates (updates@1)', { timeout: TIMEOUT_MS }, () => {
         expect(await screen.findByText('A check ran a moment ago. Try again in a minute.')).toBeDefined();
     });
 
+    it('says when a check could not be started', async () => {
+        const { user, engine } = renderSettings();
+        vi.spyOn(engine.client.updates, 'checkUi').mockImplementation(() => problemResponse('internal-error'));
+        await user.click(await screen.findByRole('button', { name: 'Check now' }));
+        expect(await screen.findByText('The check could not be started.')).toBeDefined();
+    });
+
     it('says the store could not be reached, without alarm', async () => {
         const { user, engine } = renderSettings();
         engine.controller.failUiReleaseStore(true);
