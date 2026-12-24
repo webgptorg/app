@@ -87,6 +87,7 @@ describe('supports', () => {
             'scheduler-status@1',
             'project-brief@1',
             'external-activity@1',
+            'project-integrations@1',
         ]);
     });
 });

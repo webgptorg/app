@@ -13,7 +13,7 @@ Spec: [Engine security baseline](../spec/zero-trust-spec.md#engine-security-base
 
 ## Route groups
 
-119 operations today. Every group must be served; capability groups only if the engine advertises the capability.
+Serve the core operations and the groups for capabilities your engine advertises. See the [generated OpenAPI document](../../packages/engine-api/openapi.json) for the complete route list.
 
 | Group                             | Paths                                                                                                                                                                                 | Ops | Source                                                                              |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- | ----------------------------------------------------------------------------------- |
@@ -36,6 +36,7 @@ Spec: [Engine security baseline](../spec/zero-trust-spec.md#engine-security-base
 | `files@1`                         | `/files` with `stats` and `upload-policy`, `/files/{fileId}` with `versions`, `content`                                                                                               | 8   | [files.ts](../../packages/engine-api/src/capabilities/files.ts)                     |
 | `triggers@1`                      | `/triggers` with `stats`, `/triggers/{triggerId}` with `pause`, `resume`, `fires`                                                                                                     | 9   | [triggers.ts](../../packages/engine-api/src/capabilities/triggers.ts)               |
 | `integrations@1`                  | `/integrations` with `stats`, `/integrations/{integrationId}` with `enable`, `disable`, `check`; draft calendar connect                                                               | 10  | [integrations.ts](../../packages/engine-api/src/capabilities/integrations.ts)       |
+| `project-integrations@1`          | `/project-integrations` (GET and POST)                                                                                                                                                | 2   | [schema](../../packages/engine-api/src/capabilities/project-integrations.ts)        |
 | `test-chat@1`                     | `/agents/{agentId}/test-chat` (SSE)                                                                                                                                                   | 1   | [test-chat.ts](../../packages/engine-api/src/capabilities/test-chat.ts)             |
 | `access-requests@1`               | `/access-requests`, `/access-requests/{accessRequestId}` with `approve`, `/settings/dashboard-removals`                                                                               | 4   | [access-requests.ts](../../packages/engine-api/src/capabilities/access-requests.ts) |
 | `wallet@1`                        | `/wallet`, `/wallet/records`, `/wallet/records/{recordId}`, `/wallet/requests/{requestId}` with `seen`, `reject`                                                                      | 6   | [wallet.ts](../../packages/engine-api/src/capabilities/wallet.ts)                   |
@@ -285,6 +286,18 @@ Capability `ai-tools@1` (2026-11-24, [ai-tools.ts](../../packages/engine-api/src
 - Audit actions `ai-tool.sign-in.start`, `ai-tool.sign-in.complete` and `ai-tool.sign-out` on target kind `ai-tool`; never a key or code in `details`.
 - The typed client groups them as `client.aiTools.list`, `get`, `check`, `startSignIn`, `getSignIn`, `answerSignIn`, `cancelSignIn` and `signOut`.
 
+## Project MCP servers and skills
+
+The optional [`project-integrations@1` contract](../../packages/engine-api/src/capabilities/project-integrations.ts) connects an engine to MCP servers and standard `SKILL.md` sources. Advertise it when the owner can manage those project sources. It is independent of `integrations@1`. Existing engines can omit it.
+
+The typed client exposes `projectIntegrations.get` and `projectIntegrations.manage`. Both operations require the owner permission `ai-tools.manage`. The engine enforces authorization on every call. All POSTs also require step-up and use the `settings.update` audit action. Never log the body or a secret, including a file, callback URL or token.
+
+- `GET /project-integrations` returns public source settings, status, discovered tools and skills, and the names of agents whose Books reference each source. `credentials` contains only aliases, kinds and timestamps. `attention` contains pending decisions and unresolved references. `imports` contains the names of detected configuration sources until dismissed.
+- `POST /project-integrations` takes one operation. Use `save`, `enable`, `disable`, `test` and `remove` for project sources. A reference such as `USE MCP @crm`, `SKILL @review` or `SKILL MCP @crm {Inspect company}` guides an agent. The project decides which sources are available.
+- `preview` reads a fixed host configuration or an uploaded JSON or TOML document up to 1 MiB. Return only reviewed public fields. Skip secrets and unsafe command arguments. Do not start a program, contact a server or write any settings. Save each reviewed item separately. `dismiss` hides the Home offer.
+- For `approve`, `credential` and `oauth`, compare `item` to the current source for `name` and reject a stale destination with `revision-conflict`. Check approval for local programs and private destinations before use. `approve-script` consumes a pending request by opaque ID for the reviewed script invocation. `reject` declines a pending script (`script:`), setup (`setup:`) or credential (`ic_`) request by that ID. A stale ID grants no access.
+- A Wallet secret is bound to the reviewed target. `credential` accepts an API key or bearer token. For a local program, deliver the secret only through the configured `envKey`. `oauth` returns a provider authorization URL and `oauth-finish` accepts the complete redirect URL. `forget-credential` removes a Wallet alias, including after its source is removed.
+
 ## Notifications
 
 Capability `notifications@1` (2026-11-27, [notifications.ts](../../packages/engine-api/src/capabilities/notifications.ts), [ADR 0027](../adr/0027-notifications.md)): the engine's inbox. Items carry their content and stay between the engine and its own UI; the dashboard learns only counts, through the heartbeat ([heartbeat.md](heartbeat.md#things-waiting-notifications)).
@@ -304,7 +317,7 @@ Every `Agent` carries `origin` (2026-11-05), as the Reborn engine models agents 
 
 ## Capabilities
 
-- `GET /engine` (`EngineInfo`) returns `capabilities: [{ id, version }]` (`CapabilityRef`) and `engineId`. `KNOWN_CAPABILITIES` lists `runs@1`, `tasks@1`, `files@1`, `triggers@1`, `integrations@1`, `test-chat@1`, `access-requests@1`, `file-scanning@1`, `members@1`, `api-tokens@1`, `audit@1`, `book-editor@1`, `agent-management@1`, `voice-input@1`, `voice-output@1`, `ai-tools@1`, `updates@1` and `notifications@1` ([capability.ts](../../packages/engine-api/src/capabilities/capability.ts)).
+- `GET /engine` (`EngineInfo`) returns `capabilities: [{ id, version }]` (`CapabilityRef`) and `engineId`. `KNOWN_CAPABILITIES` lists `runs@1`, `tasks@1`, `files@1`, `triggers@1`, `integrations@1`, `project-integrations@1`, `test-chat@1`, `access-requests@1`, `file-scanning@1`, `members@1`, `api-tokens@1`, `audit@1`, `book-editor@1`, `agent-management@1`, `voice-input@1`, `voice-output@1`, `ai-tools@1`, `updates@1` and `notifications@1` ([capability.ts](../../packages/engine-api/src/capabilities/capability.ts)).
 - **The engine is the source.** The UI shows a screen only when the engine reports it, so features the Reborn engine does not have are capabilities too, not core (2026-11-05):
   - `members@1`: roles, invites, role changes and removals (`PATCH`/`DELETE /members/{memberId}`, `/invites`). `GET /members`, `GET /members/{memberId}` and `/me` stay core. Without it, access is binary: whoever can sign in is the one level of member.
   - `api-tokens@1`: every `/api-tokens` route.

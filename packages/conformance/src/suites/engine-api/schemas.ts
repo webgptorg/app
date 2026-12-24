@@ -30,6 +30,15 @@ export async function readRoute(
         await api.stream(route, { params }, { maxMs: endless ? EVENT_WINDOW_MS : 30_000 });
         return;
     }
+    // The optional activity detail uses a record path in its query. Only an existing record can be read.
+    if (route.id === R.getExternalAction.id) {
+        const { rows } = await api.ok(R.listExternalActivity, {
+            query: { grouping: 'ungrouped', showAll: 'true', limit: 1 },
+        });
+        const path = rows[0]?.action?.path;
+        if (path !== undefined) await api.ok(R.getExternalAction, { query: { path } });
+        return;
+    }
     const result = await api.call(route, { params, ...requiredQuery(route) });
     if (result.kind === 'problem' && !(route.draft === true && result.problem.code === 'not-found')) {
         findings.add(`${describe(route)}: expected success, got ${String(result.status)} ${result.problem.code}`);

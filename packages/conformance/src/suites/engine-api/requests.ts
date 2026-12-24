@@ -85,6 +85,7 @@ const BODIES: Partial<Record<EngineApiRouteId, BodyBuilder>> = {
             url: 'https://mcp.conformance.invalid/',
         }),
     transcribeVoiceClip: () => Promise.resolve(silentWav(SILENT_CLIP_MS)),
+    manageProjectIntegrations: () => Promise.resolve({ op: 'test', name: 'missing' }),
     manageAiTool: () => Promise.resolve({ action: 'rename', id: 'missing', revision: 'stale', name: 'test-tool' }),
     startAiToolSignIn: () => Promise.resolve({ method: 'account' }),
     speakChatMessage: () => Promise.resolve({ formats: [...SPEECH_FORMATS] }),

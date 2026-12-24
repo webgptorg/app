@@ -24,6 +24,11 @@ Each entry has this shape. Platform authors: add yours at the top of the list, o
 - **Redo:** what the engine's agent must change, re-run or drop; "nothing" if it is inert.
 ```
 
+### 2026-12-22 – Project MCP servers and skills
+
+- The optional [`project-integrations@1` capability](engine-api.md#project-mcp-servers-and-skills) adds owner-only GET and POST routes at `/project-integrations`. API 1.15.0 remains compatible.
+- Engines that opt in must check the owner permission and step-up, bind approval and Wallet access to the reviewed destination, and keep credential values and import contents out of responses and logs. Existing engines can omit this capability.
+
 ### 2026-12-19: Temporary harness availability
 
 - **Changed:** optional `availability` on `AiTool`, `OnboardingActivity` and `ChatRecheck` reports `quota`, `temporary` or `budget` (and optionally a planned `recheckAt` and a `toolName`). This is additive within existing versions; see [Temporary availability](ai-tools.md#temporary-availability).

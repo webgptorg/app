@@ -449,6 +449,10 @@ export interface EngineApiClient {
     readonly activity: {
         list(query: Query<'listActivity'>, signal: AbortSignal): Result<'listActivity'>;
     };
+    readonly projectIntegrations: {
+        get(signal: AbortSignal): Result<'getProjectIntegrations'>;
+        manage(body: Body<'manageProjectIntegrations'>, signal: AbortSignal): Result<'manageProjectIntegrations'>;
+    };
     readonly externalActivity: {
         list(query: Query<'listExternalActivity'>, signal: AbortSignal): Result<'listExternalActivity'>;
         detail(path: string, signal: AbortSignal): Result<'getExternalAction'>;
@@ -690,6 +694,10 @@ export function createEngineApiClient(transport: EngineApiTransport): EngineApiC
         },
         activity: {
             list: (query, signal) => call(R.listActivity, { query }, signal),
+        },
+        projectIntegrations: {
+            get: (signal) => call(R.getProjectIntegrations, {}, signal),
+            manage: (body, signal) => call(R.manageProjectIntegrations, { body }, signal),
         },
         externalActivity: {
             list: (query, signal) => call(R.listExternalActivity, { query }, signal),
