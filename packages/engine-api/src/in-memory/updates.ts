@@ -102,6 +102,9 @@ function decide(ctx: EngineContext, at: Timestamp): CheckFields {
             bundleSha256: Sha256Hex.parse(fakeBundleSha256(wanted)),
             releaseLogIndex: null,
             releaseLogEntryUuid: null,
+            commit: null,
+            publishedAt: null,
+            installedAt: at,
         },
     };
     return { ...checked('up-to-date', wanted), outcome: 'installed' };

@@ -11,6 +11,7 @@ import { verifyAuditChain } from './audit-chain';
 import { checkBook } from './book';
 import { bindChatAttachments, canSeeFileThread, FILE_HANDLERS } from './files';
 import { INTEGRATION_HANDLERS } from './integrations';
+import { PROJECT_INTEGRATION_HANDLERS } from './project-integrations';
 import { EXTERNAL_ACTIVITY_HANDLERS } from './external-activity';
 import { PROJECT_BRIEF_HANDLERS } from './project-brief';
 import { agentRecord, fail, invalid, liveAgent, notFound, ok, page, sortBy, sortParam, time, within } from './kit';
@@ -650,6 +651,7 @@ export const HANDLERS: Handlers = {
     ...UPDATES_HANDLERS,
     ...NOTIFICATION_HANDLERS,
     ...PROJECT_BRIEF_HANDLERS,
+    ...PROJECT_INTEGRATION_HANDLERS,
     ...EXTERNAL_ACTIVITY_HANDLERS,
     getSchedulerStatus: (_, ctx) => ok(ctx.state.schedulerStatus),
     ...RUN_HANDLERS,

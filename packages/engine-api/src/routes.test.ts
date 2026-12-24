@@ -87,6 +87,7 @@ const CAPABILITY_BY_PATH = [
     ['/updates/engine', KNOWN_CAPABILITIES.engineUpdatePriority],
     ['/scheduler-status', KNOWN_CAPABILITIES.schedulerStatus],
     ['/project-brief', KNOWN_CAPABILITIES.projectBrief],
+    ['/project-integrations', KNOWN_CAPABILITIES.projectIntegrations],
     ['/external-activity', KNOWN_CAPABILITIES.externalActivity],
     ['/me/notifications', KNOWN_CAPABILITIES.notifications],
     ['/me/profile', KNOWN_CAPABILITIES.memberProfile],
@@ -273,6 +274,7 @@ describe('capability routes', () => {
         const takesCredential: readonly RouteDefinition[] = [
             ...walletWrites,
             ENGINE_API_ROUTES.answerOnboarding,
+            ENGINE_API_ROUTES.manageProjectIntegrations,
             ENGINE_API_ROUTES.answerAiToolSignIn,
         ];
         for (const route of capabilityRoutes.filter((candidate) => candidate.id !== 'createApiToken')) {
@@ -281,6 +283,8 @@ describe('capability routes', () => {
         }
         for (const route of walletWrites) expect(requestCredentialKeys(route).sort()).toEqual(['password', 'value']);
         expect(requestCredentialKeys(ENGINE_API_ROUTES.answerOnboarding)).toEqual(['value']);
+        expect(requestCredentialKeys(ENGINE_API_ROUTES.manageProjectIntegrations)).toEqual(['value']);
+        expect(ENGINE_API_ROUTES.manageProjectIntegrations.stepUp).toBe(true);
         expect(requestCredentialKeys(ENGINE_API_ROUTES.answerAiToolSignIn)).toEqual(['value']);
     });
 

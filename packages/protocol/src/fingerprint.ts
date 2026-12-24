@@ -29,8 +29,8 @@ export interface EngineFingerprint {
 // entry and exceed its size budget. The prefix is ASCII, so encoding the joined string gives the same bytes.
 const encoder = new TextEncoder();
 
-function digestBits(engineId: string): string {
-    const digest = sha256(encoder.encode(`${FINGERPRINT_DERIVATION}${engineId}`));
+function digestBits(input: string): string {
+    const digest = sha256(encoder.encode(input));
     return Array.from(digest, (byte) => byte.toString(2).padStart(8, '0')).join('');
 }
 
@@ -40,7 +40,11 @@ function digestBits(engineId: string): string {
  * Synchronous (unlike WebCrypto), so a UI can derive it while rendering. Pinned by `fingerprint-vectors.json`.
  */
 export function deriveEngineFingerprint(engineId: string): EngineFingerprint {
-    const bits = digestBits(engineId);
+    return fingerprintOf(`${FINGERPRINT_DERIVATION}${engineId}`);
+}
+
+function fingerprintOf(input: string): EngineFingerprint {
+    const bits = digestBits(input);
     let code = '';
     for (let offset = 0; offset < CODE_BITS; offset += 5) {
         code += CROCKFORD_BASE32.charAt(Number.parseInt(bits.slice(offset, offset + 5), 2));
@@ -58,4 +62,22 @@ export function deriveEngineFingerprint(engineId: string): EngineFingerprint {
         }),
     );
     return { code, formatted: groups.join('-'), patternBits, cells };
+}
+
+/** A distinct domain from project identity. Fixed field order, JSON framing and full commit IDs. */
+export const VERSION_FINGERPRINT_DERIVATION = 'ptbk-version-fingerprint-v1';
+
+export interface VersionFingerprintInput {
+    readonly appVersion: string;
+    readonly appCommit: string | null;
+    readonly engineVersion: string;
+    readonly engineCommit: string | null;
+}
+
+/** Diagnostic identifier, not a signature or proof of authenticity. Null commits identify version-only fallbacks. */
+export function deriveVersionFingerprint(input: VersionFingerprintInput): EngineFingerprint {
+    return fingerprintOf(
+        VERSION_FINGERPRINT_DERIVATION +
+            JSON.stringify([input.appVersion, input.appCommit, input.engineVersion, input.engineCommit]),
+    );
 }

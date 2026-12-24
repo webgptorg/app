@@ -14,6 +14,7 @@ import { Integration } from './capabilities/integrations';
 import type { IntegrationStatus } from './capabilities/integrations';
 import type { OnboardingState } from './capabilities/onboarding';
 import { SchedulerStatus } from './capabilities/scheduler-status';
+import { ProjectIntegrations } from './capabilities/project-integrations';
 import { ExternalActionDetail } from './capabilities/external-activity';
 import { ProjectBriefResponse } from './capabilities/project-brief';
 import { AiToolProblem } from './capabilities/ai-tools';
@@ -274,6 +275,7 @@ export interface InMemorySeed {
     readonly settings?: Unbranded<z.input<typeof Settings>>;
     /** The latest saved owner brief, without triggering a generation on read. */
     readonly schedulerStatus?: Unbranded<z.input<typeof SchedulerStatus>>;
+    readonly projectIntegrations?: ProjectIntegrations;
     readonly externalActions?: readonly Unbranded<z.input<typeof ExternalActionDetail>>[];
     readonly projectBrief?: Unbranded<z.input<typeof ProjectBriefResponse>>;
     readonly security?: Unbranded<z.input<typeof SecurityOverview>>;
@@ -779,6 +781,7 @@ export const DEFAULT_EVENT_BUFFER_SIZE = 1_000;
  */
 export const DEFAULT_CAPABILITIES: readonly CapabilityRef[] = Object.values(KNOWN_CAPABILITIES).filter(
     (ref) =>
+        ref !== KNOWN_CAPABILITIES.projectIntegrations &&
         ref !== KNOWN_CAPABILITIES.externalActivity &&
         ref !== KNOWN_CAPABILITIES.externalActivityCards &&
         ref !== KNOWN_CAPABILITIES.aiToolManagement &&
@@ -1522,6 +1525,7 @@ const AUDITED: Partial<Record<EngineApiRouteId, AuditRule>> = {
     dismissBrowserHelpRequest: { action: 'browser.help.dismiss', kind: 'browser-help-request', param: 'requestId' },
     startAiToolSignIn: { action: 'ai-tool.sign-in.start', kind: 'ai-tool', param: 'aiToolId' },
     signOutAiTool: { action: 'ai-tool.sign-out', kind: 'ai-tool', param: 'aiToolId' },
+    manageProjectIntegrations: { action: 'settings.update', kind: null },
     manageAiTool: { action: 'settings.update', kind: null },
 };
 
@@ -1728,6 +1732,9 @@ function createState(
             seed.schedulerStatus ?? { state: 'no-work', nextGoalAt: null, nextTaskAt: null },
         ),
         projectBrief,
+        projectIntegrations: ProjectIntegrations.parse(
+            seed.projectIntegrations ?? { items: [], credentials: [], attention: [], imports: [] },
+        ),
         externalActions: (seed.externalActions ?? []).map((action) => ExternalActionDetail.parse(action)),
         projectBriefHistory: new Map(projectBrief.brief === null ? [] : [[projectBrief.brief.at, projectBrief.brief]]),
         security: SecurityOverview.parse(seed.security ?? defaultSecurity(at)),

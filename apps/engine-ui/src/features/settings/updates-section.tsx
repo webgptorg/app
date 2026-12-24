@@ -5,6 +5,7 @@ import {
     CodeText,
     Combobox,
     ErrorState,
+    ExternalLink,
     Input,
     RelativeTime,
     Section,
@@ -27,6 +28,7 @@ import { updateStatusLabel } from '../security/security-labels';
 import { usePermissions } from '../session/use-permissions';
 import { PrioritizeEngineUpdateButton } from './prioritize-engine-update-button';
 import { PropertyList, PropertyRow } from './property-row';
+import { ReleaseDate } from './release-date';
 import { UiUpdateRows } from './ui-updates';
 
 type PolicyName = UpdatePolicy['policy'];
@@ -222,8 +224,24 @@ function UpdateFacts({ overview: { engine, update } }: { readonly overview: Read
     const locale = useLocale();
     return (
         <>
-            <PropertyRow label={m.security_version()}>
-                <span className="font-mono text-text-muted">{engine.version}</span>
+            <PropertyRow label={m.updates_engine_version()}>
+                <ExternalLink
+                    href={
+                        engine.commit == null
+                            ? `https://github.com/webgptorg/promptbook/releases/tag/v${encodeURIComponent(engine.version)}`
+                            : `https://github.com/webgptorg/promptbook/commit/${engine.commit}`
+                    }
+                    showHost={false}
+                    className="font-mono"
+                >
+                    {engine.version}
+                </ExternalLink>
+            </PropertyRow>
+            <PropertyRow label={m.updates_engine_published()}>
+                <ReleaseDate value={engine.publishedAt} />
+            </PropertyRow>
+            <PropertyRow label={m.updates_engine_installed()}>
+                <ReleaseDate value={engine.installedAt} />
             </PropertyRow>
             <PropertyRow
                 label={m.security_update_status()}
