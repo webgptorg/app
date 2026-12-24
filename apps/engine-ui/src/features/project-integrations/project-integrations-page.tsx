@@ -21,7 +21,8 @@ type Notice = ProjectIntegrations['attention'][number];
 
 function PendingDecisions({ entries }: { readonly entries: readonly Notice[] }) {
     const action = useProjectAction();
-    const [script, setScript] = useState<Notice>();
+    const [choice, setChoice] = useState<{ entry: Notice; op: 'approve-script' | 'reject' }>();
+    const decline = choice?.op === 'reject';
     if (!entries.length) return null;
     return (
         <Section title={m.sources_attention_title()} count={entries.length}>
@@ -32,37 +33,53 @@ function PendingDecisions({ entries }: { readonly entries: readonly Notice[] }) 
                             <strong>{entry.name}</strong>
                             <p className="whitespace-pre-wrap">{entry.message}</p>
                         </div>
-                        {entry.id.startsWith('script:') ? (
-                            <Button
-                                size="sm"
-                                onClick={() => {
-                                    setScript(entry);
-                                }}
-                            >
-                                {m.sources_approve_script()}
-                            </Button>
-                        ) : null}
+                        <div className="flex flex-wrap gap-2">
+                            {entry.id.startsWith('script:') ? (
+                                <Button
+                                    size="sm"
+                                    onClick={() => {
+                                        setChoice({ entry, op: 'approve-script' });
+                                    }}
+                                >
+                                    {m.sources_approve_script()}
+                                </Button>
+                            ) : null}
+                            {['script:', 'setup:', 'ic_'].some((prefix) => entry.id.startsWith(prefix)) ? (
+                                <Button
+                                    size="sm"
+                                    variant="danger-ghost"
+                                    onClick={() => {
+                                        setChoice({ entry, op: 'reject' });
+                                    }}
+                                >
+                                    {m.wallet_reject()}
+                                </Button>
+                            ) : null}
+                        </div>
                     </li>
                 ))}
             </ul>
-            {script ? (
+            {choice ? (
                 <ConfirmDialog
                     open
                     onClose={() => {
-                        setScript(undefined);
+                        setChoice(undefined);
                     }}
-                    title={m.sources_approve_title({ name: script.name })}
-                    description={m.sources_script_hint()}
-                    confirmLabel={m.sources_approve_script()}
-                    tone="primary"
+                    title={decline ? m.wallet_reject() : m.sources_approve_title({ name: choice.entry.name })}
+                    description={decline ? m.wallet_reject_hint() : m.sources_script_hint()}
+                    confirmLabel={decline ? m.wallet_reject() : m.sources_approve_script()}
+                    tone={decline ? 'danger' : 'primary'}
                     loading={action.pending}
                     onConfirm={() => {
-                        action.run({ op: 'approve-script', id: script.id }, () => {
-                            setScript(undefined);
+                        action.run({ op: choice.op, id: choice.entry.id }, () => {
+                            setChoice(undefined);
                         });
                     }}
                 >
-                    <code className="whitespace-pre-wrap [overflow-wrap:anywhere]">{script.message}</code>
+                    <div className="flex flex-col gap-2 [overflow-wrap:anywhere]">
+                        {decline ? <strong>{choice.entry.name}</strong> : null}
+                        <code className="whitespace-pre-wrap">{choice.entry.message}</code>
+                    </div>
                 </ConfirmDialog>
             ) : null}
         </Section>

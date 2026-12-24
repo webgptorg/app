@@ -206,6 +206,32 @@ describe('project-managed MCP servers and skills', { timeout: 30_000 }, () => {
             expect(screen.queryByText(message)).toBeNull();
         });
     });
+    it('lets the owner decline a pending script, setup or Wallet request after reviewing it', async () => {
+        const attention = ['script:123', 'setup:123', 'ic_123', 'integration:123'].map((id) => ({
+            id,
+            name: 'review',
+            message: 'Request ' + id,
+        }));
+        const { user, api } = renderSources(path, { attention });
+        const write = vi.spyOn(api, 'manage');
+        const section = await screen.findByRole('region', { name: 'Needs your attention' });
+        expect(within(section).getAllByRole('button', { name: 'Reject request' })).toHaveLength(3);
+        for (const id of ['script:123', 'setup:123', 'ic_123']) {
+            const row = within(section)
+                .getByText('Request ' + id)
+                .closest('li') as HTMLElement;
+            await user.click(within(row).getByRole('button', { name: 'Reject request' }));
+            const dialog = await screen.findByRole('dialog', { name: 'Reject request' });
+            expect(within(dialog).getByText('Request ' + id)).toBeDefined();
+            await user.click(within(dialog).getByRole('button', { name: 'Reject request' }));
+            await waitFor(() => {
+                expect(screen.queryByText('Request ' + id)).toBeNull();
+            });
+            expect(write.mock.lastCall?.[0]).toEqual({ op: 'reject', id });
+        }
+        expect(within(section).getByText('Request integration:123')).toBeDefined();
+        expect(write).toHaveBeenCalledTimes(3);
+    });
     it('dismisses the post-setup offer separately from credential requests on Home', async () => {
         const { user, api } = renderSources('/', {
             imports: ['claude', 'codex'],
