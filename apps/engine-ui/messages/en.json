@@ -590,6 +590,7 @@
   "security_access_audit": "Every authenticated action, in a log that cannot be edited.",
   "security_access_audit_open": "Open the audit log",
   "settings_updates": "Updates",
+  "updates_play_tune": "Play the version tune",
   "updates_version_tag": "Tag app+engine",
   "updates_app_version": "App version",
   "updates_app_newer": "The project now serves version {version}. Reload this page to use it.",

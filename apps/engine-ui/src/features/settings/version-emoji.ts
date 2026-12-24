@@ -1,3 +1,5 @@
+import { versionHash } from './version-hash';
+
 /**
  * One emoji per app version, so a person can tell at a glance in Settings that the app updated. Single code points
  * only: no skin tones or joiners, which render differently or as several glyphs on older systems.
@@ -75,13 +77,6 @@ export const VERSION_EMOJI: readonly string[] = [
  * combination a person runs.
  */
 export function versionEmoji(version: string): string {
-    return VERSION_EMOJI[fnv1a(version) % VERSION_EMOJI.length] ?? '';
-}
-
-function fnv1a(text: string): number {
-    let hash = 0x811c9dc5;
-    for (let i = 0; i < text.length; i += 1) {
-        hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
-    }
-    return hash;
+    const index = versionHash(version) % VERSION_EMOJI.length;
+    return VERSION_EMOJI.slice(index, index + 1).join('');
 }

@@ -263,7 +263,44 @@ describe('settings: updates', { timeout: TIMEOUT_MS }, () => {
         await screen.findByRole('heading', { name: 'Updates' });
         await within(updatesCard()).findByText('Automatic');
         expect(within(updatesCard()).queryByRole('combobox')).toBeNull();
-        expect(within(updatesCard()).queryByRole('button')).toBeNull();
+        // Playing the version tune changes nothing, so a reader keeps it; every other button is gone.
+        expect(
+            within(updatesCard())
+                .getAllByRole('button')
+                .map((button) => button.getAttribute('aria-label')),
+        ).toEqual(['Play the version tune']);
+    });
+
+    it('plays the app tune, then the engine tune, from the version tag', async () => {
+        const started: number[] = [];
+        const param = () => ({ value: 0, setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() });
+        class FakeAudioContext {
+            readonly state = 'running';
+            readonly currentTime = 0;
+            readonly destination = {};
+            readonly resume = vi.fn();
+            readonly createGain = () => ({ gain: param(), connect: vi.fn() });
+            readonly createOscillator = () => ({
+                type: 'sine',
+                frequency: param(),
+                connect: vi.fn(),
+                start: (at: number) => {
+                    started.push(at);
+                },
+                stop: vi.fn(),
+            });
+        }
+        vi.stubGlobal('AudioContext', FakeAudioContext);
+        try {
+            const { user } = renderSettings();
+            await screen.findByRole('heading', { name: 'Updates' });
+            await user.click(await within(updatesCard()).findByRole('button', { name: 'Play the version tune' }));
+            await vi.waitFor(() => {
+                expect(started).toHaveLength(10);
+            });
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 
     it('is left out without security.read, and the overview is never asked for', async () => {
@@ -295,6 +332,13 @@ describe('settings: app updates (updates@1)', { timeout: TIMEOUT_MS }, () => {
 
         await user.click(screen.getByRole('button', { name: 'Check now' }));
         expect(await screen.findByText('A check ran a moment ago. Try again in a minute.')).toBeDefined();
+    });
+
+    it('says when a check could not be started', async () => {
+        const { user, engine } = renderSettings();
+        vi.spyOn(engine.client.updates, 'checkUi').mockImplementation(() => problemResponse('internal-error'));
+        await user.click(await screen.findByRole('button', { name: 'Check now' }));
+        expect(await screen.findByText('The check could not be started.')).toBeDefined();
     });
 
     it('says the store could not be reached, without alarm', async () => {

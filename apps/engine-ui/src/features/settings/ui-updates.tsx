@@ -1,6 +1,7 @@
 import { KNOWN_CAPABILITIES } from '@ptbk/engine-api';
 import type { ReadSecurityOverview, ReadUiUpdateCheck } from '@ptbk/engine-api';
-import { Button, RelativeTime, useLocale } from '@ptbk/ui';
+import { Button, IconButton, RelativeTime, useLocale } from '@ptbk/ui';
+import { Music } from 'lucide-react';
 
 import type { ApiFailure } from '../../app/api-errors';
 import { unwrap } from '../../app/api-errors';
@@ -123,9 +124,24 @@ export function UiUpdateRows({ overview }: { readonly overview: ReadSecurityOver
                 )}
             </PropertyRow>
             <PropertyRow label={m.updates_version_tag()}>
-                <span className="text-xl" title={`${UI_VERSION} + ${overview.engine.version}`}>
-                    {versionEmoji(UI_VERSION)}
-                    {versionEmoji(overview.engine.version)}
+                <span className="flex items-center gap-2">
+                    <span className="text-xl" title={`${UI_VERSION} + ${overview.engine.version}`}>
+                        {versionEmoji(UI_VERSION)}
+                        {versionEmoji(overview.engine.version)}
+                    </span>
+                    <IconButton
+                        label={m.updates_play_tune()}
+                        icon={<Music aria-hidden className="size-4" />}
+                        size="sm"
+                        onClick={() => {
+                            // The player loads on the first click, well within the gesture that lets audio start.
+                            void import('./version-tune')
+                                .then((tune) =>
+                                    tune.playTune(tune.sharedAudio(), [UI_VERSION, overview.engine.version]),
+                                )
+                                .catch(() => undefined);
+                        }}
+                    />
                 </span>
             </PropertyRow>
             <PropertyRow
