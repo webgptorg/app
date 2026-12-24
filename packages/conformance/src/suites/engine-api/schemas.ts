@@ -6,7 +6,7 @@ import { Findings } from '../../check';
 import { BROKEN_BOOK } from '../../fixtures/books';
 import type { EngineApi } from './api';
 import { describe, successOf } from './api';
-import { placeholderRequest, requiredQuery } from './requests';
+import { placeholderRequest, validRequest } from './requests';
 import { SUITE, attempt } from './support';
 import type { World } from './world';
 import { createWorld } from './world';
@@ -23,14 +23,14 @@ export async function readRoute(
     route: RouteDefinition,
     findings: Findings,
 ): Promise<void> {
-    const params = await world.paramsFor(route);
-    if (params === null) return;
+    const request = await validRequest(route, world);
+    if (request === null) return;
     if (successOf(route).response.kind === 'sse') {
         const endless = route.id === R.streamEvents.id;
-        await api.stream(route, { params }, { maxMs: endless ? EVENT_WINDOW_MS : 30_000 });
+        await api.stream(route, request, { maxMs: endless ? EVENT_WINDOW_MS : 30_000 });
         return;
     }
-    const result = await api.call(route, { params, ...requiredQuery(route) });
+    const result = await api.call(route, request);
     if (result.kind === 'problem' && !(route.draft === true && result.problem.code === 'not-found')) {
         findings.add(`${describe(route)}: expected success, got ${String(result.status)} ${result.problem.code}`);
     }
@@ -59,10 +59,14 @@ export const SCHEMA_CHECKS: readonly ConformanceCheck[] = [
             const world = await createWorld(ctx);
             const findings = new Findings();
             for (const route of ENGINE_API_ROUTE_LIST) {
-                if (route.method !== 'GET' || route.params === undefined || !(await world.advertises(route))) continue;
+                if (
+                    route.method !== 'GET' ||
+                    (route.params === undefined && route.id !== R.getExternalAction.id) ||
+                    !(await world.advertises(route))
+                )
+                    continue;
                 await attempt(findings, async () => {
-                    const { params } = await placeholderRequest(route, null);
-                    await world.owner.problem(route, params === undefined ? {} : { params }, 'not-found');
+                    await world.owner.problem(route, await placeholderRequest(route, null), 'not-found');
                 });
             }
             await attempt(findings, async () => {
