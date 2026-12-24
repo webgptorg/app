@@ -290,3 +290,139 @@ describe('project-managed MCP servers and skills', { timeout: 30_000 }, () => {
         expect(await api.get(signal())).toMatchObject({ data: { credentials: [] } });
     });
 });
+
+describe('Project owner controls and recovery', { timeout: 30_000 }, () => {
+    it('can enable and disable a server independently of its Book references', async () => {
+        const { user, api } = renderSources();
+        const write = vi.spyOn(api, 'manage');
+        for (const [label, op] of [
+            ['Disable', 'disable'],
+            ['Enable', 'enable'],
+        ] as const) {
+            await user.click(await screen.findByRole('button', { name: 'Actions for crm' }));
+            await user.click(await screen.findByRole('menuitem', { name: label }));
+            await screen.findByText(op === 'disable' ? 'Disabled' : 'Not tested');
+            expect(write.mock.lastCall?.[0]).toEqual({ op, name: 'crm' });
+            expect(screen.queryByRole('button', { name: 'Test' }) !== null).toBe(op === 'enable');
+            expect(screen.getByText('USE MCP @crm')).toBeDefined();
+        }
+    });
+    it('shows the reviewed network destination and keeps a stale approval open until dismissed', async () => {
+        const privateServer = {
+            ...server,
+            url: 'http://localhost:3030/admin',
+            approved: false,
+            status: 'needs-approval',
+        };
+        const { user, api } = renderSources(path, { items: [privateServer] });
+        const write = vi.spyOn(api, 'manage').mockImplementationOnce(() => problemResponse('revision-conflict'));
+        await user.click(await screen.findByRole('button', { name: 'Approve' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Approve crm?' });
+        expect(within(dialog).getByText(privateServer.url)).toBeDefined();
+        await user.click(within(dialog).getByRole('button', { name: 'Approve' }));
+        await screen.findByText('The configuration changed. Review it again before continuing.');
+        expect(write.mock.calls[0]?.[0]).toEqual({
+            op: 'approve',
+            name: 'crm',
+            item: { name: 'crm', kind: 'http', url: privateServer.url, enabled: true },
+        });
+        await user.keyboard('{Escape}');
+        await waitFor(() => {
+            expect(screen.queryByRole('dialog')).toBeNull();
+        });
+        expect(screen.getByText('Approval required')).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Test' })).toBeNull();
+    });
+    it('can cancel a script decision without sending an answer and dismiss the import dialog', async () => {
+        const { user, api, router } = renderSources(path, {
+            attention: [{ id: 'script:123', name: 'review', message: 'Inspect script' }],
+        });
+        const write = vi.spyOn(api, 'manage');
+        await user.click(await screen.findByRole('button', { name: 'Approve script' }));
+        await screen.findByRole('dialog', { name: 'Approve review?' });
+        await user.keyboard('{Escape}');
+        await user.click(await screen.findByRole('button', { name: 'Import' }));
+        await screen.findByRole('dialog', { name: 'Import MCP servers' });
+        expect(router.state.location.search).toMatchObject({ view: 'import' });
+        await user.keyboard('{Escape}');
+        await waitFor(() => {
+            expect(router.state.location.search).toEqual({});
+        });
+        expect(screen.getByText('Inspect script')).toBeDefined();
+        expect(write).not.toHaveBeenCalled();
+    });
+    it('recovers from a failed read without allowing an import into an unknown inventory', async () => {
+        const engine = createSecurityEngine({ capabilities });
+        const read = vi
+            .spyOn(engine.client.projectIntegrations, 'get')
+            .mockImplementation(() => problemResponse('validation-failed'));
+        const { user } = renderWithProviders({ path, engineApi: engine.client });
+        await screen.findByText('Could not load servers and skills.');
+        expect(screen.getByRole('button', { name: 'Import' }).hasAttribute('disabled')).toBe(true);
+        read.mockRestore();
+        await user.click(screen.getByRole('button', { name: 'Refresh' }));
+        await screen.findByRole('button', { name: 'Add MCP server' });
+        expect(screen.queryByText('Could not load servers and skills.')).toBeNull();
+    });
+    it('offers access in Settings when the engine lacks the standalone Wallet capability', async () => {
+        const engine = createSecurityEngine({
+            capabilities: capabilities.filter((ref) => ref.id !== 'wallet'),
+            seed: { projectIntegrations: { items: [server], attention: [], imports: [], credentials: [] } },
+        });
+        const { user } = renderWithProviders({ path: '/settings', engineApi: engine.client });
+        await user.click(await screen.findByRole('link', { name: 'Manage servers and skills' }));
+        const access = await screen.findByRole('region', { name: 'Server and skill access' });
+        expect(within(access).getByRole('button', { name: 'Set access' })).toBeDefined();
+        expect(screen.queryByRole('link', { name: 'Wallet' })).toBeNull();
+    });
+    it.each([
+        ['name-taken', 'This name is already taken.'],
+        ['validation-failed', 'Check the source, public arguments and access settings.'],
+        ['not-found', 'That did not work. Please try again.'],
+    ] as const)('leaves an unsaved endpoint available for correction on %s', async (code, copy) => {
+        const { user, api } = renderSources();
+        vi.spyOn(api, 'manage').mockImplementationOnce(() => problemResponse(code));
+        await user.click(await screen.findByRole('button', { name: 'Add MCP server' }));
+        const editor = await screen.findByRole('dialog', { name: 'Add MCP server' });
+        await user.type(within(editor).getByLabelText(/^Name/), 'search');
+        const url = 'https://search.example.org/mcp';
+        await user.type(within(editor).getByLabelText(/^Server URL/), url);
+        await user.click(within(editor).getByRole('button', { name: 'Save' }));
+        await screen.findByText(copy);
+        expect(within(editor).getByDisplayValue(url)).toBeDefined();
+        expect(await api.get(signal())).toMatchObject({ data: { items: [{ name: 'crm' }] } });
+    });
+    it('reports the engine import limit without showing the submitted configuration', async () => {
+        const { user, api } = renderSources(path + '?view=import', { imports: ['cursor'] });
+        vi.spyOn(api, 'manage').mockImplementationOnce(() => problemResponse('payload-too-large'));
+        await user.click(await screen.findByRole('button', { name: 'Cursor' }));
+        await screen.findByText('Choose a readable JSON or TOML file up to 1 MiB.');
+        expect(screen.queryByText('Review before adding')).toBeNull();
+    });
+    it.each(['locked', 'offline'])('clears the submitted token when the Wallet is %s', async (reason) => {
+        const { user, api, queryClient } = renderSources();
+        const marker = 'token-secret-on-error';
+        const write = vi.spyOn(api, 'manage');
+        if (reason === 'locked') write.mockImplementationOnce(() => problemResponse('wallet-not-ready'));
+        else write.mockRejectedValueOnce(new TypeError('Network unavailable'));
+        await user.click(await screen.findByRole('button', { name: 'Set access' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Wallet access for crm' });
+        await user.type(within(dialog).getByLabelText(/^Bearer token/), marker);
+        await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+        await screen.findByText(
+            reason === 'locked'
+                ? "The Wallet isn't ready on the server, so nothing was saved."
+                : 'That did not work. Please try again.',
+        );
+        expect(documentText()).not.toContain(marker);
+        expect(
+            JSON.stringify(
+                queryClient
+                    .getMutationCache()
+                    .getAll()
+                    .map((entry) => entry.state.variables),
+            ),
+        ).not.toContain(marker);
+        expect(within(dialog).getByRole('button', { name: 'Save' }).hasAttribute('disabled')).toBe(true);
+    });
+});
