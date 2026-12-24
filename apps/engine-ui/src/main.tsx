@@ -5,6 +5,7 @@ import { applyTheme, readThemePreference } from '@ptbk/ui';
 
 import { bootstrap } from './app/bootstrap';
 import { safeLocalStorage } from './app/storage';
+import { isFirstLoadAfterUpdate } from './app/update-tune';
 import { createWindowStepUpPopups } from './features/step-up/step-up-popup';
 
 const storage = safeLocalStorage();
@@ -14,6 +15,15 @@ const matchMedia = (query: string) => window.matchMedia(query);
 applyTheme(readThemePreference(storage), document.documentElement, matchMedia);
 
 document.documentElement.dataset['uiVersion'] = __PTBK_UI_VERSION__;
+
+// A new version greets with its tune. The player is a chunk of its own, fetched only on that one load.
+if (isFirstLoadAfterUpdate(storage, __PTBK_UI_VERSION__)) {
+    void import('./features/settings/version-tune')
+        .then((tune) => {
+            tune.greetAfterUpdate(window, __PTBK_UI_VERSION__);
+        })
+        .catch(() => undefined);
+}
 
 // The browser fetches a web font only once text needs it, after the route's chunks and data, so on a busy engine Inter
 // swaps in under text already drawn in its fallback. The fallback matches its metrics on average, not glyph by glyph,

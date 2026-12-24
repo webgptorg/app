@@ -263,7 +263,12 @@ describe('settings: updates', { timeout: TIMEOUT_MS }, () => {
         await screen.findByRole('heading', { name: 'Updates' });
         await within(updatesCard()).findByText('Automatic');
         expect(within(updatesCard()).queryByRole('combobox')).toBeNull();
-        expect(within(updatesCard()).queryByRole('button')).toBeNull();
+        // Playing the version tune changes nothing, so a reader keeps it; every other button is gone.
+        expect(
+            within(updatesCard())
+                .getAllByRole('button')
+                .map((button) => button.getAttribute('aria-label')),
+        ).toEqual(['Play the version tune']);
     });
 
     it('is left out without security.read, and the overview is never asked for', async () => {

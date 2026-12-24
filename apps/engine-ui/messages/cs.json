@@ -614,6 +614,7 @@
   "security_access_audit": "Každá ověřená akce, v záznamu, který nejde upravit.",
   "security_access_audit_open": "Otevřít auditní záznam",
   "settings_updates": "Aktualizace",
+  "updates_play_tune": "Přehrát melodii verze",
   "updates_version_tag": "Tag app+engine",
   "updates_app_version": "Verze aplikace",
   "updates_app_newer": "Projekt teď poskytuje verzi {version}. Načtěte stránku znovu, abyste ji používali.",

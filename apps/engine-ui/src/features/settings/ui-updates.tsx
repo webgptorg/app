@@ -1,6 +1,7 @@
 import { KNOWN_CAPABILITIES } from '@ptbk/engine-api';
 import type { ReadSecurityOverview, ReadUiUpdateCheck } from '@ptbk/engine-api';
-import { Button, RelativeTime, useLocale } from '@ptbk/ui';
+import { Button, IconButton, RelativeTime, useLocale } from '@ptbk/ui';
+import { Music } from 'lucide-react';
 
 import type { ApiFailure } from '../../app/api-errors';
 import { unwrap } from '../../app/api-errors';
@@ -14,6 +15,7 @@ import { securityKeys } from '../security/security-keys';
 import { checkOutcomeLabel, refusalReasonLabel } from '../security/security-labels';
 import { PropertyRow } from './property-row';
 import { versionEmoji } from './version-emoji';
+import { playTune, sharedAudio } from './version-tune';
 
 /** A check longer than this through the relay is the engine's problem, not the browser's; the result still arrives. */
 const CHECK_TIMEOUT_MS = 120_000;
@@ -123,9 +125,19 @@ export function UiUpdateRows({ overview }: { readonly overview: ReadSecurityOver
                 )}
             </PropertyRow>
             <PropertyRow label={m.updates_version_tag()}>
-                <span className="text-xl" title={`${UI_VERSION} + ${overview.engine.version}`}>
-                    {versionEmoji(UI_VERSION)}
-                    {versionEmoji(overview.engine.version)}
+                <span className="flex items-center gap-2">
+                    <span className="text-xl" title={`${UI_VERSION} + ${overview.engine.version}`}>
+                        {versionEmoji(UI_VERSION)}
+                        {versionEmoji(overview.engine.version)}
+                    </span>
+                    <IconButton
+                        label={m.updates_play_tune()}
+                        icon={<Music aria-hidden className="size-4" />}
+                        size="sm"
+                        onClick={() => {
+                            void playTune(sharedAudio(), [UI_VERSION, overview.engine.version]).catch(() => undefined);
+                        }}
+                    />
                 </span>
             </PropertyRow>
             <PropertyRow
