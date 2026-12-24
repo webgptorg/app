@@ -29,6 +29,7 @@ const MOCK_CAPABILITIES = {
     notifications: KNOWN_CAPABILITIES.notifications,
     'scheduler-status': KNOWN_CAPABILITIES.schedulerStatus,
     'project-brief': KNOWN_CAPABILITIES.projectBrief,
+    'project-integrations': KNOWN_CAPABILITIES.projectIntegrations,
     'external-activity': KNOWN_CAPABILITIES.externalActivity,
 } as const satisfies Readonly<Record<string, CapabilityRef>>;
 
@@ -41,7 +42,7 @@ export const ALL_CAPABILITY_NAMES: readonly MockCapabilityName[] = MockCapabilit
 
 /** The `full` profile: everything but malware scanning and the opt-in external action log (the legacy feed stays available for conformance). */
 export const FULL_CAPABILITY_NAMES: readonly MockCapabilityName[] = ALL_CAPABILITY_NAMES.filter(
-    (name) => name !== 'file-scanning' && name !== 'external-activity',
+    (name) => name !== 'file-scanning' && name !== 'external-activity' && name !== 'project-integrations',
 );
 
 /**
