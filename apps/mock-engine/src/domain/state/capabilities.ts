@@ -26,6 +26,7 @@ const MOCK_CAPABILITIES = {
     'ai-tool-management': KNOWN_CAPABILITIES.aiToolManagement,
     updates: KNOWN_CAPABILITIES.updates,
     'engine-update-priority': KNOWN_CAPABILITIES.engineUpdatePriority,
+    'engine-update-manual': KNOWN_CAPABILITIES.engineUpdateManual,
     notifications: KNOWN_CAPABILITIES.notifications,
     'scheduler-status': KNOWN_CAPABILITIES.schedulerStatus,
     'project-brief': KNOWN_CAPABILITIES.projectBrief,
@@ -63,6 +64,7 @@ export const REBORN_CAPABILITY_NAMES: readonly MockCapabilityName[] = [
     'project-brief',
     'scheduler-status',
     'engine-update-priority',
+    'engine-update-manual',
 ];
 
 export const MOCK_PROFILES = ['reborn', 'full'] as const;

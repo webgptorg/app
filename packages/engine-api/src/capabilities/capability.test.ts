@@ -83,6 +83,7 @@ describe('supports', () => {
             'ai-tool-management@1',
             'updates@1',
             'engine-update-priority@1',
+            'engine-update-manual@1',
             'notifications@1',
             'scheduler-status@1',
             'project-brief@1',

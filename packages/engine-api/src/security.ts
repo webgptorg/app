@@ -160,9 +160,8 @@ const engineUpdateShape = {
      */
     checkedAt: Timestamp.nullable().default(null),
     /**
-     * `updates@1`: the one shell line the owner runs on the host to update the engine the way it was installed, at
-     * most `MAX_UPDATE_COMMAND_LENGTH` characters with no line breaks; `null` when the engine cannot tell. Shown as
-     * text to copy, never run by the UI.
+     * Legacy `updates@1` host update command, retained for wire compatibility (bounded, with no control characters).
+     * New App versions never show or execute it; they use the capability-gated update action.
      */
     command: z
         .string()

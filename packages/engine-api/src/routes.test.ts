@@ -84,7 +84,8 @@ const CAPABILITY_BY_PATH = [
     ['/ai-tools', KNOWN_CAPABILITIES.aiTools],
     ['/ai-tool-management', KNOWN_CAPABILITIES.aiToolManagement],
     ['/updates/ui', KNOWN_CAPABILITIES.updates],
-    ['/updates/engine', KNOWN_CAPABILITIES.engineUpdatePriority],
+    ['/updates/engine/prioritize', KNOWN_CAPABILITIES.engineUpdatePriority],
+    ['/updates/engine/install', KNOWN_CAPABILITIES.engineUpdateManual],
     ['/scheduler-status', KNOWN_CAPABILITIES.schedulerStatus],
     ['/project-brief', KNOWN_CAPABILITIES.projectBrief],
     ['/project-integrations', KNOWN_CAPABILITIES.projectIntegrations],
@@ -193,6 +194,7 @@ describe('ENGINE_API_ROUTES', () => {
 
     it('requires step-up for the update policy, API token creation, passkey revocation and Wallet login writes', () => {
         expect(ENGINE_API_ROUTES.setUpdatePolicy.stepUp).toBe(true);
+        expect(ENGINE_API_ROUTES.requestEngineUpdate.stepUp).toBe(true);
         expect(ENGINE_API_ROUTES.createApiToken.stepUp).toBe(true);
         expect(ENGINE_API_ROUTES.revokePasskey.stepUp).toBe(true);
         for (const route of [

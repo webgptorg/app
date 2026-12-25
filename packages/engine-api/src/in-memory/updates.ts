@@ -170,7 +170,7 @@ export function securityView(ctx: EngineContext): SecurityOverview {
     };
 }
 
-export const UPDATES_HANDLERS: Pick<Handlers, 'checkForUiUpdate' | 'prioritizeEngineUpdate'> = {
+export const UPDATES_HANDLERS: Pick<Handlers, 'checkForUiUpdate' | 'prioritizeEngineUpdate' | 'requestEngineUpdate'> = {
     checkForUiUpdate: async (_, ctx) => {
         const updater = uiUpdaterOf(ctx);
         if (updater.policy() === 'manual') return fail('update-policy-manual');
@@ -189,6 +189,26 @@ export const UPDATES_HANDLERS: Pick<Handlers, 'checkForUiUpdate' | 'prioritizeEn
         if (update.prioritized) return ok(null);
         if (!update.canPrioritize) return fail('engine-update-not-pending');
         ctx.state.security = { ...security, update: { ...update, canPrioritize: false, prioritized: true } };
+        ctx.publish({ type: 'updates.changed', uiVersion: security.ui.version });
+        return ok(null);
+    },
+    requestEngineUpdate: ({ body }, ctx) => {
+        const { security } = ctx.state;
+        const { update } = security;
+        if (
+            update.policy !== 'manual' ||
+            update.availableVersion !== body.version ||
+            update.checkedAt === null ||
+            (update.eligibleAt !== null && Date.parse(update.eligibleAt) > Date.parse(ctx.now()))
+        ) {
+            return fail('engine-update-not-pending');
+        }
+        if (update.status === 'pending' && update.prioritized) return ok(null);
+        if (update.status !== 'available') return fail('engine-update-not-pending');
+        ctx.state.security = {
+            ...security,
+            update: { ...update, status: 'pending', canPrioritize: false, prioritized: true },
+        };
         ctx.publish({ type: 'updates.changed', uiVersion: security.ui.version });
         return ok(null);
     },
