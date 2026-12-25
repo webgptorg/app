@@ -75,4 +75,21 @@ export const UPDATES_ROUTES = {
         responses: { 204: { kind: 'empty' } },
         problems: ['engine-update-not-pending'],
     }),
+    requestEngineUpdate: defineRoute({
+        id: 'requestEngineUpdate',
+        method: 'POST',
+        path: '/updates/engine/install',
+        summary: 'Approve one engine update under manual policy',
+        description:
+            'Approves and prioritizes exactly the currently offered release after passkey step-up, without changing ' +
+            'the saved policy or version range. Active work must settle before installation and restart. ' +
+            'A stale, unavailable or ineligible offer returns 409 `engine-update-not-pending`. ' +
+            'Audited as `updates.engine-prioritize`. A 204 acknowledges scheduling, not installation.',
+        permission: 'settings.manage',
+        capability: KNOWN_CAPABILITIES.engineUpdateManual,
+        stepUp: true,
+        body: { kind: 'json', schema: PrioritizeEngineUpdateBody },
+        responses: { 204: { kind: 'empty' } },
+        problems: ['engine-update-not-pending'],
+    }),
 } as const;

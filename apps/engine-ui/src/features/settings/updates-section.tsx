@@ -1,8 +1,7 @@
-import { SemVer, UPDATE_POLICIES } from '@ptbk/engine-api';
+import { KNOWN_CAPABILITIES, SemVer, UPDATE_POLICIES } from '@ptbk/engine-api';
 import type { ReadSecurityOverview, UpdatePolicy } from '@ptbk/engine-api';
 import {
     Button,
-    CodeText,
     Combobox,
     ErrorState,
     ExternalLink,
@@ -22,6 +21,7 @@ import { unwrap } from '../../app/api-errors';
 import { useEngineApi } from '../../app/engine-api-context';
 import { useStepUpAwareMutation } from '../../app/mutations';
 import { useNow } from '../../app/ticker';
+import { useAccess } from '../../app/registry/use-visible-features';
 import { m } from '../../paraglide/messages';
 import { securityKeys } from '../security/security-keys';
 import { updateStatusLabel } from '../security/security-labels';
@@ -222,6 +222,7 @@ function EngineUpdateProgress({ progress }: { readonly progress: UpdateProgress 
 
 function UpdateFacts({ overview: { engine, update } }: { readonly overview: ReadSecurityOverview }) {
     const locale = useLocale();
+    const access = useAccess();
     return (
         <>
             <PropertyRow label={m.updates_engine_version()}>
@@ -272,6 +273,14 @@ function UpdateFacts({ overview: { engine, update } }: { readonly overview: Read
                     <span className="font-mono text-text-muted">{update.availableVersion}</span>
                 </PropertyRow>
             )}
+            {update.status === 'available' &&
+            update.availableVersion !== null &&
+            access.can('settings.manage') &&
+            !access.supports(KNOWN_CAPABILITIES.engineUpdateManual) ? (
+                <PropertyRow label={m.updates_engine_action()}>
+                    <span className="text-text-muted">{m.updates_engine_unavailable()}</span>
+                </PropertyRow>
+            ) : null}
             {update.eligibleAt === null ? null : (
                 <PropertyRow label={m.security_update_earliest()}>
                     <time dateTime={update.eligibleAt} className="text-text-muted tabular-nums">
@@ -279,17 +288,6 @@ function UpdateFacts({ overview: { engine, update } }: { readonly overview: Read
                     </time>
                 </PropertyRow>
             )}
-            {/* Shown only with a newer version to install: the command is the engine's, copied and run by hand. */}
-            {update.availableVersion === null || update.status === 'installing' || update.command === null ? null : (
-                <PropertyRow label={m.updates_engine_command()} hint={m.updates_engine_command_hint()}>
-                    <CodeText value={update.command} copyable copyLabel={m.updates_copy_command()} />
-                </PropertyRow>
-            )}
-            {update.status === 'available' && update.availableVersion !== null && update.command === null ? (
-                <PropertyRow label={m.updates_engine_action()}>
-                    <span className="text-text-muted">{m.updates_engine_installer_hint()}</span>
-                </PropertyRow>
-            ) : null}
         </>
     );
 }

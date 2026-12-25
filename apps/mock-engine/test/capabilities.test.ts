@@ -243,6 +243,16 @@ describe('capabilities through the mock HTTP server (contract)', () => {
             update: { ...update, status: 'pending', availableVersion: '1.1.0', canPrioritize: true },
         });
         await okFrom('prioritizeEngineUpdate', owner.updates.prioritizeEngine('1.1.0', signal()));
+        controller.updateSecurity({
+            update: {
+                ...update,
+                policy: 'manual',
+                status: 'available',
+                availableVersion: '1.1.0',
+                checkedAt: new Date().toISOString(),
+            },
+        });
+        await okFrom('requestEngineUpdate', owner.updates.requestEngine('1.1.0', signal()));
         await okFrom('getMyProfile', owner.me.getProfile(signal()));
         const profile = await okFrom('updateMyProfile', owner.me.updateProfile({ displayName: 'Alex' }, signal()));
         expect(profile.displayName).toBe('Alex');

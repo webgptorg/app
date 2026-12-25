@@ -143,6 +143,11 @@ The engine orders choices and may send `featured: false` for secondary integrati
   - **AT-15** On a Hetzner box: expire the Claude sign-in, send a chat message; the turn fails with `recheck.aiToolId: 'claude-code'`, the UI's "Sign in again" completes the sign-in in the browser, and the waiting recheck answers. No SSH involved.
   - **AT-16** Same box: switch Claude Code to an API key from Settings › AI tools, then back to the account, with the chat working after each switch.
 
+### Manual engine update (`engine-update-manual@1`)
+
+- **Changed:** the same Update now button approves an exact available engine release under manual policy via `POST /updates/engine/install`. Requires `settings.manage` and passkey step-up. No host command is displayed.
+- **Engine:** advertise only on supported installations; refuse stale versions and preserve version constraints and the saved policy. Use the existing priority and safe restart scheduler so active tasks finish first. See [updates.md](updates.md).
+
 ### Prioritize an engine update (`engine-update-priority@1`)
 
 - **Changed:** `GET /security` can report `update.canPrioritize` and `update.prioritized`; `POST /updates/engine/prioritize` uses `settings.manage` and the selected version to prioritize a pending release. See [updates.md](updates.md).

@@ -26,7 +26,7 @@ Compute `nextCheckAt` from the timer you actually armed, not from a formula. A `
 
 `update.progress` is optional and describes the engine, not the signed UI bundle. It carries an allowlisted reason and may include `since`, `reserveAt`, `recheckAt` and an `activeWork` count. `reserveAt` is when the engine starts preparing maintenance if it has no idle opportunity before then. It is not the time when installation is guaranteed to complete or a release verification delay. Present unknown reasons without failing the page. Never expose raw host diagnostics or other projects' identity here.
 
-`update.command` is shown as text to copy. For a running npm-managed ptbk project, `ptbk update` (or `npx --no-install ptbk update` for a project-local install) requests a one-time update without changing the project's automatic policy. Run it in the project folder on the host. A bundled desktop engine may report the newest version with no host command. Its application installer owns replacement. Never put anything in the command that an owner should not run, and never a secret.
+The legacy `update.command` field remains readable for old clients but is never displayed in Settings. Owners use the Update now button without needing access to the host. A legacy or unsupported engine shows a neutral unavailable message.
 
 ## Check now
 
@@ -46,6 +46,10 @@ Compute `nextCheckAt` from the timer you actually armed, not from a formula. A `
 `GET /security` reports `update.canPrioritize` when the pending engine release in `update.availableVersion` can be prioritized and `update.prioritized` while it already has priority. Both default to `false` on older engines. The capability is independent of the signed UI loader.
 
 `POST /updates/engine/prioritize` (`prioritizeEngineUpdate`) accepts `{ version }` with `settings.manage`. A 204 acknowledges that this exact release now has priority and can safely be requested again while pending. With automatic installation off, the owner can prioritize an already approved one-time update. A release that has changed, is ineligible or is no longer pending returns 409 `engine-update-not-pending`. The engine publishes `updates.changed` when priority changes and audits the request as `updates.engine-prioritize`. The existing update policy, release verification, retry backoff and safe restart checks continue to apply.
+
+## Manual engine update (`engine-update-manual@1`)
+
+The same **Update now** button is shown under a manual policy for a confirmed, available release if the engine advertises this capability. `POST /updates/engine/install` accepts only `{ version }`, requires `settings.manage` and fresh passkey step-up, and acknowledges the exact offered release with 204. It does not enable automatic updates or alter the saved version range. Unsupported installations do not advertise the capability. Stale, unconfirmed, unavailable or changed offers return 409 `engine-update-not-pending`. Repeated requests for the same approved pending release are safe. The existing maintenance window prevents new task admissions, lets running work finish, and rechecks eligibility and shared-installation safety before installing and restarting. The existing `updates.changed` event updates the UI and the approval is audited as `updates.engine-prioritize`. Older engines still support the existing priority button where advertised; the app never prints a shell command.
 
 ## Event
 

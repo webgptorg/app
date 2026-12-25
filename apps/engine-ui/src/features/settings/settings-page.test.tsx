@@ -1,4 +1,5 @@
-import { OWNER_PERMISSIONS } from '@ptbk/engine-api';
+import { KNOWN_CAPABILITIES, OWNER_PERMISSIONS } from '@ptbk/engine-api';
+import { DEFAULT_CAPABILITIES } from '@ptbk/engine-api/in-memory';
 import { deriveVersionFingerprint } from '@ptbk/protocol';
 import { THEME_STORAGE_KEY } from '@ptbk/ui';
 import { screen, waitFor, within } from '@testing-library/react';
@@ -116,6 +117,41 @@ describe('settings: updates', { timeout: TIMEOUT_MS }, () => {
         ).toBeDefined();
         expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull();
         expect(screen.getByRole('button', { name: 'Check now' })).toBeDefined();
+    });
+
+    it('uses the same button under manual policy, requires passkey step-up, then schedules only the offered release', async () => {
+        const engine = createSecurityEngine();
+        const { update } = engine.controller.updateSecurity({});
+        engine.controller.updateSecurity({
+            update: {
+                ...update,
+                policy: 'manual',
+                status: 'available',
+                availableVersion: '1.1.0',
+                checkedAt: TEST_NOW.toISOString(),
+                command: 'ptbk update',
+            },
+        });
+        const request = vi
+            .spyOn(engine.client.updates, 'requestEngine')
+            .mockImplementationOnce(() => problemResponse('step-up-required'));
+        const popups = createFakePopups();
+        const { user } = renderWithProviders({ path: '/settings', engineApi: engine.client, popups });
+        await user.click(await screen.findByRole('button', { name: 'Update now' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Confirm it is you' });
+        expect(request).toHaveBeenCalledOnce();
+        expect(screen.queryByText('ptbk update')).toBeNull();
+        await user.click(within(dialog).getByRole('button', { name: 'Continue with passkey' }));
+        popups.confirm();
+        expect(await screen.findByText('Update scheduled. Running tasks will finish first.')).toBeDefined();
+        expect(request).toHaveBeenCalledTimes(2);
+        expect(request.mock.calls[1]?.[0]).toBe('1.1.0');
+        const result = await engine.client.security.get(AbortSignal.timeout(1000));
+        expect(result).toMatchObject({
+            kind: 'ok',
+            data: { update: { status: 'pending', policy: 'manual', prioritized: true } },
+        });
+        expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull();
     });
 
     it('reports when the offered engine version is no longer pending', async () => {
@@ -367,7 +403,7 @@ describe('settings: app updates (updates@1)', { timeout: TIMEOUT_MS }, () => {
         expect(screen.queryByRole('button', { name: 'Check now' })).toBeNull();
     });
 
-    it('shows the command that updates the project on its server, and a reload once it serves a newer app', async () => {
+    it('never shows the host command, and offers a reload once it serves a newer app', async () => {
         const { engine } = renderSettings();
         const overview = engine.controller.updateSecurity({});
         engine.controller.updateSecurity({
@@ -379,10 +415,11 @@ describe('settings: app updates (updates@1)', { timeout: TIMEOUT_MS }, () => {
             },
             ui: { ...overview.ui, version: '1.2.0' },
         });
-        expect(await screen.findByText('npm install --global ptbk@1.1.0')).toBeDefined();
-        expect(screen.getByRole('button', { name: 'Copy update command' })).toBeDefined();
-        expect(screen.getByText(/For a one-time update request/)).toBeDefined();
-        expect(screen.getByText('The project now serves version 1.2.0. Reload this page to use it.')).toBeDefined();
+        expect(
+            await screen.findByText('The project now serves version 1.2.0. Reload this page to use it.'),
+        ).toBeDefined();
+        expect(screen.queryByText('npm install --global ptbk@1.1.0')).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Copy update command' })).toBeNull();
         expect(within(updatesCard()).getByRole('button', { name: 'Reload' })).toBeDefined();
     });
 
@@ -395,13 +432,15 @@ describe('settings: app updates (updates@1)', { timeout: TIMEOUT_MS }, () => {
         expect(within(updatesCard()).queryByText('Update status not confirmed')).toBeNull();
     });
 
-    it('shows installer guidance when a newer engine exists but no host command is supported', async () => {
-        const { engine } = renderSettings();
+    it('shows understandable guidance for a legacy or unsupported engine without exposing a command', async () => {
+        const { engine } = renderSettings({
+            capabilities: DEFAULT_CAPABILITIES.filter((ref) => ref !== KNOWN_CAPABILITIES.engineUpdateManual),
+        });
         const { update } = engine.controller.updateSecurity({});
         engine.controller.updateSecurity({
             update: { ...update, status: 'available', availableVersion: '1.1.0-10', command: null },
         });
-        await screen.findByText(/Updates → Check for updates/);
+        await screen.findByText('Updating from the app is not supported by this engine version or installation.');
         expect(within(updatesCard()).getByText('1.1.0-10')).toBeDefined();
         expect(screen.queryByRole('button', { name: 'Copy update command' })).toBeNull();
     });

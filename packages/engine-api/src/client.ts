@@ -474,6 +474,7 @@ export interface EngineApiClient {
     readonly updates: {
         checkUi(signal: AbortSignal): Result<'checkForUiUpdate'>;
         prioritizeEngine(version: string, signal: AbortSignal): Result<'prioritizeEngineUpdate'>;
+        requestEngine(version: string, signal: AbortSignal): Result<'requestEngineUpdate'>;
     };
     /** `notifications@1`: the caller's own inbox. */
     readonly notifications: {
@@ -713,6 +714,7 @@ export function createEngineApiClient(transport: EngineApiTransport): EngineApiC
         updates: {
             checkUi: (signal) => call(R.checkForUiUpdate, {}, signal),
             prioritizeEngine: (version, signal) => call(R.prioritizeEngineUpdate, { body: { version } }, signal),
+            requestEngine: (version, signal) => call(R.requestEngineUpdate, { body: { version } }, signal),
         },
         notifications: {
             list: (query, signal) => call(R.listMyNotifications, { query }, signal),

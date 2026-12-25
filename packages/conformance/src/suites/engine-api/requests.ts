@@ -39,6 +39,7 @@ const BODIES: Partial<Record<EngineApiRouteId, BodyBuilder>> = {
             expiresAt: new Date(Date.now() + DAY_MS).toISOString(),
         }),
     updateSettings: () => Promise.resolve({}),
+    requestEngineUpdate: () => Promise.resolve({ version: '0.0.0' }),
     setUpdatePolicy: async (world) => {
         const { updatePolicy } = await world.owner.ok(R.getSettings);
         return updatePolicy.policy === 'pinned' && updatePolicy.pinnedVersion !== null
