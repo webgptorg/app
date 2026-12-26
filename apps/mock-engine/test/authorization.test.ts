@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { ROLE_PERMISSIONS } from '../src/domain/authorization/policy';
 import { SESSION_COOKIE_NAME } from '../src/domain/gateway/sessions';
+import { FULL_CAPABILITY_NAMES } from '../src/domain/state/capabilities';
 import type { ApiHarness } from '../src/testing/api-harness';
 import { HARNESS_ORIGIN, createApiHarness } from '../src/testing/api-harness';
 import { silentWav } from '../src/testing/wav';
@@ -99,6 +100,8 @@ function validBody(route: RouteDefinition): unknown {
             return { book: 'Matrix', messages: [{ role: 'user', content: 'hello' }] };
         case 'startAiToolSignIn':
             return { method: 'account' };
+        case 'manageProjectIntegrations':
+            return { op: 'preview', source: 'json', content: '{}' };
         case 'manageAiTool':
             return { action: 'disable', id: 'unknown-id', revision: '0' };
         case 'answerAiToolSignIn':
@@ -110,7 +113,8 @@ function validBody(route: RouteDefinition): unknown {
 
 /** Every path parameter names a resource nobody has, so an allowed call answers 404 and changes nothing. */
 function pathOf(route: RouteDefinition, ids: Readonly<Record<string, string>> = {}): string {
-    return `${ENGINE_API_PREFIX}${route.path.replace(/\{(\w+)\}/g, (_, name: string) => ids[name] ?? 'unknown-id')}`;
+    const path = `${ENGINE_API_PREFIX}${route.path.replace(/\{(\w+)\}/g, (_, name: string) => ids[name] ?? 'unknown-id')}`;
+    return route.id === 'getExternalAction' ? `${path}?path=actions/missing/missing.md` : path;
 }
 
 async function call(
@@ -179,9 +183,15 @@ const memberOf = (role: (typeof ROLES)[number]): string => {
 };
 
 beforeAll(async () => {
-    // With the live browser and voice too, so their routes are in the matrix.
+    // Exercise opt-in capabilities explicitly, without enabling them for ordinary mock projects.
     harness = await createApiHarness({
         rateLimiter: { consume: () => ({ kind: 'allowed' }) },
+        capabilities: [
+            ...FULL_CAPABILITY_NAMES,
+            'project-integrations',
+            'external-activity',
+            'external-activity-cards',
+        ],
         liveBrowser: true,
         voice: true,
     });
