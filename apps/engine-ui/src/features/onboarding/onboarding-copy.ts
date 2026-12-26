@@ -19,6 +19,7 @@ const exact = new Map<string, () => string>([
     ['Choose a new folder name in your Promptbook projects home.', m.onboarding_folder_question],
     ['Project', m.onboarding_summary_project],
     ['Folder', m.onboarding_summary_folder],
+    ['AI tools needing setup', m.onboarding_tools_needing_setup],
     ['Skipped AI tools', m.onboarding_summary_skipped_tools],
     ['Wallet', m.wallet_title],
     ['Finish setup', m.onboarding_finish_title],
@@ -144,6 +145,14 @@ function isProjectReview(prompt: Extract<ReadOnboardingPrompt, { kind: 'confirm'
             prompt.declineLabel === 'Edit folder' &&
             prompt.question ===
                 'Promptbook will create your project, save what you shared, and give the Expert agent its first task.')
+    );
+}
+
+export function isProjectFinishConfirmation(prompt: ReadOnboardingPrompt): boolean {
+    return (
+        prompt.kind === 'confirm' &&
+        (isProjectReview(prompt) ||
+            (prompt.title === 'Finish setup' && prompt.question === 'Retry finishing the project setup?'))
     );
 }
 

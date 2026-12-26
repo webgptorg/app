@@ -990,6 +990,19 @@ export function engineApiClientSuite(makeEngine: MakeEngine): void {
         expect(again.kind === 'problem' && again.problem.code).toBe('update-check-too-soon');
     });
 
+    it('prioritizes the engine release offered in the security panel', async () => {
+        const { client, controller } = makeEngine({});
+        const { update } = controller.updateSecurity({});
+        controller.updateSecurity({
+            update: { ...update, status: 'pending', availableVersion: '1.1.0', canPrioritize: true },
+        });
+        expect(ok(await client.updates.prioritizeEngine('1.1.0', signal()))).toBeNull();
+        expect(ok(await client.security.get(signal())).update).toMatchObject({
+            canPrioritize: false,
+            prioritized: true,
+        });
+    });
+
     it('reports every security panel field the engine sets, exactly as set', async () => {
         const at = '2026-10-19T08:00:00Z';
         const sha = 'e'.repeat(64);
@@ -1138,7 +1151,10 @@ export function engineApiClientSuite(makeEngine: MakeEngine): void {
                 { id: 'wallet', version: 1 },
                 { id: 'ai-tools', version: 1 },
                 { id: 'updates', version: 1 },
+                { id: 'engine-update-priority', version: 1 },
+                { id: 'engine-update-manual', version: 1 },
                 { id: 'notifications', version: 1 },
+                { id: 'scheduler-status', version: 1 },
                 { id: 'project-brief', version: 1 },
             ]);
             expect(info.engineId).toMatch(/^[a-z2-7]{26}$/);
@@ -1153,6 +1169,12 @@ export function engineApiClientSuite(makeEngine: MakeEngine): void {
                 first.id,
             ]);
             expect(ids(ok(await client.chats.listAll({ q: 'bet' }, signal())).items)).toEqual([second.id]);
+        });
+
+        it('reads the scheduler status without changing it', async () => {
+            const { client } = engine();
+            const status = ok(await client.schedulerStatus.get(signal()));
+            expect(ok(await client.schedulerStatus.get(signal()))).toEqual(status);
         });
 
         it('pages and filters runs, newest first by default', async () => {

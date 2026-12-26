@@ -1,6 +1,7 @@
-import { KNOWN_CAPABILITIES, OWNER_PERMISSIONS } from '@ptbk/engine-api';
+import { AiToolId, AiToolListReader, KNOWN_CAPABILITIES, OWNER_PERMISSIONS } from '@ptbk/engine-api';
+import { DEFAULT_CAPABILITIES } from '@ptbk/engine-api/in-memory';
 import { screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { expectNoAxeViolations } from '../../testing/axe';
 import { renderWithProviders } from '../../testing/render-with-providers';
@@ -30,6 +31,41 @@ describe('AI tools', { timeout: TIMEOUT_MS }, () => {
         await expectNoAxeViolations(container);
     });
 
+    it('hides unused installed tools by default and adds one explicitly without warning or a check action', async () => {
+        const { user, container } = renderPage();
+        expect(await row('Claude Code')).toBeDefined();
+        expect(screen.queryByText('OpenCode')).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Add AI tool' }));
+        const opencode = await row('OpenCode');
+        expect(within(opencode).getByText('Not configured')).toBeDefined();
+        expect(within(opencode).queryByRole('button', { name: 'Check now' })).toBeNull();
+        expect(within(opencode).queryByText('Needs sign-in')).toBeNull();
+        await expectNoAxeViolations(container);
+        await user.click(within(opencode).getByRole('button', { name: 'Set up' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Sign in to OpenCode' });
+        await user.type(await within(dialog).findByRole('textbox'), 'example-code');
+        await user.click(within(dialog).getByRole('button', { name: 'Continue' }));
+        expect(await screen.findByText('OpenCode signed in.')).toBeDefined();
+        await waitFor(async () => {
+            expect(within(await row('OpenCode')).getByText('Ready')).toBeDefined();
+        });
+        expect(screen.queryByText('Not configured')).toBeNull();
+    });
+
+    it('does not open sign-in for an unused tool from a URL or offer unconfigured tools to read-only admins', async () => {
+        const first = renderPage({}, '/settings/ai-tools?signIn=opencode');
+        expect(await row('Claude Code')).toBeDefined();
+        expect(screen.queryByRole('dialog')).toBeNull();
+        await waitFor(() => {
+            expect(first.router.state.location.search).toEqual({});
+        });
+        first.unmount();
+        renderPage({ permissions: OWNER_PERMISSIONS.filter((p) => p !== 'ai-tools.manage') });
+        expect(await row('Claude Code')).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Add AI tool' })).toBeNull();
+        expect(screen.queryByText('OpenCode')).toBeNull();
+    });
+
     it('checks a tool now and says so as a warning when the check finds a problem', async () => {
         const { user, engine } = renderPage();
         await user.click(within(await row('Claude Code')).getByRole('button', { name: 'Check now' }));
@@ -42,6 +78,39 @@ describe('AI tools', { timeout: TIMEOUT_MS }, () => {
             expect(within(codex).getByText('Out of quota or credit.')).toBeDefined();
         });
         expect(within(codex).getByText('You exceeded your quota.')).toBeDefined();
+    });
+
+    it('distinguishes temporary downtime from an API-credit problem, without a new sign-in request', async () => {
+        const engine = createSecurityEngine();
+        const [claude, codex] = engine.controller.aiTools();
+        const list = AiToolListReader.parse({
+            items: [
+                {
+                    ...claude,
+                    status: 'error',
+                    problem: { code: 'provider-unavailable', message: 'Provider down.' },
+                    availability: { kind: 'temporary', recheckAt: '2026-12-19T05:21:00Z' },
+                },
+                {
+                    ...codex,
+                    status: 'error',
+                    problem: { code: 'quota-exceeded', message: 'Out of API credit.' },
+                    availability: { kind: 'budget' },
+                },
+            ],
+        });
+        vi.spyOn(engine.client.aiTools, 'list').mockResolvedValue({ kind: 'ok', data: list });
+        const { container } = renderWithProviders({ path: '/settings/ai-tools', engineApi: engine.client });
+        const temporary = await row('Claude Code');
+        expect(within(temporary).getByText('Temporarily unavailable')).toBeDefined();
+        expect(within(temporary).getByText(/This tool stays configured/)).toBeDefined();
+        expect(within(temporary).getByText(/Next check:/)).toBeDefined();
+        expect(within(temporary).queryByRole('button', { name: 'Sign in again' })).toBeNull();
+        const budget = await row('OpenAI Codex');
+        expect(within(budget).getByText('Out of credit')).toBeDefined();
+        expect(within(budget).getByText(/Provider credits may need replenishing/)).toBeDefined();
+        expect(within(budget).queryByRole('button', { name: 'Sign in again' })).toBeNull();
+        await expectNoAxeViolations(container);
     });
 
     it('signs an expired tool in again with a returned code, from the shared onboarding form', async () => {
@@ -117,13 +186,31 @@ describe('AI tools', { timeout: TIMEOUT_MS }, () => {
         expect(await screen.findByText(/not available/i)).toBeDefined();
     });
 
-    it('asks for a sign-in on Home', async () => {
+    it('asks for a configured sign-in on Home, ignoring the unused installed tool', async () => {
         const engine = createSecurityEngine();
         engine.controller.expireAiToolSignIn('claude-code');
         const { user } = renderWithProviders({ path: '/', engineApi: engine.client });
         expect(await screen.findByText('1 AI tool needs signing in')).toBeDefined();
         await user.click(screen.getByRole('link', { name: 'Review' }));
         expect(await screen.findByRole('heading', { level: 1, name: 'AI tools' })).toBeDefined();
+    });
+
+    it('shows operational failures on Home, updates the reason, then clears a recovered tool', async () => {
+        const engine = createSecurityEngine();
+        const codex = AiToolId.parse('codex');
+        engine.controller.failAiToolCheck(codex, { code: 'check-failed', message: 'A check failed.' });
+        await engine.client.aiTools.check(codex, AbortSignal.timeout(1000));
+        renderWithProviders({ path: '/', engineApi: engine.client });
+        expect(await screen.findByText('1 AI tool needs attention')).toBeDefined();
+        expect(await screen.findByText(/OpenAI Codex:.*check failed/i)).toBeDefined();
+        engine.controller.failAiToolCheck(codex, { code: 'quota-exceeded', message: 'Quota.' });
+        await engine.client.aiTools.check(codex, AbortSignal.timeout(1000));
+        expect(await screen.findByText(/OpenAI Codex:.*quota/i)).toBeDefined();
+        engine.controller.failAiToolCheck(codex, null);
+        await engine.client.aiTools.check(codex, AbortSignal.timeout(1000));
+        await waitFor(() => {
+            expect(screen.queryByText('1 AI tool needs attention')).toBeNull();
+        });
     });
 
     it('offers the sign-in on a chat reply that failed for it, to the owner only', async () => {
@@ -163,5 +250,161 @@ describe('AI tools', { timeout: TIMEOUT_MS }, () => {
         });
         expect(await screen.findByText(/project owner can sign it in again/)).toBeDefined();
         expect(screen.queryByRole('link', { name: 'Sign in again' })).toBeNull();
+    });
+});
+
+describe('named AI tools', { timeout: TIMEOUT_MS }, () => {
+    it('can add a separate connection for an existing provider without reopening onboarding', async () => {
+        const { user, engine } = renderPage({
+            capabilities: [...DEFAULT_CAPABILITIES, KNOWN_CAPABILITIES.aiToolManagement],
+        });
+        await screen.findByText('claude-code');
+        await user.click(screen.getByRole('button', { name: 'Add AI tool' }));
+        const add = await screen.findByRole('dialog', { name: 'Add AI tool' });
+        await user.selectOptions(within(add).getByRole('combobox'), 'claude-code');
+        await user.clear(within(add).getByRole('textbox'));
+        await user.type(within(add).getByRole('textbox'), 'backup-claude');
+        await user.click(within(add).getByRole('button', { name: 'Add AI tool' }));
+        await screen.findByRole('dialog', { name: 'Sign in to Claude Code' });
+        const result = await engine.client.aiTools.inventory(new AbortController().signal);
+        expect(result.kind).toBe('ok');
+        if (result.kind === 'ok')
+            expect(
+                result.data.items.filter((item) => item.variant === 'claude-code').map((item) => item.instanceName),
+            ).toEqual(['claude-code', 'backup-claude']);
+    });
+});
+
+describe('managing named AI tools', { timeout: TIMEOUT_MS }, () => {
+    const MANAGED = { capabilities: [...DEFAULT_CAPABILITIES, KNOWN_CAPABILITIES.aiToolManagement] };
+
+    const names = async (engine: ReturnType<typeof createSecurityEngine>) => {
+        const result = await engine.client.aiTools.inventory(new AbortController().signal);
+        if (result.kind !== 'ok') throw new Error('inventory failed');
+        return result.data.items.map((item) => `${item.instanceName}${item.enabled ? '' : ' (off)'}`);
+    };
+
+    const choose = async (user: ReturnType<typeof renderPage>['user'], tool: string, action: string) => {
+        await user.click(within(await row(tool)).getByRole('button', { name: `More actions for ${tool}` }));
+        await user.click(await screen.findByRole('menuitem', { name: action }));
+    };
+
+    it('renames a connection and refuses a name the engine would not accept', async () => {
+        const { user, engine } = renderPage(MANAGED);
+        await choose(user, 'Claude Code', 'Rename');
+        const dialog = await screen.findByRole('dialog', { name: 'Rename' });
+        const field = within(dialog).getByRole('textbox');
+        await user.clear(field);
+        await user.type(field, 'Not a name!');
+        expect(within(dialog).getByRole('button', { name: 'Save name' })).toHaveProperty('disabled', true);
+        await user.clear(field);
+        await user.type(field, 'main-claude');
+        await user.click(within(dialog).getByRole('button', { name: 'Save name' }));
+        await waitFor(() => {
+            expect(screen.queryByRole('dialog', { name: 'Rename' })).toBeNull();
+        });
+        expect((await names(engine))[0]).toBe('main-claude');
+    });
+
+    it('moves connections in priority order, offering only the moves that exist', async () => {
+        const { user, engine } = renderPage(MANAGED);
+        const before = await names(engine);
+        await user.click(
+            within(await row('Claude Code')).getByRole('button', { name: 'More actions for Claude Code' }),
+        );
+        expect(await screen.findByRole('menuitem', { name: 'Move down' })).toBeDefined();
+        expect(screen.queryByRole('menuitem', { name: 'Move up' })).toBeNull();
+        await user.click(screen.getByRole('menuitem', { name: 'Move down' }));
+        await waitFor(async () => {
+            expect(await names(engine)).toEqual([before[1], before[0], ...before.slice(2)]);
+        });
+        await choose(user, 'Claude Code', 'Move up');
+        await waitFor(async () => {
+            expect(await names(engine)).toEqual(before);
+        });
+    });
+
+    it('disables and enables a connection, and confirms before disabling the last one', async () => {
+        const { user, engine } = renderPage(MANAGED);
+        await choose(user, 'OpenAI Codex', 'Disable');
+        await waitFor(async () => {
+            expect(await names(engine)).toContain('codex (off)');
+        });
+        await choose(user, 'OpenAI Codex', 'Enable');
+        await waitFor(async () => {
+            expect(await names(engine)).toContain('codex');
+        });
+        const enabled = (await names(engine)).filter((name) => !name.endsWith('(off)'));
+        for (const name of enabled.slice(1)) {
+            const tool = name === 'codex' ? 'OpenAI Codex' : name === 'claude-code' ? 'Claude Code' : 'Gemini CLI';
+            await choose(user, tool, 'Disable');
+            await waitFor(async () => {
+                expect(await names(engine)).toContain(`${name} (off)`);
+            });
+        }
+        await choose(user, 'Claude Code', 'Disable');
+        const confirm = await screen.findByRole('dialog', { name: 'Last enabled harness' });
+        await user.click(within(confirm).getByRole('button', { name: 'Confirm change' }));
+        await waitFor(async () => {
+            expect(await names(engine)).toContain('claude-code (off)');
+        });
+    });
+
+    it('removes a connection only after confirming', async () => {
+        const { user, engine } = renderPage(MANAGED);
+        await choose(user, 'OpenAI Codex', 'Remove');
+        const confirm = await screen.findByRole('dialog', { name: 'Remove codex?' });
+        await user.click(within(confirm).getByRole('button', { name: 'Cancel' }));
+        expect(await names(engine)).toContain('codex');
+        await choose(user, 'OpenAI Codex', 'Remove');
+        await user.click(
+            within(await screen.findByRole('dialog', { name: 'Remove codex?' })).getByRole('button', {
+                name: 'Confirm change',
+            }),
+        );
+        await waitFor(async () => {
+            expect(await names(engine)).not.toContain('codex');
+        });
+    });
+
+    it('opens sign-in from a link, checks, signs out and suggests a free name when the provider changes', async () => {
+        const { user, router } = renderPage(MANAGED, '/settings/ai-tools?signIn=codex');
+        const signIn = await screen.findByRole('dialog', { name: 'Sign in to OpenAI Codex' });
+        await waitFor(() => {
+            expect(router.state.location.search).toEqual({});
+        });
+        await user.keyboard('{Escape}');
+        await waitFor(() => {
+            expect(signIn.isConnected).toBe(false);
+        });
+        await user.click(within(await row('Claude Code')).getByRole('button', { name: 'Check now' }));
+        await waitFor(async () => {
+            expect(within(await row('Claude Code')).getByText('Ready')).toBeDefined();
+        });
+        await choose(user, 'OpenAI Codex', 'Sign out');
+        await user.click(
+            within(await screen.findByRole('dialog', { name: 'Sign OpenAI Codex out?' })).getByRole('button', {
+                name: 'Sign out',
+            }),
+        );
+        await waitFor(async () => {
+            expect(within(await row('OpenAI Codex')).getByText('Needs sign-in')).toBeDefined();
+        });
+        await user.click(screen.getByRole('button', { name: 'Add AI tool' }));
+        const add = await screen.findByRole('dialog', { name: 'Add AI tool' });
+        await user.selectOptions(within(add).getByRole('combobox'), 'codex');
+        expect(within(add).getByRole('textbox')).toHaveProperty('value', 'codex-2');
+        await user.keyboard('{Escape}');
+        await waitFor(() => {
+            expect(screen.queryByRole('dialog', { name: 'Add AI tool' })).toBeNull();
+        });
+    });
+
+    it('shows readers the connections without any way to change them', async () => {
+        renderPage({ ...MANAGED, permissions: OWNER_PERMISSIONS.filter((p) => p !== 'ai-tools.manage') });
+        expect(await row('Claude Code')).toBeDefined();
+        expect(screen.getByText('claude-code')).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Add AI tool' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'More actions for Claude Code' })).toBeNull();
     });
 });

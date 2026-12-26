@@ -188,7 +188,9 @@ describe('the engine the dev stack runs', () => {
     it('is built only from a ptbk checkout with a conformance build', () => {
         const ptbk = JSON.stringify({ name: 'ptbk', scripts: { 'build:conformance': 'node scripts/build.mjs' } });
         expect(engineCheckoutProblem('/e', ptbk)).toBeNull();
-        expect(engineCheckoutProblem('/e', null)).toContain('/e has no package.json; set PTBK_ENGINE_DIR');
+        expect(engineCheckoutProblem('/e', null)).toBe(
+            '/e has no package.json; set PTBK_ENGINE_DIR to a checkout of webgptorg/promptbook (branch main)',
+        );
         expect(engineCheckoutProblem('/e', JSON.stringify({ name: 'other' }))).toContain('not the ptbk package');
         expect(engineCheckoutProblem('/e', JSON.stringify({ name: 'ptbk', scripts: {} }))).toContain(
             'no build:conformance script',

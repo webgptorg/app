@@ -85,6 +85,17 @@ export const OpaqueId = z.string().regex(ENGINE_REF_PATTERN);
 export const Timestamp = z.iso.datetime().brand<'Timestamp'>();
 export type Timestamp = z.infer<typeof Timestamp>;
 
+/** A configured harness whose work or verification is deferred, not a sign-in or installation failure. */
+export const HarnessAvailability = z.strictObject({
+    /** `quota`: allowance resets; `temporary`: provider temporarily unreachable; `budget`: credits may need replenishing. */
+    kind: z.enum(['quota', 'temporary', 'budget']),
+    /** When the engine next plans to check availability, not a guarantee of recovery. */
+    recheckAt: Timestamp.optional(),
+    /** The tool's display name, useful when a chat does not otherwise name it. */
+    toolName: z.string().min(1).max(256).optional(),
+});
+export type HarnessAvailability = z.infer<typeof HarnessAvailability>;
+
 const LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
 
 /**

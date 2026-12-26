@@ -11,6 +11,8 @@ import { verifyAuditChain } from './audit-chain';
 import { checkBook } from './book';
 import { bindChatAttachments, canSeeFileThread, FILE_HANDLERS } from './files';
 import { INTEGRATION_HANDLERS } from './integrations';
+import { PROJECT_INTEGRATION_HANDLERS } from './project-integrations';
+import { EXTERNAL_ACTIVITY_HANDLERS } from './external-activity';
 import { PROJECT_BRIEF_HANDLERS } from './project-brief';
 import { agentRecord, fail, invalid, liveAgent, notFound, ok, page, sortBy, sortParam, time, within } from './kit';
 import type { HandlerContext, HandlerResult, Handlers } from './kit';
@@ -590,7 +592,12 @@ export const HANDLERS: Handlers = {
             pinnedVersion: body.policy === 'pinned' ? body.pinnedVersion : null,
         };
         ctx.state.settings = { ...ctx.state.settings, updatePolicy };
-        ctx.state.security = { ...ctx.state.security, update: { ...ctx.state.security.update, ...updatePolicy } };
+        const { update } = ctx.state.security;
+        const changed = update.policy !== updatePolicy.policy || update.pinnedVersion !== updatePolicy.pinnedVersion;
+        ctx.state.security = {
+            ...ctx.state.security,
+            update: { ...update, ...updatePolicy, ...(changed && { canPrioritize: false, prioritized: false }) },
+        };
         return ok(updatePolicy);
     },
 
@@ -644,6 +651,9 @@ export const HANDLERS: Handlers = {
     ...UPDATES_HANDLERS,
     ...NOTIFICATION_HANDLERS,
     ...PROJECT_BRIEF_HANDLERS,
+    ...PROJECT_INTEGRATION_HANDLERS,
+    ...EXTERNAL_ACTIVITY_HANDLERS,
+    getSchedulerStatus: (_, ctx) => ok(ctx.state.schedulerStatus),
     ...RUN_HANDLERS,
     ...TASK_HANDLERS,
     ...FILE_HANDLERS,

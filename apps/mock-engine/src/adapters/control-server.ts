@@ -77,6 +77,7 @@ const UpdatesLevers = z.strictObject({
         .optional(),
     uiStoreFailing: z.boolean().optional(),
     engineLatest: EngineVersion.nullable().optional(),
+    enginePending: z.boolean().optional(),
 });
 
 const InboundEmail = z.strictObject({
@@ -606,14 +607,17 @@ export function createControlRoutes(deps: ControlDeps): readonly HttpRoute[] {
                     );
                 }
                 if (body.uiStoreFailing !== undefined) controller.failUiReleaseStore(body.uiStoreFailing);
-                if (body.engineLatest !== undefined) {
-                    const latest = body.engineLatest;
+                if (body.engineLatest !== undefined || body.enginePending !== undefined) {
                     const { update } = controller.updateSecurity({});
+                    const latest = body.engineLatest === undefined ? update.availableVersion : body.engineLatest;
+                    const pending = latest !== null && (body.enginePending ?? false);
                     controller.updateSecurity({
                         update: {
                             ...update,
-                            status: latest === null ? 'none' : 'available',
+                            status: latest === null ? 'none' : pending ? 'pending' : 'available',
                             availableVersion: latest,
+                            canPrioritize: pending,
+                            prioritized: pending && latest === update.availableVersion && update.prioritized,
                             checkedAt: wholeSeconds(runtime.clock.nowMs()),
                             command: latest === null ? null : `npm install --global ptbk@${latest}`,
                         },

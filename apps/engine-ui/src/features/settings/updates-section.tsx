@@ -1,6 +1,17 @@
-import { SemVer, UPDATE_POLICIES } from '@ptbk/engine-api';
+import { KNOWN_CAPABILITIES, SemVer, UPDATE_POLICIES } from '@ptbk/engine-api';
 import type { ReadSecurityOverview, UpdatePolicy } from '@ptbk/engine-api';
-import { Button, CodeText, Combobox, ErrorState, Input, Section, Skeleton, StatusPill, useLocale } from '@ptbk/ui';
+import {
+    Button,
+    Combobox,
+    ErrorState,
+    ExternalLink,
+    Input,
+    RelativeTime,
+    Section,
+    Skeleton,
+    StatusPill,
+    useLocale,
+} from '@ptbk/ui';
 import type { StatusTone } from '@ptbk/ui';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -9,11 +20,15 @@ import type { SyntheticEvent } from 'react';
 import { unwrap } from '../../app/api-errors';
 import { useEngineApi } from '../../app/engine-api-context';
 import { useStepUpAwareMutation } from '../../app/mutations';
+import { useNow } from '../../app/ticker';
+import { useAccess } from '../../app/registry/use-visible-features';
 import { m } from '../../paraglide/messages';
 import { securityKeys } from '../security/security-keys';
 import { updateStatusLabel } from '../security/security-labels';
 import { usePermissions } from '../session/use-permissions';
+import { PrioritizeEngineUpdateButton } from './prioritize-engine-update-button';
 import { PropertyList, PropertyRow } from './property-row';
+import { ReleaseDate } from './release-date';
 import { UiUpdateRows } from './ui-updates';
 
 type PolicyName = UpdatePolicy['policy'];
@@ -163,21 +178,89 @@ function PolicyForm({ current, runningVersion }: PolicyFormProps) {
     );
 }
 
+type UpdateProgress = NonNullable<ReadSecurityOverview['update']['progress']>;
+
+const UPDATE_PROGRESS_LABEL: Readonly<Record<UpdateProgress['reason'], () => string>> = {
+    waiting: m.updates_engine_wait_idle,
+    paused: m.updates_engine_wait_paused,
+    setup: m.updates_engine_wait_setup,
+    checking: m.updates_engine_wait_checking,
+    draining: m.updates_engine_wait_draining,
+    'shared-work': m.updates_engine_wait_shared_work,
+    'shared-policy': m.updates_engine_wait_shared_policy,
+    'shared-unavailable': m.updates_engine_wait_shared_unavailable,
+    'shared-update': m.updates_engine_wait_shared_update,
+    registry: m.updates_engine_wait_registry,
+    'keep-awake': m.updates_engine_wait_keep_awake,
+    retry: m.updates_engine_wait_retry,
+    unknown: m.security_value_unknown,
+};
+
+/** Show the engine's reason without echoing private host diagnostics or implying a mandatory manual install. */
+function EngineUpdateProgress({ progress }: { readonly progress: UpdateProgress }) {
+    const locale = useLocale();
+    const now = useNow();
+    const reserveAt = progress.reserveAt ? new Date(progress.reserveAt) : undefined;
+    const scheduled =
+        (progress.reason === 'waiting' || progress.reason === 'shared-work') && reserveAt && reserveAt.getTime() > now;
+    const recheckAt = progress.recheckAt ? new Date(progress.recheckAt) : undefined;
+    const reason = UPDATE_PROGRESS_LABEL[progress.reason]();
+    const hint = scheduled
+        ? m.updates_engine_window_at({ at: locale.formatDateTime(reserveAt) })
+        : recheckAt && recheckAt.getTime() > now
+          ? m.updates_engine_retry_at({ at: locale.formatDateTime(recheckAt) })
+          : undefined;
+    return (
+        <PropertyRow label={m.updates_engine_progress()} hint={hint}>
+            <div className="flex flex-col gap-1 text-text-muted sm:text-right">
+                <span>{reason}</span>
+                {progress.since ? <RelativeTime value={new Date(progress.since)} /> : null}
+            </div>
+        </PropertyRow>
+    );
+}
+
 function UpdateFacts({ overview: { engine, update } }: { readonly overview: ReadSecurityOverview }) {
     const locale = useLocale();
+    const access = useAccess();
     return (
         <>
-            <PropertyRow label={m.security_version()}>
-                <span className="font-mono text-text-muted">{engine.version}</span>
-            </PropertyRow>
-            <PropertyRow label={m.security_update_status()}>
-                <StatusPill
-                    tone={update.status === 'none' && update.checkedAt === null ? 'info' : UPDATE_TONE[update.status]}
-                    variant="quiet"
+            <PropertyRow label={m.updates_engine_version()}>
+                <ExternalLink
+                    href={
+                        engine.commit == null
+                            ? `https://github.com/webgptorg/promptbook/releases/tag/v${encodeURIComponent(engine.version)}`
+                            : `https://github.com/webgptorg/promptbook/commit/${engine.commit}`
+                    }
+                    showHost={false}
+                    className="font-mono"
                 >
-                    {updateStatusLabel(update)}
-                </StatusPill>
+                    {engine.version}
+                </ExternalLink>
             </PropertyRow>
+            <PropertyRow label={m.updates_engine_published()}>
+                <ReleaseDate value={engine.publishedAt} />
+            </PropertyRow>
+            <PropertyRow label={m.updates_engine_installed()}>
+                <ReleaseDate value={engine.installedAt} />
+            </PropertyRow>
+            <PropertyRow
+                label={m.security_update_status()}
+                hint={update.prioritized && update.status === 'pending' ? m.updates_engine_priority_wait() : undefined}
+            >
+                <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                    <StatusPill
+                        tone={
+                            update.status === 'none' && update.checkedAt === null ? 'info' : UPDATE_TONE[update.status]
+                        }
+                        variant="quiet"
+                    >
+                        {updateStatusLabel(update)}
+                    </StatusPill>
+                    <PrioritizeEngineUpdateButton update={update} />
+                </div>
+            </PropertyRow>
+            {update.progress ? <EngineUpdateProgress progress={update.progress} /> : null}
             {update.checkedAt === null ? null : (
                 <PropertyRow label={m.updates_engine_checked_at()}>
                     <time dateTime={update.checkedAt} className="text-text-muted tabular-nums">
@@ -190,6 +273,14 @@ function UpdateFacts({ overview: { engine, update } }: { readonly overview: Read
                     <span className="font-mono text-text-muted">{update.availableVersion}</span>
                 </PropertyRow>
             )}
+            {update.status === 'available' &&
+            update.availableVersion !== null &&
+            access.can('settings.manage') &&
+            !access.supports(KNOWN_CAPABILITIES.engineUpdateManual) ? (
+                <PropertyRow label={m.updates_engine_action()}>
+                    <span className="text-text-muted">{m.updates_engine_unavailable()}</span>
+                </PropertyRow>
+            ) : null}
             {update.eligibleAt === null ? null : (
                 <PropertyRow label={m.security_update_earliest()}>
                     <time dateTime={update.eligibleAt} className="text-text-muted tabular-nums">
@@ -197,17 +288,6 @@ function UpdateFacts({ overview: { engine, update } }: { readonly overview: Read
                     </time>
                 </PropertyRow>
             )}
-            {/* Shown only with a newer version to install: the command is the engine's, copied and run by hand. */}
-            {update.availableVersion === null || update.status === 'installing' || update.command === null ? null : (
-                <PropertyRow label={m.updates_engine_command()} hint={m.updates_engine_command_hint()}>
-                    <CodeText value={update.command} copyable copyLabel={m.updates_copy_command()} />
-                </PropertyRow>
-            )}
-            {update.status === 'available' && update.availableVersion !== null && update.command === null ? (
-                <PropertyRow label={m.updates_engine_action()}>
-                    <span className="text-text-muted">{m.updates_engine_installer_hint()}</span>
-                </PropertyRow>
-            ) : null}
         </>
     );
 }

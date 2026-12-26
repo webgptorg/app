@@ -43,7 +43,12 @@ export const installationOptionSchema = z.discriminatedUnion('kind', [
     z.object({
         kind: z.literal('command'),
         id: z.literal('new-project'),
-        commands: z.object({ posix: commandSchema, powershell: commandSchema, ubuntu: commandSchema }),
+        commands: z.object({
+            posix: commandSchema,
+            powershell: commandSchema,
+            gitBash: commandSchema.optional(),
+            ubuntu: commandSchema,
+        }),
     }),
     z.object({
         kind: z.literal('ai'),

@@ -529,7 +529,7 @@ describe('home', { timeout: TIMEOUT_MS }, () => {
         renderWithProviders({ path: '/', engineApi: engine.client, features: FEATURES });
 
         expect(await within(await needsYou()).findByText('Nothing waits on you.')).toBeDefined();
-        expect(await within(await workingNow()).findByText('Nothing is running right now.')).toBeDefined();
+        expect(await within(await workingNow()).findByText('No work is eligible right now.')).toBeDefined();
         const chats = await screen.findByRole('region', { name: 'Recent chats' });
         expect(await within(chats).findByText('Your conversations with agents show up here.')).toBeDefined();
     });
@@ -544,7 +544,7 @@ describe('home', { timeout: TIMEOUT_MS }, () => {
         renderWithProviders({ path: '/', engineApi: engine.client, features: [...FEATURES, slow] });
 
         const region = await needsYou();
-        await screen.findByText('Nothing is running right now.');
+        await screen.findByText('No work is eligible right now.');
         expect(within(region).queryByText('Nothing waits on you.')).toBeNull();
     });
 
@@ -616,11 +616,10 @@ describe('home', { timeout: TIMEOUT_MS }, () => {
 
     it('shows the update banner when GET /security says one is available', async () => {
         const engine = createHomeEngine();
-        const current = await engine.client.security.get(AbortSignal.timeout(1000));
-        if (current.kind !== 'ok') throw new Error('no security overview');
+        const current = engine.controller.updateSecurity({});
         engine.controller.updateSecurity({
             update: {
-                ...current.data.update,
+                ...current.update,
                 status: 'available',
                 availableVersion: '9.1.0',
                 eligibleAt: '2026-10-02T12:00:00.000Z',
@@ -631,6 +630,20 @@ describe('home', { timeout: TIMEOUT_MS }, () => {
         const banner = await screen.findByText(/Version 9\.1\.0 can be installed from/);
         expect(banner).toBeDefined();
         expect(screen.getByRole('link', { name: 'Review the update' }).getAttribute('href')).toBe('/settings');
+    });
+
+    it('lets the owner prioritize the engine update from the home banner', async () => {
+        const engine = createHomeEngine();
+        const { update } = engine.controller.updateSecurity({});
+        engine.controller.updateSecurity({
+            update: { ...update, status: 'pending', availableVersion: '9.1.0', canPrioritize: true },
+        });
+        const { user } = renderWithProviders({ path: '/', engineApi: engine.client, locale: 'cs' });
+
+        await user.click(await screen.findByRole('button', { name: 'Aktualizovat hned' }));
+
+        expect(await screen.findByText(/Aktualizace má přednost/)).toBeDefined();
+        expect(screen.queryByRole('button', { name: 'Aktualizovat hned' })).toBeNull();
     });
 
     it('shows the update banner on an engine.update-available event', async () => {
@@ -658,22 +671,21 @@ describe('home', { timeout: TIMEOUT_MS }, () => {
 
     it('refreshes the engine offer when an update is queued and removes it during installation', async () => {
         const engine = createHomeEngine();
-        const current = await engine.client.security.get(AbortSignal.timeout(1000));
-        if (current.kind !== 'ok') throw new Error('no security overview');
+        const current = engine.controller.updateSecurity({});
         renderWithProviders({ path: '/', engineApi: engine.client });
         await feed();
-        const update = { ...current.data.update, availableVersion: '9.1.0-10' };
+        const update = { ...current.update, availableVersion: '9.1.0-10' };
 
         act(() => {
             engine.controller.updateSecurity({ update: { ...update, status: 'pending' } });
-            engine.controller.emit({ type: 'updates.changed', uiVersion: current.data.ui.version });
+            engine.controller.emit({ type: 'updates.changed', uiVersion: current.ui.version });
         });
         expect(await screen.findByText('Update waiting to install')).toBeDefined();
         expect(screen.getByText('Version 9.1.0-10 is available.')).toBeDefined();
 
         act(() => {
             engine.controller.updateSecurity({ update: { ...update, status: 'installing' } });
-            engine.controller.emit({ type: 'updates.changed', uiVersion: current.data.ui.version });
+            engine.controller.emit({ type: 'updates.changed', uiVersion: current.ui.version });
         });
         await waitFor(() => {
             expect(screen.queryByText('Update waiting to install')).toBeNull();

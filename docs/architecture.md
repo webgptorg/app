@@ -61,7 +61,7 @@ Owns engine registration (Interfaces 1), the relay registry lookup (2, internal)
 
 ### `apps/engine-ui`
 
-The full app for engine owners and members: agents, agent creation and editing, chat, security panel, secrets metadata, audit log. Vite, React, TanStack Router, Query and Table, Tailwind, `@ptbk/ui`, Paraglide (English and Czech). Talks only to the engine API through the `EngineApiClient` interface from `engine-api`. Built to a hashed static bundle with a manifest, signed and logged as part of a release.
+The full app for engine owners and members: agents, agent creation and editing, chat, security panel, secrets metadata, audit log. Vite, React, TanStack Router, Query and Table, Tailwind, `@ptbk/ui`, Paraglide (English and Czech). Talks only to the engine API through the `EngineApiClient` interface from `engine-api`. Built to a hashed static bundle with a manifest, signed and logged as part of a release. For staging, a [coordinator on main](adr/0031-automatic-staging-ui.md) can publish the verified bundle independently of dashboard and engine releases. See [activation and recovery](runbooks/deploy.md#ui-releases).
 
 ### `apps/mock-engine`
 

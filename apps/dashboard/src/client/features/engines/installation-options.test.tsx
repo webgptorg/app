@@ -48,6 +48,7 @@ describe('structured installation choices', () => {
         const choices = [
             ['macOS / Linux', 'Copy command', commands?.posix],
             ['Windows PowerShell', 'Copy command', commands?.powershell],
+            ['Windows Git Bash', 'Copy command', commands?.gitBash],
             ['Ubuntu VPS', 'Copy command', commands?.ubuntu],
             ['Install with AI', 'Copy prompt', prompts?.local],
             ['Windows EXE', 'Copy command', download?.afterInstall],

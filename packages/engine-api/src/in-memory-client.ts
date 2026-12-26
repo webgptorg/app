@@ -13,6 +13,9 @@ import type { FileScanStatus } from './capabilities/files';
 import { Integration } from './capabilities/integrations';
 import type { IntegrationStatus } from './capabilities/integrations';
 import type { OnboardingState } from './capabilities/onboarding';
+import { SchedulerStatus } from './capabilities/scheduler-status';
+import { ProjectIntegrations } from './capabilities/project-integrations';
+import { ExternalActionDetail } from './capabilities/external-activity';
 import { ProjectBriefResponse } from './capabilities/project-brief';
 import { AiToolProblem } from './capabilities/ai-tools';
 import type { AiTool } from './capabilities/ai-tools';
@@ -35,6 +38,7 @@ import {
     ClientInfo,
     DashboardUserId,
     FolderId,
+    HarnessAvailability,
     MemberId,
     OpaqueId,
     OrgId,
@@ -270,6 +274,9 @@ export interface InMemorySeed {
     };
     readonly settings?: Unbranded<z.input<typeof Settings>>;
     /** The latest saved owner brief, without triggering a generation on read. */
+    readonly schedulerStatus?: Unbranded<z.input<typeof SchedulerStatus>>;
+    readonly projectIntegrations?: ProjectIntegrations;
+    readonly externalActions?: readonly Unbranded<z.input<typeof ExternalActionDetail>>[];
     readonly projectBrief?: Unbranded<z.input<typeof ProjectBriefResponse>>;
     readonly security?: Unbranded<z.input<typeof SecurityOverview>>;
     readonly members?: readonly Unbranded<z.input<typeof Member>>[];
@@ -342,6 +349,7 @@ export interface InMemorySeedChat {
         readonly author?: ParticipantRef;
         /** The AI tool the failure needs signed in again (`ai-tool-sign-in-required`). */
         readonly aiToolId?: string;
+        readonly availability?: Unbranded<HarnessAvailability>;
     };
 }
 
@@ -773,6 +781,10 @@ export const DEFAULT_EVENT_BUFFER_SIZE = 1_000;
  */
 export const DEFAULT_CAPABILITIES: readonly CapabilityRef[] = Object.values(KNOWN_CAPABILITIES).filter(
     (ref) =>
+        ref !== KNOWN_CAPABILITIES.projectIntegrations &&
+        ref !== KNOWN_CAPABILITIES.externalActivity &&
+        ref !== KNOWN_CAPABILITIES.externalActivityCards &&
+        ref !== KNOWN_CAPABILITIES.aiToolManagement &&
         ref !== KNOWN_CAPABILITIES.fileScanning &&
         ref !== KNOWN_CAPABILITIES.browserTab &&
         ref !== KNOWN_CAPABILITIES.walletSignIn &&
@@ -1478,6 +1490,8 @@ const AUDITED: Partial<Record<EngineApiRouteId, AuditRule>> = {
     updateSettings: { action: 'settings.update', kind: null },
     setUpdatePolicy: { action: 'settings.update-policy', kind: null },
     checkForUiUpdate: { action: 'updates.ui-check', kind: null },
+    prioritizeEngineUpdate: { action: 'updates.engine-prioritize', kind: null },
+    requestEngineUpdate: { action: 'updates.engine-prioritize', kind: null },
     revokePasskey: { action: 'passkey.revoke', kind: 'passkey', param: 'passkeyId' },
     revokeSession: { action: 'session.revoke', kind: 'session', param: 'sessionId' },
     revokeMyPasskey: { action: 'passkey.revoke', kind: 'passkey', param: 'passkeyId' },
@@ -1512,6 +1526,8 @@ const AUDITED: Partial<Record<EngineApiRouteId, AuditRule>> = {
     dismissBrowserHelpRequest: { action: 'browser.help.dismiss', kind: 'browser-help-request', param: 'requestId' },
     startAiToolSignIn: { action: 'ai-tool.sign-in.start', kind: 'ai-tool', param: 'aiToolId' },
     signOutAiTool: { action: 'ai-tool.sign-out', kind: 'ai-tool', param: 'aiToolId' },
+    manageProjectIntegrations: { action: 'settings.update', kind: null },
+    manageAiTool: { action: 'settings.update', kind: null },
 };
 
 function auditTarget(state: InMemoryState, rule: AuditRule, params: unknown, created: unknown): AuditTarget | null {
@@ -1713,7 +1729,14 @@ function createState(
             capabilities,
         }),
         settings,
+        schedulerStatus: SchedulerStatus.parse(
+            seed.schedulerStatus ?? { state: 'no-work', nextGoalAt: null, nextTaskAt: null },
+        ),
         projectBrief,
+        projectIntegrations: ProjectIntegrations.parse(
+            seed.projectIntegrations ?? { items: [], credentials: [], attention: [], imports: [] },
+        ),
+        externalActions: (seed.externalActions ?? []).map((action) => ExternalActionDetail.parse(action)),
         projectBriefHistory: new Map(projectBrief.brief === null ? [] : [[projectBrief.brief.at, projectBrief.brief]]),
         security: SecurityOverview.parse(seed.security ?? defaultSecurity(at)),
         members,
@@ -1917,6 +1940,9 @@ function replayChat(ctx: EngineContext, seed: InMemorySeedChat): ChatRecord {
             author: ParticipantRef.parse(author),
             prompt: lastUserMessage(clock, record),
             aiToolId: seed.recheck.aiToolId === undefined ? null : AiToolId.parse(seed.recheck.aiToolId),
+            ...(seed.recheck.availability === undefined
+                ? {}
+                : { availability: HarnessAvailability.parse(seed.recheck.availability) }),
         };
     }
     if (record.placeholderTitle && record.title === '') {

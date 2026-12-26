@@ -8,9 +8,9 @@ import {
 } from '@ptbk/engine-api';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { ALL_CAPABILITY_NAMES, FULL_CAPABILITY_NAMES } from '../src/domain/state/capabilities';
 import type { ApiHarness } from '../src/testing/api-harness';
 import { HARNESS_ORIGIN, createApiHarness } from '../src/testing/api-harness';
-import { ALL_CAPABILITY_NAMES } from '../src/domain/state/capabilities';
 import { silentWav } from '../src/testing/wav';
 
 const signal = () => AbortSignal.timeout(10_000);
@@ -34,7 +34,16 @@ async function start(options: Parameters<typeof createApiHarness>[0] = {}) {
 describe('capabilities through the mock HTTP server (contract)', () => {
     // One request per operation of the whole route table: about 4 s alone, so the 5 s default timed out under load.
     it('answers every C-07 operation, each response valid against its strict schema', { timeout: 30_000 }, async () => {
-        const { harness, owner } = await start({ liveBrowser: true, voice: true });
+        const { harness, owner } = await start({
+            capabilities: [
+                ...FULL_CAPABILITY_NAMES,
+                'project-integrations',
+                'external-activity',
+                'external-activity-cards',
+            ],
+            liveBrowser: true,
+            voice: true,
+        });
         const answered = new Set<EngineApiRouteId>();
         const okFrom = async <T>(id: EngineApiRouteId, response: Promise<EngineApiResponse<T>>): Promise<T> => {
             const result = await response;
@@ -59,6 +68,7 @@ describe('capabilities through the mock HTTP server (contract)', () => {
         if (task === undefined) throw new Error('no waiting task');
         await okFrom('getTask', owner.tasks.get(task.id, signal()));
         await okFrom('listTaskOccurrences', owner.tasks.listOccurrences(task.id, {}, signal()));
+        await okFrom('getSchedulerStatus', owner.schedulerStatus.get(signal()));
 
         const upload = await okFrom(
             'uploadFile',
@@ -123,6 +133,16 @@ describe('capabilities through the mock HTTP server (contract)', () => {
         await okFrom('connectCalendar', owner.integrations.connectCalendar({ provider: 'google' }, signal()));
 
         await okFrom('listActivity', owner.activity.list({ kind: 'run.', limit: 20 }, signal()));
+        await okFrom('getProjectIntegrations', owner.projectIntegrations.get(signal()));
+        await okFrom(
+            'manageProjectIntegrations',
+            owner.projectIntegrations.manage({ op: 'preview', source: 'json', content: '{}' }, signal()),
+        );
+        await okFrom('listExternalActivity', owner.externalActivity.list({}, signal()));
+        // The default fixture has no external action records. The HTTP detail lookup must return a typed 404.
+        const absentAction = await owner.externalActivity.detail('actions/missing/missing.md', signal());
+        expect(absentAction.kind === 'problem' && absentAction.problem.code).toBe('not-found');
+        answered.add('getExternalAction');
 
         const draftReply = await okFrom(
             'testAgentDraft',
@@ -224,6 +244,12 @@ describe('capabilities through the mock HTTP server (contract)', () => {
         );
         await okFrom('cancelAiToolSignIn', owner.aiTools.cancelSignIn(tool.id, keySignIn.id, signal()));
         await okFrom('signOutAiTool', owner.aiTools.signOut(tool.id, signal()));
+        const [adapter] = (await okFrom('listManagedAiTools', owner.aiTools.inventory(signal()))).catalog;
+        if (adapter === undefined) throw new Error('no AI tool adapter');
+        await okFrom(
+            'manageAiTool',
+            owner.aiTools.manage({ action: 'add', variant: adapter.variant, name: 'contract-tool' }, signal()),
+        );
 
         const [item] = (await okFrom('listMyNotifications', owner.notifications.list({}, signal()))).items;
         if (item === undefined) throw new Error('no seeded notification');
@@ -231,6 +257,21 @@ describe('capabilities through the mock HTTP server (contract)', () => {
         await okFrom('markMyNotificationsSeen', owner.notifications.markSeen({ ids: [item.id] }, signal()));
         await okFrom('setDashboardAttention', owner.settings.setDashboardAttention({ enabled: false }, signal()));
         await okFrom('checkForUiUpdate', owner.updates.checkUi(signal()));
+        const { update } = controller.updateSecurity({});
+        controller.updateSecurity({
+            update: { ...update, status: 'pending', availableVersion: '1.1.0', canPrioritize: true },
+        });
+        await okFrom('prioritizeEngineUpdate', owner.updates.prioritizeEngine('1.1.0', signal()));
+        controller.updateSecurity({
+            update: {
+                ...update,
+                policy: 'manual',
+                status: 'available',
+                availableVersion: '1.1.0',
+                checkedAt: new Date().toISOString(),
+            },
+        });
+        await okFrom('requestEngineUpdate', owner.updates.requestEngine('1.1.0', signal()));
         await okFrom('getMyProfile', owner.me.getProfile(signal()));
         const profile = await okFrom('updateMyProfile', owner.me.updateProfile({ displayName: 'Alex' }, signal()));
         expect(profile.displayName).toBe('Alex');

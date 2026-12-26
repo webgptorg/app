@@ -191,3 +191,118 @@ describe('updates@1 in the in-memory engine', () => {
         expect(compareVersions('0.2.4', '0.2.5')).toBe(-1);
     });
 });
+
+describe('engine-update-priority@1 in the in-memory engine', () => {
+    const version = '1.1.0';
+
+    function offer(core: ReturnType<typeof createInMemoryEngineCore>, eligibleAt: string | null = null) {
+        const { update } = core.controller.updateSecurity({});
+        core.controller.updateSecurity({
+            update: { ...update, status: 'pending', availableVersion: version, eligibleAt, canPrioritize: true },
+        });
+    }
+
+    it('prioritizes only the selected update and announces the change once', async () => {
+        const { client, core, events } = setup({
+            capabilities: DEFAULT_CAPABILITIES.filter((ref) => ref !== KNOWN_CAPABILITIES.updates),
+        });
+        offer(core);
+        expect(ok(await client.security.get(signal())).update).toMatchObject({
+            canPrioritize: true,
+            prioritized: false,
+        });
+        expect(codeOf(await client.updates.prioritizeEngine('1.0.0', signal()))).toBe('engine-update-not-pending');
+        expect(ok(await client.updates.prioritizeEngine(version, signal()))).toBeNull();
+        expect(ok(await client.updates.prioritizeEngine(version, signal()))).toBeNull();
+        expect(ok(await client.security.get(signal())).update).toMatchObject({
+            status: 'pending',
+            policy: 'auto',
+            canPrioritize: false,
+            prioritized: true,
+        });
+        expect(events.filter(({ type }) => type === 'updates.changed')).toEqual([
+            { type: 'updates.changed', uiVersion: '1.0.0' },
+        ]);
+        const entries = ok(await client.audit.list({ action: 'updates.engine-prioritize' }, signal()));
+        expect(entries.items.map(({ outcome }) => outcome).sort()).toEqual(['failed', 'success', 'success']);
+    });
+
+    it('requires settings permission, existing eligibility and capability support', async () => {
+        const { client, clientAs, core } = setup();
+        expect(codeOf(await client.updates.prioritizeEngine(version, signal()))).toBe('engine-update-not-pending');
+        offer(core, iso(START + 60_000));
+        const reader = clientAs(OWNER_PERMISSIONS.filter((permission) => permission !== 'settings.manage'));
+        expect(codeOf(await reader.updates.prioritizeEngine(version, signal()))).toBe('forbidden');
+        expect(codeOf(await client.updates.prioritizeEngine(version, signal()))).toBe('engine-update-not-pending');
+        const without = setup({
+            capabilities: DEFAULT_CAPABILITIES.filter((ref) => ref !== KNOWN_CAPABILITIES.engineUpdatePriority),
+        });
+        offer(without.core);
+        expect(ok(await without.client.security.get(signal())).update.canPrioritize).toBe(false);
+        expect(codeOf(await without.client.updates.prioritizeEngine(version, signal()))).toBe(
+            'capability-not-supported',
+        );
+    });
+
+    it('can prioritize an already queued one-time update under manual policy', async () => {
+        const { client, core } = setup({ policy: 'manual' });
+        const { update } = core.controller.updateSecurity({});
+        core.controller.updateSecurity({
+            update: { ...update, policy: 'manual', status: 'available', availableVersion: version },
+        });
+        expect(codeOf(await client.updates.prioritizeEngine(version, signal()))).toBe('engine-update-not-pending');
+        offer(core);
+        expect(ok(await client.updates.prioritizeEngine(version, signal()))).toBeNull();
+        expect(ok(await client.security.get(signal())).update).toMatchObject({ policy: 'manual', prioritized: true });
+    });
+});
+
+describe('engine-update-manual@1', () => {
+    it('requires permission, a fresh passkey and the exact confirmed manual offer', async () => {
+        const { client, core, clientAs, events } = setup({ policy: 'manual' });
+        const version = '1.1.0';
+        const { update } = core.controller.updateSecurity({});
+        const offer = { ...update, status: 'available' as const, availableVersion: version, policy: 'manual' as const };
+        core.controller.updateSecurity({ update: offer });
+        expect(codeOf(await client.updates.requestEngine(version, signal()))).toBe('engine-update-not-pending');
+        core.controller.updateSecurity({ update: { ...offer, checkedAt: iso(START) } });
+        const stale = createEngineApiClient(
+            withClientReading(core.transport(actorFromOptions({ stepUp: 'required' }))),
+        );
+        expect(codeOf(await stale.updates.requestEngine(version, signal()))).toBe('step-up-required');
+        const reader = clientAs(OWNER_PERMISSIONS.filter((permission) => permission !== 'settings.manage'));
+        expect(codeOf(await reader.updates.requestEngine(version, signal()))).toBe('forbidden');
+        expect(codeOf(await client.updates.requestEngine('1.2.0', signal()))).toBe('engine-update-not-pending');
+        expect(ok(await client.security.get(signal())).update.status).toBe('available');
+        expect(ok(await client.updates.requestEngine(version, signal()))).toBeNull();
+        expect(ok(await client.updates.requestEngine(version, signal()))).toBeNull();
+        expect(ok(await client.security.get(signal())).update).toMatchObject({
+            status: 'pending',
+            policy: 'manual',
+            prioritized: true,
+        });
+        expect(events.filter(({ type }) => type === 'updates.changed')).toHaveLength(1);
+        expect(ok(await client.settings.get(signal())).updatePolicy.policy).toBe('manual');
+    });
+
+    it('refuses an ineligible release, automatic policy, and unsupported engines', async () => {
+        const { client, core } = setup({ policy: 'manual' });
+        const version = '1.1.0';
+        const { update } = core.controller.updateSecurity({});
+        const offer = {
+            ...update,
+            status: 'available' as const,
+            availableVersion: version,
+            checkedAt: iso(START),
+            eligibleAt: iso(START + 1000),
+        };
+        core.controller.updateSecurity({ update: offer });
+        expect(codeOf(await client.updates.requestEngine(version, signal()))).toBe('engine-update-not-pending');
+        core.controller.updateSecurity({ update: { ...offer, policy: 'auto', eligibleAt: null } });
+        expect(codeOf(await client.updates.requestEngine(version, signal()))).toBe('engine-update-not-pending');
+        const without = setup({
+            capabilities: DEFAULT_CAPABILITIES.filter((ref) => ref !== KNOWN_CAPABILITIES.engineUpdateManual),
+        });
+        expect(codeOf(await without.client.updates.requestEngine(version, signal()))).toBe('capability-not-supported');
+    });
+});

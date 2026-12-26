@@ -36,7 +36,7 @@ export function BrowserToolbar({ session, view }: { readonly session: LiveSessio
     if (origin !== actualOrigin) setDraft({ origin: actualOrigin, value: null, invalid: false });
     const address = useRef<HTMLInputElement>(null);
     const editable =
-        view.version === LIVE_NAVIGATION_CHANNEL_VERSION &&
+        (view.version ?? 0) >= LIVE_NAVIGATION_CHANNEL_VERSION &&
         view.mode === 'controlling' &&
         view.connection === 'open' &&
         view.endReason === null;

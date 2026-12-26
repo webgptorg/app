@@ -1,8 +1,10 @@
 import { Button } from '@ptbk/ui';
+import { Clock } from 'lucide-react';
 import { createContext, use, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { ButtonLink } from '../../app/link';
+import { availabilityLabel, AvailabilityRecheckTime } from '../../app/harness-availability';
 import { useAllows } from '../../app/registry/use-visible-features';
 import { useNow } from '../../app/ticker';
 import { AI_TOOLS_MANAGE } from '../ai-tools/ai-tools-queries';
@@ -92,6 +94,7 @@ function Details({ children }: { readonly children: ReactNode }) {
 }
 
 const ERROR_SURFACE = 'flex w-full max-w-xl flex-col gap-2 px-3.5 py-2.5 soft-surface [--tint:var(--color-danger)]';
+const RECHECK_SURFACE = 'flex w-full max-w-xl flex-col gap-2 px-3.5 py-2.5 soft-surface [--tint:var(--color-warning)]';
 
 /**
  * The member's message is in and nobody has started on it. Quiet at first ("Chatter is starting…"), then "Still
@@ -182,16 +185,45 @@ export function RecheckCard({ view }: { readonly view: RecheckView }) {
     const now = useNow();
     const retry = useRetryAction();
     const left = Date.parse(view.nextAt) - now;
+    // A real sign-in requirement takes precedence over inconsistent availability metadata.
+    const availability = view.aiToolId === null ? view.availability : undefined;
     const title =
-        view.agentName === null ? m.chat_recheck_title_unnamed() : m.chat_recheck_title({ name: view.agentName });
+        availability !== undefined
+            ? m.chat_recheck_waiting_tool()
+            : view.agentName === null
+              ? m.chat_recheck_title_unnamed()
+              : m.chat_recheck_title({ name: view.agentName });
     return (
         // Not a live region: the countdown would be read out every second.
-        <section aria-label={title} className={ERROR_SURFACE}>
+        <section aria-label={title} className={availability === undefined ? ERROR_SURFACE : RECHECK_SURFACE}>
             <div className="flex items-center gap-2">
-                <StatusDot tone="trouble" />
+                {availability === undefined ? (
+                    <StatusDot tone="trouble" />
+                ) : (
+                    <Clock aria-hidden className="size-4 text-warning" />
+                )}
                 <span className="text-sm font-medium">{title}</span>
             </div>
-            <p className="text-sm break-words text-text-muted">{chatSystemCopy(view.cause)}</p>
+            {availability === undefined ? (
+                <p className="text-sm break-words text-text-muted">{chatSystemCopy(view.cause)}</p>
+            ) : (
+                <>
+                    <p className="text-sm break-words text-text-muted">
+                        {availability.toolName === undefined
+                            ? availabilityLabel(availability.kind)
+                            : m.chat_recheck_tool_reason({
+                                  name: availability.toolName,
+                                  reason: availabilityLabel(availability.kind),
+                              })}
+                    </p>
+                    <p className="text-sm text-text-muted">{m.chat_recheck_waiting_saved()}</p>
+                    {availability.kind === 'budget' ? (
+                        <p className="text-sm text-text-muted">{m.harness_availability_budget_help()}</p>
+                    ) : null}
+                    <AvailabilityRecheckTime at={availability.recheckAt ?? view.nextAt} />
+                    <Details>{chatSystemCopy(view.cause)}</Details>
+                </>
+            )}
             {view.aiToolId === null ? null : <SignInAgain aiToolId={view.aiToolId} />}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="meta">

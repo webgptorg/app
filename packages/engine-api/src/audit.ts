@@ -57,6 +57,7 @@ export const AUDIT_ACTIONS = [
     'settings.dashboard-attention',
     /** `updates@1`: a member ran the UI update check early; the check's own outcome is in `GET /security`. */
     'updates.ui-check',
+    'updates.engine-prioritize',
     'wallet.record.save',
     'wallet.record.update',
     'wallet.record.delete',

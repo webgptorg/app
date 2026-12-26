@@ -83,6 +83,19 @@ describe('parseLiveClientMessage', () => {
         expect(parseLiveClientMessage(padded)).toEqual({ kind: 'invalid', reason: 'too-large' });
     });
 
+    it('negotiates clipboard only in v3 and strictly validates the frame, id and action', () => {
+        const paste = { type: 'clipboard', action: 'paste', id: 1, frame: 2, text: 'Příliš žluťoučký\n😀' };
+        expect(parseLiveClientMessage(json(paste), 1).kind).toBe('invalid');
+        expect(parseLiveClientMessage(json(paste), 2).kind).toBe('invalid');
+        expect(parseLiveClientMessage(json(paste), 3)).toEqual({ kind: 'ok', message: paste });
+        expect(parseLiveClientMessage(json({ ...paste, action: 'copy' }), 3).kind).toBe('invalid');
+        expect(parseLiveClientMessage(json({ ...paste, frame: 0 }), 3).kind).toBe('invalid');
+        expect(parseLiveClientMessage(json({ ...paste, id: -1 }), 3).kind).toBe('invalid');
+        expect(parseLiveClientMessage(json({ ...paste, text: '😀'.repeat(4096) }), 3).kind).toBe('invalid');
+        const result = { type: 'clipboard-result', id: 1, status: 'ok', text: paste.text };
+        expect(readLiveEngineMessage(json(result))).toEqual(result);
+    });
+
     it('validates input against the negotiated version, never silently downgrading an input', () => {
         const oldInput = { type: 'input', event: pointer };
         const newInput = { type: 'input', frame: 1, event: { ...pointer, buttons: 1 } };
@@ -170,7 +183,8 @@ describe('agreeLiveChannelVersion', () => {
     it('picks the highest shared version, or none', () => {
         expect(agreeLiveChannelVersion([1, 7])).toBe(1);
         expect(agreeLiveChannelVersion([1, 5, 2])).toBe(2);
-        expect(agreeLiveChannelVersion([3])).toBeNull();
+        expect(agreeLiveChannelVersion([1, 2, 3])).toBe(3);
+        expect(agreeLiveChannelVersion([4])).toBeNull();
     });
 });
 

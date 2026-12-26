@@ -9,6 +9,7 @@ import {
     ChatId,
     Cursor,
     FileId,
+    HarnessAvailability,
     MemberId,
     MessageId,
     PageQuery,
@@ -203,6 +204,8 @@ export const ChatRecheck = z.strictObject({
      * offer "Sign in again"; `null` for any other failure and from engines without `ai-tools@1` (since 2026-11-24).
      */
     aiToolId: AiToolId.nullable().default(null),
+    /** A deferred reply waiting for an available harness, rather than a failure requiring the member. */
+    availability: HarnessAvailability.optional(),
 });
 export type ChatRecheck = z.infer<typeof ChatRecheck>;
 

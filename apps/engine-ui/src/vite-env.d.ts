@@ -1,6 +1,8 @@
 declare global {
     /** The release version (`package.json`, or the dry-run version `pack` sets), replaced at build time. */
     const __PTBK_UI_VERSION__: string;
+    /** Source commit pinned by pack, null in an ordinary development build. */
+    const __PTBK_UI_COMMIT__: string | null;
 
     interface ImportMetaEnv {
         /** `memory` swaps in the in-memory engine API client; honoured by the dev server only. */

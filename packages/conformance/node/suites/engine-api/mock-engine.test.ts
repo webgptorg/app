@@ -21,12 +21,11 @@ const MOCK_SKIPS = {
     'engine-api.me.own-passkeys': 'skip: the member has no passkey to revoke (listing passed)',
 };
 
-/** With `MOCK_VOICE=enabled` the mock advertises every capability this contract defines. */
-const WITH_VOICE = {
-    ...MOCK_SKIPS,
-    'engine-api.capabilities.unadvertised-404':
-        'skip: the engine advertises every optional route this contract defines',
-};
+/**
+ * With `MOCK_VOICE=enabled` the mock advertises every capability it implements. It does not implement
+ * `ai-tool-management@1`, so those routes must answer 404 and `unadvertised-404` runs instead of skipping.
+ */
+const WITH_VOICE = MOCK_SKIPS;
 
 /**
  * Without voice and the live browser their checks skip, and their routes are the unadvertised ones that must answer
@@ -67,7 +66,8 @@ async function runAgainstMock(
         command: mockEngineCommand(
             `MOCK_SCENARIO=small-team MOCK_SEED=1 MOCK_VOICE=${voice} ` +
                 'MOCK_CAPABILITIES=runs,tasks,files,chat-attachments,triggers,integrations,test-chat,access-requests,file-scanning,' +
-                'members,member-profile,api-tokens,audit,book-editor,agent-management,onboarding,wallet,ai-tools,updates,notifications,project-brief',
+                'members,member-profile,api-tokens,audit,book-editor,agent-management,onboarding,wallet,ai-tools,updates,' +
+                'engine-update-priority,engine-update-manual,notifications,project-brief,scheduler-status',
         ),
         suites: [ENGINE_API_PLATFORM_SUITE],
         targets,

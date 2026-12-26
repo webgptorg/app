@@ -3,7 +3,7 @@ import { useQueryErrorResetBoundary } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import type { ErrorComponentProps } from '@tanstack/react-router';
 import { Compass, LockKeyhole, LogIn, SearchX } from 'lucide-react';
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import type { ReactNode } from 'react';
 
 import { useStepUp } from '../features/step-up/step-up';
@@ -13,6 +13,10 @@ import { classifyApiError, isUnauthenticated } from './api-errors';
 import { useBrowser } from './browser-context';
 import { signInUrl } from './sign-in-redirect';
 import { Link } from './link';
+
+const OnboardingHandoffReconnect = lazy(async () => ({
+    default: (await import('../features/onboarding/onboarding-handoff')).OnboardingHandoffReconnect,
+}));
 
 /**
  * The router's error component: an access decision or a refusal by the engine reads as an explanation, anything else
@@ -101,7 +105,7 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
         );
     }
 
-    return (
+    const fallback = (
         <div className="py-8">
             <h1 className="sr-only">{m.error_title()}</h1>
             <ErrorState
@@ -114,6 +118,13 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
                 }}
             />
         </div>
+    );
+    return router.state.location.pathname === '/onboarding' ? (
+        <Suspense fallback={<RoutePending />}>
+            <OnboardingHandoffReconnect error={error} reset={reset} fallback={fallback} />
+        </Suspense>
+    ) : (
+        fallback
     );
 }
 

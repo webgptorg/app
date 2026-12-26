@@ -108,7 +108,7 @@ The page shows the code inside the dev install commands and, beside them, the li
 
 **First, watch the mock engine do it.** `bun run dev:link <code>` (or `bun run dev:link '<link URL>'`) registers the stack's mock engine and starts it. It turns online after its first heartbeat (every 15 s in this stack); "Open" goes to `https://<engineId>.engine.test/` through relay-a. That is the behaviour your engine must reproduce. `bun run dev:stack reset` starts over with a new dashboard database and a new mock engine.
 
-**Or let the stack build and run your engine.** `bun run dev:stack up --no-system --engine real` builds your conformance build from a checkout of this repository's engine (branch `reborn/2026-10`, `PTBK_ENGINE_DIR`, default `../promptbook` next to the platform checkout) and runs it in place of the mock. Everything below is set up for you, including the release your conformance build installs:
+**Or let the stack build and run your engine.** `bun run dev:stack up --no-system --engine real` builds your conformance build from a checkout of this repository's engine (branch `main`, `PTBK_ENGINE_DIR`, default `../promptbook` next to the platform checkout) and runs it in place of the mock. Everything below is set up for you, including the release your conformance build installs:
 
 ```sh
 cd "$PLATFORM_DIR"

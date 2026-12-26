@@ -1037,6 +1037,8 @@
   "notification_org_unnamed": "your organization",
   "notification_project_status_label": "Project offline and back online",
   "notification_project_offline_line": "{project} is offline since {since}",
+  "notification_digest_offline": "Projects offline ({count}) · {org}",
+  "notification_digest_recovered": "Projects back online ({count}) · {org}",
   "notification_project_offline_subject": "Your project {project} is offline",
   "notification_project_offline_detail": "We have not heard from it since {since}. Check that its server is running and connected to the internet. We let you know when it is back online.",
   "notification_project_back_online_line": "{project} is back online",

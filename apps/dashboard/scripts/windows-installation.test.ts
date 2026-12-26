@@ -5,6 +5,7 @@ import {
     mkdirSync,
     mkdtempSync,
     readFileSync,
+    readlinkSync,
     readdirSync,
     rmSync,
     symlinkSync,
@@ -25,6 +26,8 @@ const version = TEST_ENGINE_INSTALLATION.version;
 const option = installationOptions(TEST_ENGINE_INSTALLATION, link).find((item) => item.kind === 'command');
 if (!option) throw new Error('missing Windows command');
 const command = option.commands.powershell;
+const gitBashCommand = option.commands.gitBash;
+if (!gitBashCommand) throw new Error('missing Windows Git Bash command');
 const shell = process.env['PTBK_TEST_PWSH'] ?? (process.platform === 'win32' ? 'powershell.exe' : 'pwsh');
 const available = spawnSync(shell, ['-NoProfile', '-Command', '$PSVersionTable.PSVersion.ToString()']).status === 0;
 const directories: string[] = [];
@@ -71,6 +74,7 @@ function Get-Command { param($Name, $CommandType, $ErrorAction)
     }
 }
 function New-Object { param($TypeName)
+    if ($TypeName -eq 'Diagnostics.ProcessStartInfo') { return [Diagnostics.ProcessStartInfo]::new() }
     if ($TypeName -ne 'System.Net.WebClient') { throw "unexpected client: $TypeName" }
     $client = [pscustomobject]@{}
     $client | Add-Member ScriptMethod DownloadFile { param($Uri, $OutFile)
@@ -84,6 +88,19 @@ function New-Object { param($TypeName)
 function Start-Process { throw 'unexpected installer process' }
 `;
 
+// Portable PowerShell uses the same process boundary as Windows. The fixture emulates only cmd's mklink primitive.
+const cmdFixture = `#!/bin/sh
+[ "$1 $2 $3 $4" = '/d /v:off /s /c' ] || exit 83
+shift 4
+case "$*" in
+    'mklink /J node %PTBK_LAUNCHER_JUNCTION_TARGET%') entry=node ;;
+    'mklink /J cli %PTBK_LAUNCHER_JUNCTION_TARGET%') entry=cli ;;
+    *) exit 84 ;;
+esac
+test -d "$PTBK_LAUNCHER_JUNCTION_TARGET" || exit 85
+exec ln -s -- "$PTBK_LAUNCHER_JUNCTION_TARGET" "$entry"
+`;
+
 function fixture() {
     const dir = mkdtempSync(join(tmpdir(), 'ptbk-win-'));
     directories.push(dir);
@@ -94,7 +111,11 @@ function fixture() {
     mkdirSync(dirname(npm), { recursive: true });
     mkdirSync(cwd);
     if (process.platform === 'win32') copyFileSync(process.execPath, node);
-    else symlinkSync(process.execPath, node);
+    else {
+        symlinkSync(process.execPath, node);
+        mkdirSync(join(dir, 'System32'));
+        writeFileSync(join(dir, 'System32', 'cmd.exe'), cmdFixture, { mode: 0o755 });
+    }
     writeFileSync(npm, npmFixture);
     const cli = join(dir, 'fixture-cli.js');
     writeFileSync(cli, cliFixture);
@@ -125,6 +146,7 @@ try { ${line} } finally {
                 timeout: 30_000,
                 env: {
                     ...process.env,
+                    ...(process.platform === 'win32' ? {} : { SystemRoot: dir }),
                     LOCALAPPDATA: local,
                     PROCESSOR_ARCHITEW6432: '',
                     PROCESSOR_ARCHITECTURE: 'AMD64',
@@ -151,13 +173,14 @@ try { ${line} } finally {
 
 describe('the copied Windows PowerShell command', { timeout: 60_000 }, () => {
     it('is one short line', () => {
-        expect(command).toBe(`$env:PTBK_LINK='${code}'; irm ${origin}/install.ps1 | iex`);
+        expect(command).toBe(`$env:PTBK_LINK='${code}'; irm '${origin}/install.ps1' | iex`);
     });
 
     it.skipIf(!available)('installs the exact private package once and hands each link to the verified CLI', () => {
         const f = fixture();
-        for (let i = 0; i < 2; i++) {
-            const result = f.run();
+        for (const overrides of [{}, { MISSING_NODE: '1' }]) {
+            // The second shell cannot discover the original Node on PATH, but keeps the verified shared target.
+            const result = f.run(overrides);
             expect(result.status, result.stderr).toBe(0);
         }
         const args: unknown = JSON.parse(readFileSync(f.installs, 'utf8').trim());
@@ -180,6 +203,18 @@ describe('the copied Windows PowerShell command', { timeout: 60_000 }, () => {
         ).toEqual(Array(2).fill({ args: ['init', '--prepare-only', '--link-stdin'], stdin: link }));
         expect(existsSync(f.downloads)).toBe(false);
         expect(existsSync(join(f.root, 'bin', 'ptbk.cmd'))).toBe(true);
+        expect(existsSync(join(f.root, 'bin', 'ptbk'))).toBe(true);
+        const selection = readFileSync(join(f.root, 'bin', 'ptbk-target'), 'utf8').trim();
+        expect(selection).toMatch(/^[a-f0-9]{64}$/u);
+        expect(readlinkSync(join(f.root, 'launchers', selection, 'cli'))).toBe(join(f.root, 'cli', version));
+        if (process.platform !== 'win32') {
+            const result = spawnSync('bash', [join(f.root, 'bin', 'ptbk'), '--version'], {
+                encoding: 'utf8',
+                env: { ...process.env, REPORTED_VERSION: version, VERSION_STATUS: '0' },
+            });
+            expect(result.status, result.stderr).toBe(0);
+            expect(result.stdout.trim()).toBe(version);
+        }
         expect(readdirSync(f.cwd)).toEqual([]);
     });
 
@@ -205,6 +240,7 @@ describe('the copied Windows PowerShell command', { timeout: 60_000 }, () => {
             const original = join(cliRoot, version, entry);
             const retry = join(cliRoot, `${version}.retry`, entry);
             const launcher = join(f.root, 'bin', 'ptbk.cmd');
+            const selectionFile = join(f.root, 'bin', 'ptbk-target');
             const updatedCli = "console.log('99.0.0');";
             mkdirSync(dirname(original), { recursive: true });
             writeFileSync(original, updatedCli);
@@ -212,7 +248,10 @@ describe('the copied Windows PowerShell command', { timeout: 60_000 }, () => {
             const first = f.run();
             expect(first.status, first.stderr).toBe(0);
             const previousLauncher = readFileSync(launcher, 'utf8');
-            expect(previousLauncher).toContain(`\\cli\\${version}.retry\\`);
+            const previousSelection = readFileSync(selectionFile, 'utf8');
+            expect(readlinkSync(join(f.root, 'launchers', previousSelection.trim(), 'cli'))).toBe(
+                join(cliRoot, `${version}.retry`),
+            );
             writeFileSync(retry, updatedCli);
 
             const failed = f.run({ INSTALL_STATUS: '7' });
@@ -220,6 +259,7 @@ describe('the copied Windows PowerShell command', { timeout: 60_000 }, () => {
             expect(failed.stderr).toContain('npm could not install');
             expect(readFileSync(retry, 'utf8')).toBe(updatedCli);
             expect(readFileSync(launcher, 'utf8')).toBe(previousLauncher);
+            expect(readFileSync(selectionFile, 'utf8')).toBe(previousSelection);
 
             const repaired = f.run();
             expect(repaired.status, repaired.stderr).toBe(0);
@@ -227,6 +267,7 @@ describe('the copied Windows PowerShell command', { timeout: 60_000 }, () => {
             expect(readFileSync(original, 'utf8')).toBe(updatedCli);
             expect(readFileSync(retry, 'utf8')).toBe(cliFixture);
             expect(readFileSync(launcher, 'utf8')).toBe(previousLauncher);
+            expect(readFileSync(selectionFile, 'utf8')).toBe(previousSelection);
             expect(readFileSync(f.pairs, 'utf8').trim().split('\n')).toHaveLength(2);
         },
     );
@@ -285,3 +326,25 @@ describe('the copied Windows PowerShell command', { timeout: 60_000 }, () => {
         expect(existsSync(f.pairs)).toBe(false);
     });
 });
+
+it.skipIf(process.platform === 'win32')(
+    'hands Git Bash setup off to the same Windows installer without passing the pairing code in argv',
+    () => {
+        const dir = mkdtempSync(join(tmpdir(), 'ptbk-git-bash-'));
+        directories.push(dir);
+        writeFileSync(join(dir, 'powershell.exe'), '#!/bin/sh\nprintf "%s\\n" "$PTBK_LINK" "$@"\nexit 17\n', {
+            mode: 0o755,
+        });
+        const result = spawnSync('bash', ['-c', gitBashCommand], {
+            encoding: 'utf8',
+            env: { ...process.env, PATH: `${dir}:${process.env['PATH'] ?? ''}` },
+        });
+        expect(result.status, result.stderr).toBe(17);
+        expect(result.stdout.trim().split('\n')).toEqual([
+            code,
+            '-NoProfile',
+            '-Command',
+            `iex (irm '${origin}/install.ps1' -ErrorAction Stop)`,
+        ]);
+    },
+);

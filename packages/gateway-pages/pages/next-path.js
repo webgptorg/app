@@ -7,7 +7,7 @@ const MAX_NEXT_PATH_LENGTH = 2048;
 
 const BASE = 'https://gateway.invalid';
 /** The engine-owned paths (ENGINE_RESERVED_PATHS); a `next` into them would bounce back into the gateway. */
-const RESERVED_PREFIXES = ['/api/', '/auth/', '/setup', '/.well-known/'];
+const RESERVED_PREFIXES = ['/api/', '/auth/', '/setup', '/.well-known/', '/manifest.webmanifest', '/pwa/'];
 
 /**
  * Whether `next` is a path on this origin that is safe to navigate to after sign-in, setup or step-up.

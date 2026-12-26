@@ -417,6 +417,8 @@ export interface EngineApiClient {
      * it is `working` or its login waits. A key goes in `answerSignIn` only, and comes back nowhere.
      */
     readonly aiTools: {
+        inventory(signal: AbortSignal): Result<'listManagedAiTools'>;
+        manage(body: Body<'manageAiTool'>, signal: AbortSignal): Result<'manageAiTool'>;
         list(signal: AbortSignal): Result<'listAiTools'>;
         get(aiToolId: Param<'getAiTool', 'aiToolId'>, signal: AbortSignal): Result<'getAiTool'>;
         check(aiToolId: Param<'checkAiTool', 'aiToolId'>, signal: AbortSignal): Result<'checkAiTool'>;
@@ -447,8 +449,19 @@ export interface EngineApiClient {
     readonly activity: {
         list(query: Query<'listActivity'>, signal: AbortSignal): Result<'listActivity'>;
     };
+    readonly projectIntegrations: {
+        get(signal: AbortSignal): Result<'getProjectIntegrations'>;
+        manage(body: Body<'manageProjectIntegrations'>, signal: AbortSignal): Result<'manageProjectIntegrations'>;
+    };
+    readonly externalActivity: {
+        list(query: Query<'listExternalActivity'>, signal: AbortSignal): Result<'listExternalActivity'>;
+        detail(path: string, signal: AbortSignal): Result<'getExternalAction'>;
+    };
     readonly security: {
         get(signal: AbortSignal): Result<'getSecurityOverview'>;
+    };
+    readonly schedulerStatus: {
+        get(signal: AbortSignal): Result<'getSchedulerStatus'>;
     };
     /** `project-brief@1`: the same project-wide status and actions as the Console. */
     readonly projectBrief: {
@@ -457,9 +470,11 @@ export interface EngineApiClient {
         discuss(body: Body<'discussProjectBrief'>, signal: AbortSignal): Result<'discussProjectBrief'>;
     };
 
-    /** `updates@1`: the UI loader's normal check, run now; its result, or why it did not run. */
+    /** `updates@1` checks for the app bundle; `engine-update-priority@1` prioritizes a queued engine release. */
     readonly updates: {
         checkUi(signal: AbortSignal): Result<'checkForUiUpdate'>;
+        prioritizeEngine(version: string, signal: AbortSignal): Result<'prioritizeEngineUpdate'>;
+        requestEngine(version: string, signal: AbortSignal): Result<'requestEngineUpdate'>;
     };
     /** `notifications@1`: the caller's own inbox. */
     readonly notifications: {
@@ -664,6 +679,8 @@ export function createEngineApiClient(transport: EngineApiTransport): EngineApiC
                 call(R.speakChatMessage, { params: { chatId, messageId }, body }, signal),
         },
         aiTools: {
+            inventory: (signal) => call(R.listManagedAiTools, {}, signal),
+            manage: (body, signal) => call(R.manageAiTool, { body }, signal),
             list: (signal) => call(R.listAiTools, {}, signal),
             get: (aiToolId, signal) => call(R.getAiTool, { params: { aiToolId } }, signal),
             check: (aiToolId, signal) => call(R.checkAiTool, { params: { aiToolId } }, signal),
@@ -679,13 +696,26 @@ export function createEngineApiClient(transport: EngineApiTransport): EngineApiC
         activity: {
             list: (query, signal) => call(R.listActivity, { query }, signal),
         },
+        projectIntegrations: {
+            get: (signal) => call(R.getProjectIntegrations, {}, signal),
+            manage: (body, signal) => call(R.manageProjectIntegrations, { body }, signal),
+        },
+        externalActivity: {
+            list: (query, signal) => call(R.listExternalActivity, { query }, signal),
+            detail: (path, signal) => call(R.getExternalAction, { query: { path } }, signal),
+        },
         security: { get: (signal) => call(R.getSecurityOverview, {}, signal) },
+        schedulerStatus: { get: (signal) => call(R.getSchedulerStatus, {}, signal) },
         projectBrief: {
             get: (signal) => call(R.getProjectBrief, {}, signal),
             refresh: (signal) => call(R.refreshProjectBrief, {}, signal),
             discuss: (body, signal) => call(R.discussProjectBrief, { body }, signal),
         },
-        updates: { checkUi: (signal) => call(R.checkForUiUpdate, {}, signal) },
+        updates: {
+            checkUi: (signal) => call(R.checkForUiUpdate, {}, signal),
+            prioritizeEngine: (version, signal) => call(R.prioritizeEngineUpdate, { body: { version } }, signal),
+            requestEngine: (version, signal) => call(R.requestEngineUpdate, { body: { version } }, signal),
+        },
         notifications: {
             list: (query, signal) => call(R.listMyNotifications, { query }, signal),
             counts: (signal) => call(R.getMyNotificationCounts, {}, signal),

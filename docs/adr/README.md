@@ -30,3 +30,4 @@ One file per decision. Copy [0000-template.md](0000-template.md), take the next 
 | [0027](0027-notifications.md)                     | Notifications: one system, in-app and email, counts only from engines | Accepted |
 | [0028](0028-clean-removal.md)                     | One "Remove project", an engine that knows, and a signed unlink       | Accepted |
 | [0030](0030-user-feedback.md)                     | Feedback with screenshots, sent from the browser to support           | Accepted |
+| [0031](0031-automatic-staging-ui.md)              | Automatic signed UI releases for staging                              | Proposed |

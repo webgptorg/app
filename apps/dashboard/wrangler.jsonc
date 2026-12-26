@@ -153,7 +153,7 @@
                         "docsAnchor": "pairing-with-app",
                     },
                 ],
-                "INSTALL_GUIDE_URL": "https://github.com/webgptorg/promptbook/blob/reborn/2026-10/specs/app/connection.md",
+                "INSTALL_GUIDE_URL": "https://github.com/webgptorg/promptbook/blob/main/specs/app/connection.md",
                 // Licences are read from the website by the owners' addresses and shown, while billing stays off
                 // (website-licensing.md); needs the PROMPTBOOK_APP_LICENSE_SECRET Worker secret, else it refuses to start.
                 "ADAPTERS": { "email": "cloudflare", "billing": "off", "rateLimit": "workers", "licenses": "website" },
