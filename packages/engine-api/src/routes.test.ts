@@ -84,9 +84,11 @@ const CAPABILITY_BY_PATH = [
     ['/ai-tools', KNOWN_CAPABILITIES.aiTools],
     ['/ai-tool-management', KNOWN_CAPABILITIES.aiToolManagement],
     ['/updates/ui', KNOWN_CAPABILITIES.updates],
-    ['/updates/engine', KNOWN_CAPABILITIES.engineUpdatePriority],
+    ['/updates/engine/prioritize', KNOWN_CAPABILITIES.engineUpdatePriority],
+    ['/updates/engine/install', KNOWN_CAPABILITIES.engineUpdateManual],
     ['/scheduler-status', KNOWN_CAPABILITIES.schedulerStatus],
     ['/project-brief', KNOWN_CAPABILITIES.projectBrief],
+    ['/project-integrations', KNOWN_CAPABILITIES.projectIntegrations],
     ['/external-activity', KNOWN_CAPABILITIES.externalActivity],
     ['/me/notifications', KNOWN_CAPABILITIES.notifications],
     ['/me/profile', KNOWN_CAPABILITIES.memberProfile],
@@ -192,6 +194,7 @@ describe('ENGINE_API_ROUTES', () => {
 
     it('requires step-up for the update policy, API token creation, passkey revocation and Wallet login writes', () => {
         expect(ENGINE_API_ROUTES.setUpdatePolicy.stepUp).toBe(true);
+        expect(ENGINE_API_ROUTES.requestEngineUpdate.stepUp).toBe(true);
         expect(ENGINE_API_ROUTES.createApiToken.stepUp).toBe(true);
         expect(ENGINE_API_ROUTES.revokePasskey.stepUp).toBe(true);
         for (const route of [
@@ -225,7 +228,12 @@ describe('capability routes', () => {
         // These capabilities extend existing routes without adding any of their own.
         expect([...covered].sort()).toEqual(
             [...Object.values(KNOWN_CAPABILITIES), ...Object.values(RESERVED_CAPABILITIES)]
-                .filter((ref) => ref !== KNOWN_CAPABILITIES.fileScanning && ref !== RESERVED_CAPABILITIES.liveVideo)
+                .filter(
+                    (ref) =>
+                        ref !== KNOWN_CAPABILITIES.fileScanning &&
+                        ref !== KNOWN_CAPABILITIES.externalActivityCards &&
+                        ref !== RESERVED_CAPABILITIES.liveVideo,
+                )
                 .map(({ id }) => id)
                 .sort(),
         );
@@ -268,6 +276,7 @@ describe('capability routes', () => {
         const takesCredential: readonly RouteDefinition[] = [
             ...walletWrites,
             ENGINE_API_ROUTES.answerOnboarding,
+            ENGINE_API_ROUTES.manageProjectIntegrations,
             ENGINE_API_ROUTES.answerAiToolSignIn,
         ];
         for (const route of capabilityRoutes.filter((candidate) => candidate.id !== 'createApiToken')) {
@@ -276,6 +285,8 @@ describe('capability routes', () => {
         }
         for (const route of walletWrites) expect(requestCredentialKeys(route).sort()).toEqual(['password', 'value']);
         expect(requestCredentialKeys(ENGINE_API_ROUTES.answerOnboarding)).toEqual(['value']);
+        expect(requestCredentialKeys(ENGINE_API_ROUTES.manageProjectIntegrations)).toEqual(['value']);
+        expect(ENGINE_API_ROUTES.manageProjectIntegrations.stepUp).toBe(true);
         expect(requestCredentialKeys(ENGINE_API_ROUTES.answerAiToolSignIn)).toEqual(['value']);
     });
 

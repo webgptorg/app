@@ -23,13 +23,13 @@ export type ExternalActivitySearch = z.output<typeof ExternalActivitySearch>;
 
 export const EXTERNAL_ACTIVITY_PAGE_SIZE = 50;
 
-export function externalActivityParams(search: ExternalActivitySearch): ExternalActivityQuery {
+export function externalActivityParams(search: ExternalActivitySearch, cards = false): ExternalActivityQuery {
     const { grouping, sort, showAll, outcome, agent, task, batch, offset } = search;
     return {
         grouping,
         sort,
         showAll: showAll ? 'true' : 'false',
-        outcome,
+        outcome: !cards && (outcome === 'planned' || outcome === 'in-progress') ? undefined : outcome,
         agent,
         task,
         batch,

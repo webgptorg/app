@@ -1,4 +1,4 @@
-/** FNV-1a over the version string: the one hash both a version's emoji and its tune come from. */
+/** FNV-1a over the version string: the hash used to derive a version's tune. */
 export function versionHash(text: string): number {
     let hash = 0x811c9dc5;
     for (let i = 0; i < text.length; i += 1) {

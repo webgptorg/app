@@ -12,6 +12,7 @@ import { integrationsFeature } from '../features/integrations/integrations-featu
 import { membersFeature } from '../features/members/members-feature';
 import { notificationsFeature } from '../features/notifications/notifications-feature';
 import { onboardingFeature } from '../features/onboarding/onboarding-feature';
+import { projectIntegrationsFeature } from '../features/project-integrations/project-integrations-feature';
 import { runsFeature } from '../features/runs/runs-feature';
 import { walletFeature } from '../features/wallet/wallet-feature';
 import { securityFeature } from '../features/security/security-feature';
@@ -44,5 +45,6 @@ export const FEATURES: readonly FeatureDefinition[] = [
     auditFeature,
     settingsFeature,
     aiToolsFeature,
+    projectIntegrationsFeature,
     onboardingFeature,
 ];

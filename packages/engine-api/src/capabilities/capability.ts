@@ -90,6 +90,8 @@ export const KNOWN_CAPABILITIES = {
     updates: { id: 'updates', version: 1 },
     /** Prioritizes an eligible engine update independently of the signed UI loader. */
     engineUpdatePriority: { id: 'engine-update-priority', version: 1 },
+    /** Approves and prioritizes one exact engine release under manual policy after passkey step-up. */
+    engineUpdateManual: { id: 'engine-update-manual', version: 1 },
     /**
      * The engine's inbox (ADR 0027): items with their content for each member, unseen counts, and the owner's switch
      * for sending those counts in the heartbeat. Without it the UI shows no inbox and the heartbeat no `attention`.
@@ -99,6 +101,9 @@ export const KNOWN_CAPABILITIES = {
     schedulerStatus: { id: 'scheduler-status', version: 1 },
     projectBrief: { id: 'project-brief', version: 1 },
     externalActivity: { id: 'external-activity', version: 1 },
+    /** Planned cards and separate immutable brief / execution history on the existing routes. */
+    externalActivityCards: { id: 'external-activity-cards', version: 1 },
+    projectIntegrations: { id: 'project-integrations', version: 1 },
 } as const satisfies Readonly<Record<string, CapabilityRef>>;
 
 export type KnownCapability = (typeof KNOWN_CAPABILITIES)[keyof typeof KNOWN_CAPABILITIES];

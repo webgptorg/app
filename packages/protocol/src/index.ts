@@ -16,8 +16,14 @@ export type { KeyOptions, Signer } from './ed25519';
 export { expectedCnameTarget } from './custom-hostname';
 export { defaultHostname, deriveEngineId, engineIdFromDefaultHostname } from './engine-id';
 export type { DefaultHostnameMatch } from './engine-id';
-export { FINGERPRINT_DERIVATION, FINGERPRINT_GRID_SIZE, deriveEngineFingerprint } from './fingerprint';
-export type { EngineFingerprint } from './fingerprint';
+export {
+    FINGERPRINT_DERIVATION,
+    FINGERPRINT_GRID_SIZE,
+    deriveEngineFingerprint,
+    deriveVersionFingerprint,
+    VERSION_FINGERPRINT_DERIVATION,
+} from './fingerprint';
+export type { EngineFingerprint, VersionFingerprintInput } from './fingerprint';
 export {
     ATTENTION_KINDS,
     AttentionKind,

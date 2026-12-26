@@ -114,7 +114,12 @@ export const EXTERNAL_ACTIVITY_HANDLERS: Pick<Handlers, 'listExternalActivity' |
         }
         const cutoff = agent === undefined && task === undefined && batch === undefined && !showAll ? 1 : undefined;
         const visible = rows.filter(
-            (row) => cutoff === undefined || row.totals.unknown > 0 || (row.totals.impact ?? -1) >= cutoff,
+            (row) =>
+                cutoff === undefined ||
+                (row.totals.outcomes['planned'] ?? 0) > 0 ||
+                (row.totals.outcomes['in-progress'] ?? 0) > 0 ||
+                row.totals.unknown > 0 ||
+                (row.totals.impact ?? -1) >= cutoff,
         );
         const score = (row: ExternalActivityRow) =>
             sort === 'smart' ? row.totals.priority : sort === 'impact' ? row.totals.impact : undefined;

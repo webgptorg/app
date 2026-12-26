@@ -17,6 +17,8 @@ import { getRouteApi, useLocation } from '@tanstack/react-router';
 import { Ban, Eye, Globe, KeyRound, Plus, Search, Upload } from 'lucide-react';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 
+import { useAllows } from '../../app/registry/use-visible-features';
+import { PROJECT_INTEGRATIONS } from '../project-integrations/project-integrations-queries';
 import { cx } from '../../app/cx';
 import { ManualSignInButton } from '../browser/manual-sign-in-button';
 import { m } from '../../paraglide/messages';
@@ -43,6 +45,9 @@ const route = getRouteApi('/wallet');
 
 // The dialog brings the form layer, so it loads when first opened rather than with the page.
 const LoginDialog = lazy(() => import('./login-dialog').then((module) => ({ default: module.LoginDialog })));
+const IntegrationAccess = lazy(() =>
+    import('../project-integrations/integration-access').then((module) => ({ default: module.IntegrationAccess })),
+);
 const WalletImportDialog = lazy(() =>
     import('./wallet-import-dialog').then((module) => ({ default: module.WalletImportDialog })),
 );
@@ -341,6 +346,7 @@ type Pending =
  * the login form only and never come back; setup, unlocking and the words for recovery stay on the server.
  */
 export function WalletPage() {
+    const projectAccess = useAllows(PROJECT_INTEGRATIONS);
     const search = route.useSearch();
     const navigate = route.useNavigate();
     const hash = useLocation({ select: (location) => location.hash });
@@ -513,6 +519,11 @@ export function WalletPage() {
                                 </>
                             )}
                         </Section>
+                    ) : null}
+                    {projectAccess ? (
+                        <Suspense fallback={null}>
+                            <IntegrationAccess />
+                        </Suspense>
                     ) : null}
                     <WalletTrust />
                 </>

@@ -55,3 +55,55 @@ describe('external activity page', () => {
         expect(screen.queryByRole('link', { name: 'Activity' })).toBeNull();
     });
 });
+
+describe('planned external activity cards', () => {
+    const cards = [...capabilities, KNOWN_CAPABILITIES.externalActivityCards];
+    const planned = {
+        ...record,
+        summary: {
+            ...record.summary,
+            outcome: 'planned',
+            impact: 0,
+            account: 'sales@example.test',
+            target: 'client@example.test',
+            brief: 'Send a proposal from sales@example.test to client@example.test.',
+        },
+        brief: 'Send a proposal from sales@example.test to client@example.test.',
+        intendedContent: 'Subject: Proposal\nHello client',
+        execution: '',
+    };
+    it('shows low-impact plans, with immutable brief and no invented execution', async () => {
+        const { client } = createInMemoryEngine({ capabilities: cards, seed: { externalActions: [planned] } });
+        const { user } = renderWithProviders({ path: '/activity', engineApi: client });
+        await user.selectOptions(await screen.findByLabelText('Status'), 'planned');
+        await user.click(await screen.findByRole('link', { name: /Send email/ }));
+        const intent = await screen.findByRole('region', { name: 'Intended effect' });
+        expect(within(intent).getByText(planned.brief)).toBeDefined();
+        expect(within(intent).getByText('sales@example.test')).toBeDefined();
+        expect(within(intent).getByText('client@example.test')).toBeDefined();
+        const execution = screen.getByRole('region', { name: 'Execution history' });
+        expect(within(execution).getByText('No execution attempt has been recorded yet.')).toBeDefined();
+        expect(screen.getByText('Planned')).toBeDefined();
+    });
+    it('shows the methods and observed attempts separately from the intended effect', async () => {
+        const done = {
+            ...planned,
+            summary: { ...planned.summary, outcome: 'success', impact: 2 },
+            execution: 'Attempt 1: connector failed\nAttempt 2: browser succeeded',
+        };
+        const { client } = createInMemoryEngine({ capabilities: cards, seed: { externalActions: [done] } });
+        const { user } = renderWithProviders({ path: '/activity', engineApi: client });
+        await user.click(await screen.findByRole('link', { name: /Send email/ }));
+        const intent = await screen.findByRole('region', { name: 'Intended effect' });
+        expect(within(intent).queryByText(/connector failed/)).toBeNull();
+        expect(
+            within(screen.getByRole('region', { name: 'Execution history' })).getByText(/connector failed/),
+        ).toBeDefined();
+    });
+    it('does not send new status filters to an older engine', async () => {
+        const { client } = createInMemoryEngine({ capabilities, seed: { externalActions: [record] } });
+        renderWithProviders({ path: '/activity?outcome=planned', engineApi: client });
+        expect(await screen.findByRole('link', { name: /Send email/ })).toBeDefined();
+        expect(screen.queryByRole('option', { name: 'Planned' })).toBeNull();
+    });
+});

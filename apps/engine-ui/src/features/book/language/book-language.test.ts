@@ -73,6 +73,19 @@ describe('the book language', () => {
         ]);
     });
 
+    it('recognizes project integrations, with the most specific commitment first', () => {
+        expect(highlights('Ada\nUSE docs\nUSE MCP @crm\nSKILL @review\nSKILL MCP @crm @invoice\nUSE REST api')).toEqual(
+            [
+                ['Ada', 'tok-heading'],
+                ['USE', 'tok-keyword'],
+                ['USE MCP', 'tok-keyword'],
+                ['SKILL', 'tok-keyword'],
+                ['SKILL MCP', 'tok-keyword'],
+                ['USE REST', 'tok-keyword'],
+            ],
+        );
+    });
+
     it('ignores keywords that are not upper-case words, so a list cannot inject a pattern', () => {
         const pattern = commitmentPattern(['RULE', '.*', 'a(b', 'Persona']);
 

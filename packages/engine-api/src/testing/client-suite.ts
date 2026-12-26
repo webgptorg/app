@@ -1152,6 +1152,7 @@ export function engineApiClientSuite(makeEngine: MakeEngine): void {
                 { id: 'ai-tools', version: 1 },
                 { id: 'updates', version: 1 },
                 { id: 'engine-update-priority', version: 1 },
+                { id: 'engine-update-manual', version: 1 },
                 { id: 'notifications', version: 1 },
                 { id: 'scheduler-status', version: 1 },
                 { id: 'project-brief', version: 1 },

@@ -55,7 +55,12 @@ function releaseBuildEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 execFileSync(join(APP_DIR, 'node_modules', '.bin', 'vite'), ['build', '--configLoader', 'runner'], {
     cwd: APP_DIR,
     stdio: 'inherit',
-    env: { ...releaseBuildEnv(process.env), SOURCE_DATE_EPOCH: String(sourceDateEpoch), PTBK_UI_VERSION: version },
+    env: {
+        ...releaseBuildEnv(process.env),
+        SOURCE_DATE_EPOCH: String(sourceDateEpoch),
+        PTBK_UI_VERSION: version,
+        PTBK_UI_COMMIT: commit,
+    },
 });
 
 const packed = packBundle({

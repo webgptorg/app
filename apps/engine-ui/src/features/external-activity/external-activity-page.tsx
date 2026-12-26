@@ -1,5 +1,10 @@
-import { ExternalActivityGrouping, ExternalActivityOutcome, ExternalActivitySort } from '@ptbk/engine-api';
-import { Button, EmptyState, ErrorState, Skeleton } from '@ptbk/ui';
+import {
+    ExternalActivityGrouping,
+    ExternalActivityOutcome,
+    ExternalActivitySort,
+    KNOWN_CAPABILITIES,
+} from '@ptbk/engine-api';
+import { Badge, Button, EmptyState, ErrorState, Skeleton } from '@ptbk/ui';
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import { Activity } from 'lucide-react';
@@ -10,7 +15,7 @@ import { useAllows } from '../../app/registry/use-visible-features';
 import { m } from '../../paraglide/messages';
 import { Page } from '../shell/page';
 import { externalActionDetailQueryOptions, externalActivityQueryOptions } from './external-activity-queries';
-import { ExternalActivityRows, impactLabel, outcomeLabel } from './external-activity-rows';
+import { ExternalActivityRows, impactLabel, outcomeLabel, outcomeTone } from './external-activity-rows';
 import { EXTERNAL_ACTIVITY_PAGE_SIZE, externalActivityParams } from './external-activity-search';
 import type { ExternalActivitySearch } from './external-activity-search';
 
@@ -44,7 +49,9 @@ export function ExternalActivityPage() {
 
 function ActivityList({ search }: { readonly search: ExternalActivitySearch }) {
     const navigate = route.useNavigate();
-    const query = useQuery(externalActivityQueryOptions(useEngineApi(), externalActivityParams(search)));
+    const cards = useAllows({ capability: KNOWN_CAPABILITIES.externalActivityCards });
+    const params = externalActivityParams(search, cards);
+    const query = useQuery(externalActivityQueryOptions(useEngineApi(), params));
     const change = (patch: Partial<ExternalActivitySearch>) => {
         void navigate({ search: (previous) => ({ ...previous, offset: undefined, ...patch }) });
     };
@@ -91,7 +98,7 @@ function ActivityList({ search }: { readonly search: ExternalActivitySearch }) {
                     {m.external_outcome()}
                     <select
                         className={SELECT}
-                        value={search.outcome ?? ''}
+                        value={params.outcome ?? ''}
                         onChange={(event) => {
                             change({
                                 outcome:
@@ -102,11 +109,13 @@ function ActivityList({ search }: { readonly search: ExternalActivitySearch }) {
                         }}
                     >
                         <option value="">{m.activity_area_all()}</option>
-                        {ExternalActivityOutcome.options.map((outcome) => (
-                            <option key={outcome} value={outcome}>
-                                {outcomeLabel(outcome)}
-                            </option>
-                        ))}
+                        {ExternalActivityOutcome.options
+                            .filter((outcome) => cards || (outcome !== 'planned' && outcome !== 'in-progress'))
+                            .map((outcome) => (
+                                <option key={outcome} value={outcome}>
+                                    {outcomeLabel(outcome)}
+                                </option>
+                            ))}
                     </select>
                 </label>
                 <label className="flex min-h-9 items-center gap-2 text-sm">
@@ -232,13 +241,52 @@ function ActionDetail({ search, path }: { readonly search: ExternalActivitySearc
                 <Skeleton shape="block" className="h-40 w-full" />
             ) : (
                 <div className="flex min-w-0 flex-col gap-4">
-                    <h2 className="break-words text-lg font-semibold">{data.summary.operation}</h2>
+                    <div className="flex flex-wrap items-center gap-3">
+                        <h2 className="break-words text-lg font-semibold">{data.summary.operation}</h2>
+                        <Badge tone={outcomeTone(data.summary.outcome)}>{outcomeLabel(data.summary.outcome)}</Badge>
+                    </div>
+                    <section
+                        className="flex min-w-0 flex-col gap-3 rounded-control border border-hairline p-4"
+                        aria-label={m.external_intent()}
+                    >
+                        <h3 className="text-sm font-semibold">{m.external_intent()}</h3>
+                        {data.brief === undefined ? (
+                            <p className="text-sm text-text-muted">{m.external_legacy_brief()}</p>
+                        ) : (
+                            <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm">{data.brief}</p>
+                        )}
+                        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+                            {data.summary.service === undefined ? null : (
+                                <>
+                                    <dt className="text-text-muted">{m.external_destination()}</dt>
+                                    <dd className="break-words">{data.summary.service}</dd>
+                                </>
+                            )}
+                            {data.summary.account === undefined ? null : (
+                                <>
+                                    <dt className="text-text-muted">{m.external_account()}</dt>
+                                    <dd className="break-words">{data.summary.account}</dd>
+                                </>
+                            )}
+                            {data.summary.target === undefined ? null : (
+                                <>
+                                    <dt className="text-text-muted">{m.external_target()}</dt>
+                                    <dd className="break-words">{data.summary.target}</dd>
+                                </>
+                            )}
+                        </dl>
+                        {data.intendedContent === undefined ? null : (
+                            <div className="flex flex-col gap-1">
+                                <h4 className="text-xs font-medium text-text-muted">{m.external_intended_content()}</h4>
+                                <pre className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm">
+                                    {data.intendedContent}
+                                </pre>
+                            </div>
+                        )}
+                    </section>
                     <p className="break-words text-sm text-text-muted">
                         {[
-                            data.summary.service,
-                            data.summary.target,
                             data.summary.agent,
-                            outcomeLabel(data.summary.outcome),
                             data.summary.impact === undefined
                                 ? m.external_impact_unknown()
                                 : m.external_impact_label({ value: String(data.summary.impact) }),
@@ -267,9 +315,30 @@ function ActionDetail({ search, path }: { readonly search: ExternalActivitySearc
                             <strong>{m.external_impact_reason()}</strong> {data.impactReason}
                         </p>
                     )}
-                    <pre className="max-w-full whitespace-pre-wrap [overflow-wrap:anywhere] rounded-control border border-hairline p-4 text-sm">
-                        {data.content}
-                    </pre>
+                    {data.brief === undefined && data.execution === undefined ? null : (
+                        <section className="flex min-w-0 flex-col gap-2" aria-label={m.external_execution()}>
+                            <h3 className="text-sm font-semibold">{m.external_execution()}</h3>
+                            {data.execution ? (
+                                <pre className="max-w-full whitespace-pre-wrap [overflow-wrap:anywhere] rounded-control border border-hairline p-3 text-xs">
+                                    {data.execution}
+                                </pre>
+                            ) : (
+                                <p className="text-sm text-text-muted">{m.external_execution_empty()}</p>
+                            )}
+                        </section>
+                    )}
+                    {data.brief === undefined ? (
+                        <pre className="max-w-full whitespace-pre-wrap [overflow-wrap:anywhere] rounded-control border border-hairline p-4 text-sm">
+                            {data.content}
+                        </pre>
+                    ) : (
+                        <details className="min-w-0 text-sm">
+                            <summary className="cursor-pointer text-text-muted">{m.external_raw_record()}</summary>
+                            <pre className="mt-2 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere] rounded-control border border-hairline p-4 text-xs">
+                                {data.content}
+                            </pre>
+                        </details>
+                    )}
                 </div>
             )}
         </>

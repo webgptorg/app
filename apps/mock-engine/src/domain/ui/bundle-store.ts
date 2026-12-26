@@ -11,6 +11,8 @@ export interface InstalledBundle {
     readonly logIndex: number;
     /** The verified manifest: the only list of files that are ever served. */
     readonly manifest: UiBundleManifest;
+    readonly publishedAt?: string | undefined;
+    readonly installedAt?: string | undefined;
 }
 
 /** An unpacked bundle that is not served yet; `files` were read back from where they will be served from. */

@@ -115,3 +115,39 @@ describe('external-activity@1', () => {
         });
     });
 });
+
+describe('planned external activity cards', () => {
+    it('exposes an immutable brief separately from execution and does not hide low-impact plans', async () => {
+        const path = 'actions/letter/planned.md';
+        const summary = {
+            path,
+            task: 'letter',
+            operation: 'Send email',
+            service: 'Mail',
+            account: 'sales@example.test',
+            target: 'client@example.test',
+            outcome: 'planned',
+            impact: 0,
+            brief: 'Send a proposal to the client.',
+            attempts: 0,
+        };
+        const card = {
+            summary,
+            brief: summary.brief,
+            intendedContent: 'Subject: Proposal',
+            execution: '',
+            content: '# Plan',
+            links: {},
+            methodology: [],
+        };
+        const { client } = createInMemoryEngine({
+            capabilities: [...capabilities, KNOWN_CAPABILITIES.externalActivityCards],
+            seed: { externalActions: [card] },
+        });
+        expect(await client.externalActivity.list({ outcome: 'planned' }, signal())).toMatchObject({
+            kind: 'ok',
+            data: { rows: [{ action: summary }] },
+        });
+        expect(await client.externalActivity.detail(path, signal())).toMatchObject({ kind: 'ok', data: card });
+    });
+});

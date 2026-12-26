@@ -449,6 +449,10 @@ export interface EngineApiClient {
     readonly activity: {
         list(query: Query<'listActivity'>, signal: AbortSignal): Result<'listActivity'>;
     };
+    readonly projectIntegrations: {
+        get(signal: AbortSignal): Result<'getProjectIntegrations'>;
+        manage(body: Body<'manageProjectIntegrations'>, signal: AbortSignal): Result<'manageProjectIntegrations'>;
+    };
     readonly externalActivity: {
         list(query: Query<'listExternalActivity'>, signal: AbortSignal): Result<'listExternalActivity'>;
         detail(path: string, signal: AbortSignal): Result<'getExternalAction'>;
@@ -470,6 +474,7 @@ export interface EngineApiClient {
     readonly updates: {
         checkUi(signal: AbortSignal): Result<'checkForUiUpdate'>;
         prioritizeEngine(version: string, signal: AbortSignal): Result<'prioritizeEngineUpdate'>;
+        requestEngine(version: string, signal: AbortSignal): Result<'requestEngineUpdate'>;
     };
     /** `notifications@1`: the caller's own inbox. */
     readonly notifications: {
@@ -691,6 +696,10 @@ export function createEngineApiClient(transport: EngineApiTransport): EngineApiC
         activity: {
             list: (query, signal) => call(R.listActivity, { query }, signal),
         },
+        projectIntegrations: {
+            get: (signal) => call(R.getProjectIntegrations, {}, signal),
+            manage: (body, signal) => call(R.manageProjectIntegrations, { body }, signal),
+        },
         externalActivity: {
             list: (query, signal) => call(R.listExternalActivity, { query }, signal),
             detail: (path, signal) => call(R.getExternalAction, { query: { path } }, signal),
@@ -705,6 +714,7 @@ export function createEngineApiClient(transport: EngineApiTransport): EngineApiC
         updates: {
             checkUi: (signal) => call(R.checkForUiUpdate, {}, signal),
             prioritizeEngine: (version, signal) => call(R.prioritizeEngineUpdate, { body: { version } }, signal),
+            requestEngine: (version, signal) => call(R.requestEngineUpdate, { body: { version } }, signal),
         },
         notifications: {
             list: (query, signal) => call(R.listMyNotifications, { query }, signal),

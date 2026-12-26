@@ -19,7 +19,7 @@ export type TuneAudio = Pick<
 >;
 
 /**
- * A version's tune: five notes taken three bits at a time from the same hash its emoji comes from, so a version
+ * A version's tune: five notes taken three bits at a time from its version-string hash, so a version
  * always sounds the same and another version almost always different.
  */
 export function versionTune(version: string): readonly number[] {

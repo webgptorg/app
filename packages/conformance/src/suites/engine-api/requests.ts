@@ -39,6 +39,7 @@ const BODIES: Partial<Record<EngineApiRouteId, BodyBuilder>> = {
             expiresAt: new Date(Date.now() + DAY_MS).toISOString(),
         }),
     updateSettings: () => Promise.resolve({}),
+    requestEngineUpdate: () => Promise.resolve({ version: '0.0.0' }),
     setUpdatePolicy: async (world) => {
         const { updatePolicy } = await world.owner.ok(R.getSettings);
         return updatePolicy.policy === 'pinned' && updatePolicy.pinnedVersion !== null
@@ -85,6 +86,7 @@ const BODIES: Partial<Record<EngineApiRouteId, BodyBuilder>> = {
             url: 'https://mcp.conformance.invalid/',
         }),
     transcribeVoiceClip: () => Promise.resolve(silentWav(SILENT_CLIP_MS)),
+    manageProjectIntegrations: () => Promise.resolve({ op: 'test', name: 'missing' }),
     manageAiTool: () => Promise.resolve({ action: 'rename', id: 'missing', revision: 'stale', name: 'test-tool' }),
     startAiToolSignIn: () => Promise.resolve({ method: 'account' }),
     speakChatMessage: () => Promise.resolve({ formats: [...SPEECH_FORMATS] }),
@@ -129,7 +131,7 @@ export async function placeholderRequest(route: RouteDefinition, world: World | 
                 ? undefined
                 : emptyBody(route.body.kind)
             : await plausibleBody(route, world);
-    return { params, ...(body === undefined ? {} : { body }) };
+    return { params, ...requiredQuery(route), ...(body === undefined ? {} : { body }) };
 }
 
 /** Names nothing on any engine: the run ID is not part of it, so the suite never needs to create it. */
@@ -138,6 +140,7 @@ export const PLACEHOLDER_ID = 'conformance-nonexistent';
 /** Query parameters a route cannot be called without; every other query parameter is optional. */
 const REQUIRED_QUERIES: Partial<Record<EngineApiRouteId, Readonly<Record<string, string>>>> = {
     getFileUploadPolicy: { purpose: 'knowledge' },
+    getExternalAction: { path: 'actions/conformance-nonexistent/missing.md' },
 };
 
 /** The route's required query, if it has one, ready to spread into a request. */
@@ -150,6 +153,15 @@ export function requiredQuery(route: RouteDefinition): { readonly query?: Readon
 export async function validRequest(route: RouteDefinition, world: World): Promise<ApiRequest | null> {
     const params = await world.paramsFor(route);
     if (params === null) return null;
+    if (route.id === R.getExternalAction.id) {
+        // This is a read-only inventory: use a real record, including ones hidden by the default impact cutoff.
+        if (!(await world.advertises(R.listExternalActivity))) return null;
+        const { rows } = await world.owner.ok(R.listExternalActivity, {
+            query: { grouping: 'ungrouped', showAll: 'true', limit: 1 },
+        });
+        const path = rows[0]?.action?.path;
+        return path === undefined ? null : { params, query: { path } };
+    }
     if (route.body === undefined) return { params, ...requiredQuery(route) };
     const build = BODIES[route.id as EngineApiRouteId];
     if (build === undefined) return null;
