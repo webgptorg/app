@@ -23,10 +23,16 @@ const MOCK_CAPABILITIES = {
     onboarding: KNOWN_CAPABILITIES.onboarding,
     wallet: KNOWN_CAPABILITIES.wallet,
     'ai-tools': KNOWN_CAPABILITIES.aiTools,
+    'ai-tool-management': KNOWN_CAPABILITIES.aiToolManagement,
     updates: KNOWN_CAPABILITIES.updates,
     'engine-update-priority': KNOWN_CAPABILITIES.engineUpdatePriority,
+    'engine-update-manual': KNOWN_CAPABILITIES.engineUpdateManual,
     notifications: KNOWN_CAPABILITIES.notifications,
+    'scheduler-status': KNOWN_CAPABILITIES.schedulerStatus,
     'project-brief': KNOWN_CAPABILITIES.projectBrief,
+    'project-integrations': KNOWN_CAPABILITIES.projectIntegrations,
+    'external-activity': KNOWN_CAPABILITIES.externalActivity,
+    'external-activity-cards': KNOWN_CAPABILITIES.externalActivityCards,
 } as const satisfies Readonly<Record<string, CapabilityRef>>;
 
 export const MockCapabilityName = z.enum(
@@ -36,14 +42,18 @@ export type MockCapabilityName = z.infer<typeof MockCapabilityName>;
 
 export const ALL_CAPABILITY_NAMES: readonly MockCapabilityName[] = MockCapabilityName.options;
 
-/** The `full` profile: everything but malware scanning, which needs a scanner service. */
+/** The `full` profile: everything but malware scanning and the opt-in external action log (the legacy feed stays available for conformance). */
 export const FULL_CAPABILITY_NAMES: readonly MockCapabilityName[] = ALL_CAPABILITY_NAMES.filter(
-    (name) => name !== 'file-scanning',
+    (name) =>
+        name !== 'file-scanning' &&
+        name !== 'external-activity' &&
+        name !== 'external-activity-cards' &&
+        name !== 'project-integrations',
 );
 
 /**
  * The `reborn` profile: only what the Reborn engine has (its specs/app/integration.md), so the UI shows what a real
- * engine will: its tasks, onboarding, uploads for chat and onboarding, its Wallet, and its project brief.
+ * engine will: its tasks, onboarding, uploads for chat and onboarding, its Wallet, its project brief, and passive scheduler status.
  */
 export const REBORN_CAPABILITY_NAMES: readonly MockCapabilityName[] = [
     'tasks',
@@ -52,7 +62,9 @@ export const REBORN_CAPABILITY_NAMES: readonly MockCapabilityName[] = [
     'onboarding',
     'wallet',
     'project-brief',
+    'scheduler-status',
     'engine-update-priority',
+    'engine-update-manual',
 ];
 
 export const MOCK_PROFILES = ['reborn', 'full'] as const;

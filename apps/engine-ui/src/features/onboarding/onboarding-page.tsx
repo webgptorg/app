@@ -1,4 +1,4 @@
-import type { AnswerOnboardingBody, ReadOnboardingPrompt, ReadOnboardingState } from '@ptbk/engine-api';
+import type { AnswerOnboardingBody, ReadOnboardingState } from '@ptbk/engine-api';
 import { Banner, BrandRobot, Button, ErrorState, RobotGuide, Skeleton, Spinner } from '@ptbk/ui';
 import type { RobotPose } from '@ptbk/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -108,15 +108,15 @@ export function OnboardingPage() {
 
     const answer = useMutation({
         mutationFn: async ({
-            prompt,
+            promptId,
             submit,
         }: {
-            readonly prompt: ReadOnboardingPrompt;
+            readonly promptId: string;
             readonly submit: Submit;
             readonly finishing: boolean;
         }) => {
             const next = unwrap(
-                await engineApi.onboarding.answer(answerBody(prompt.id, submit), AbortSignal.timeout(30_000)),
+                await engineApi.onboarding.answer(answerBody(promptId, submit), AbortSignal.timeout(30_000)),
             );
             // A read still on its way (a poll, or the one on coming back to the tab) left before this answer and
             // would land after it, putting the answered prompt back with its old defaults.
@@ -261,16 +261,17 @@ export function OnboardingPage() {
                             prompt={prompt}
                             busy={answer.isPending}
                             heading={focus.heading}
-                            onSubmit={(prompt, submit) => {
+                            onSubmit={(submit) => {
+                                if (!enginePrompt) return;
                                 answer.mutate({
-                                    prompt,
+                                    promptId: enginePrompt.id,
                                     submit,
                                     finishing:
                                         !state.data.canDefer &&
                                         submit.action === 'answer' &&
                                         submit.answer.kind === 'confirm' &&
                                         submit.answer.confirmed &&
-                                        isProjectFinishConfirmation(prompt),
+                                        isProjectFinishConfirmation(enginePrompt),
                                 });
                             }}
                         />
@@ -344,7 +345,7 @@ function OnboardingBody({
     readonly busy: boolean;
     /** The step's `h1`, where focus goes after an answer. */
     readonly heading: RefObject<HTMLHeadingElement | null>;
-    readonly onSubmit: (prompt: ReadOnboardingPrompt, submit: Submit) => void;
+    readonly onSubmit: (submit: Submit) => void;
 }) {
     const deferredChecks = state.activity.some((item) => item.availability !== undefined);
     if (state.status === 'completed') {
@@ -394,13 +395,13 @@ function OnboardingBody({
                         prompt={prompt}
                         busy={busy}
                         onAnswer={(value) => {
-                            onSubmit(prompt, { action: 'answer', answer: value });
+                            onSubmit({ action: 'answer', answer: value });
                         }}
                         onBack={() => {
-                            onSubmit(prompt, { action: 'back' });
+                            onSubmit({ action: 'back' });
                         }}
                         onAlternative={(alternativeId) => {
-                            onSubmit(prompt, { action: 'alternative', alternativeId });
+                            onSubmit({ action: 'alternative', alternativeId });
                         }}
                     />
                 ) : state.activity.length === 0 ? (

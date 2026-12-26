@@ -84,6 +84,10 @@ export interface Attention {
     readonly search?: Readonly<Record<string, string>>;
     /** The count is not known yet, so the home neither shows it as zero nor calls the engine quiet. */
     readonly pending?: boolean;
+    /** A provider may distinguish different reasons for attention even when their count is unchanged. */
+    readonly label?: string;
+    readonly detail?: string;
+    readonly tone?: 'warning' | 'danger';
 }
 
 /**

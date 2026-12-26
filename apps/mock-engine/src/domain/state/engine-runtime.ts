@@ -39,6 +39,9 @@ export interface UiBundleInfo {
     readonly version: string;
     readonly bundleSha256: string;
     readonly releaseLogIndex: number | null;
+    readonly commit?: string;
+    readonly publishedAt?: string;
+    readonly installedAt?: string;
 }
 
 /** The security panel's `tls`: the certificate the engine serves for its default hostname right now. */

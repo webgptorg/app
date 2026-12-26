@@ -107,6 +107,10 @@ interface Credential {
 interface ToolRecord {
     readonly fake: FakeTool;
     readonly installed: boolean;
+    instanceName?: string;
+    variant?: string;
+    disabled?: boolean;
+    revision?: number;
     configured: boolean;
     credential: Credential | null;
     checkedAt: Timestamp | null;
@@ -199,16 +203,18 @@ function problemOf(record: ToolRecord): AiToolProblem | null {
 }
 
 export function aiToolView(record: ToolRecord): AiTool {
-    const problem = record.configured ? problemOf(record) : null;
-    const status = !record.configured
-        ? 'not-configured'
-        : !record.installed
-          ? 'not-installed'
-          : problem === null
-            ? 'signed-in'
-            : problem.code === 'not-signed-in' || problem.code === 'sign-in-expired'
-              ? 'needs-sign-in'
-              : 'error';
+    const problem = record.configured && !record.disabled ? problemOf(record) : null;
+    const status = record.disabled
+        ? 'disabled'
+        : !record.configured
+          ? 'not-configured'
+          : !record.installed
+            ? 'not-installed'
+            : problem === null
+              ? 'signed-in'
+              : problem.code === 'not-signed-in' || problem.code === 'sign-in-expired'
+                ? 'needs-sign-in'
+                : 'error';
     return {
         id: AiToolId.parse(record.fake.id),
         name: record.fake.name,
@@ -247,7 +253,9 @@ function runCheck(ctx: EngineContext, record: ToolRecord): void {
 /** The tool a new chat turn runs on, when it cannot: its sign-in needs renewing. `null` when chats can run. */
 export function blockingAiTool(ctx: EngineContext): AiToolId | null {
     if (!advertises(ctx, KNOWN_CAPABILITIES.aiTools)) return null;
-    const first = [...ctx.state.aiTools.tools.values()].find((record) => record.installed && record.configured);
+    const first = [...ctx.state.aiTools.tools.values()].find(
+        (record) => record.installed && record.configured && !record.disabled,
+    );
     return first !== undefined && aiToolView(first).status === 'needs-sign-in' ? AiToolId.parse(first.fake.id) : null;
 }
 
@@ -340,6 +348,8 @@ function verify(ctx: EngineContext, signIn: SignInRecord, record: ToolRecord, cr
     }
     record.credential = credential;
     record.configured = true;
+    record.disabled = false;
+    record.revision = (record.revision ?? 0) + 1;
     record.failure = null;
     record.checkedAt = ctx.now();
     signIn.done = true;
@@ -386,7 +396,7 @@ function signInView(signIn: SignInRecord, record: ToolRecord): AiToolSignIn {
 
 function installedTool(ctx: EngineContext, aiToolId: string, allowCatalog = false): HandlerResult<ToolRecord> {
     const record = ctx.state.aiTools.tools.get(aiToolId);
-    if (record === undefined || (!allowCatalog && !record.configured)) return notFound('AI tool');
+    if (record === undefined || (!allowCatalog && (!record.configured || record.disabled))) return notFound('AI tool');
     if (!record.installed) return fail('ai-tool-not-installed');
     return ok(record);
 }
@@ -449,8 +459,30 @@ function answer(
     return ok(null);
 }
 
+function inventory(ctx: EngineContext) {
+    return {
+        items: [...ctx.state.aiTools.tools.values()]
+            .filter((record) => record.configured)
+            .map((record) => ({
+                instanceName: record.instanceName ?? record.fake.id,
+                variant: record.variant ?? record.fake.id,
+                revision: String(record.revision ?? 0),
+                enabled: !record.disabled,
+                tool: aiToolView(record),
+            })),
+        catalog: FAKE_TOOLS.map((fake) => ({
+            variant: fake.id,
+            name: fake.name,
+            installed: fake.version !== null,
+            canInstall: true,
+        })),
+    };
+}
+
 export const AI_TOOL_HANDLERS: Pick<
     Handlers,
+    | 'listManagedAiTools'
+    | 'manageAiTool'
     | 'listAiTools'
     | 'getAiTool'
     | 'checkAiTool'
@@ -460,6 +492,73 @@ export const AI_TOOL_HANDLERS: Pick<
     | 'cancelAiToolSignIn'
     | 'signOutAiTool'
 > = {
+    listManagedAiTools: (_, ctx) => ok(inventory(ctx)),
+    manageAiTool: ({ body }, ctx) => {
+        const { tools, signIns } = ctx.state.aiTools;
+        const records = [...tools.values()].filter((item) => item.configured);
+        const nameTaken = (name: string) => records.some((item) => (item.instanceName ?? item.fake.id) === name);
+        if (body.action === 'add') {
+            const fake = FAKE_TOOLS.find((item) => item.id === body.variant);
+            if (fake === undefined || nameTaken(body.name)) return invalid('name', 'Unknown adapter or duplicate name');
+            const id = ctx.newId(AiToolId, 'connection');
+            const record: ToolRecord = {
+                fake: { ...fake, id, version: fake.version ?? '1.0.0' },
+                installed: true,
+                configured: true,
+                disabled: true,
+                instanceName: body.name,
+                variant: fake.id,
+                credential: null,
+                checkedAt: null,
+                failure: null,
+                failingCheck: null,
+            };
+            tools.set(id, record);
+            changed(ctx, record);
+        } else {
+            const record = tools.get(body.id);
+            if (!record?.configured) return notFound('AI tool');
+            if (String(record.revision ?? 0) !== body.revision) return fail('revision-conflict');
+            if (
+                (body.action === 'disable' || body.action === 'remove') &&
+                !record.disabled &&
+                records.filter((item) => !item.disabled).length === 1 &&
+                !body.confirmLast
+            ) {
+                return ok({
+                    status: 'needs-confirmation' as const,
+                    requirements: [{ kind: 'last-of-type' as const, message: 'New work will wait for a harness.' }],
+                });
+            }
+            if (body.action === 'rename') {
+                if (body.name !== (record.instanceName ?? record.fake.id) && nameTaken(body.name))
+                    return invalid('name', 'Duplicate name');
+                record.instanceName = body.name;
+            } else if (body.action === 'remove') {
+                tools.delete(body.id);
+            } else if (body.action === 'move') {
+                const index = records.indexOf(record);
+                const other = records[index + (body.direction === 'up' ? -1 : 1)];
+                if (other !== undefined) {
+                    const all = [...tools];
+                    const a = all.findIndex(([, item]) => item === record);
+                    const b = all.findIndex(([, item]) => item === other);
+                    const first = all[a];
+                    const second = all[b];
+                    if (first === undefined || second === undefined) return invalid('direction', 'No adjacent tool');
+                    [all[a], all[b]] = [second, first];
+                    tools.clear();
+                    for (const [id, item] of all) tools.set(id, item);
+                }
+            } else {
+                record.disabled = body.action === 'disable';
+            }
+            record.revision = (record.revision ?? 0) + 1;
+            for (const [id, signIn] of signIns) if (signIn.aiToolId === body.id) signIns.delete(id);
+            changed(ctx, record);
+        }
+        return ok({ status: 'applied' as const, inventory: inventory(ctx) });
+    },
     listAiTools: (_, ctx) =>
         ok({
             items: [...listAiTools(ctx)],
@@ -591,5 +690,7 @@ export function settleAiToolSignIn(
 
 /** The tools as a member with `ai-tools.read` sees them. */
 export function listAiTools(ctx: EngineContext): readonly AiTool[] {
-    return [...ctx.state.aiTools.tools.values()].filter((record) => record.configured).map(aiToolView);
+    return [...ctx.state.aiTools.tools.values()]
+        .filter((record) => record.configured && !record.disabled)
+        .map(aiToolView);
 }

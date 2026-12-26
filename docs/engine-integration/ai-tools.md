@@ -124,3 +124,19 @@ The 2026-11-23 brief (item 5) suggested reopening onboarding with a `harness-log
 1. Which `id` does each harness get? We propose `claude-code`, `codex`, `gemini-cli` and `opencode`.
 2. Can every harness verify a key or a sign-in with a cheap real call, and how long does it take? `checking` and `working` exist for calls that take longer than a request should.
 3. Does Claude Code's `claude setup-token` fit as a third method, or as an `api-key`-like secret prompt?
+
+## Named harness management (ai-tool-management@1)
+
+A newer engine advertises this separately from `ai-tools@1`. The latter remains available to older clients.
+`GET /ai-tool-management` lists all saved harness instances, including disabled ones, their opaque instance IDs,
+names, variants and revisions, plus a separate adapter catalog with installation availability. Several named
+connections may share a provider. Their instance IDs address the original check/sign-in routes; the engine retains
+provider aliases for legacy clients. No resolved credentials are returned.
+
+`POST /ai-tool-management` requires `ai-tools.manage` and fresh step-up. Actions: add (adapter and unique name),
+rename, enable, disable, remove, and move up/down. Existing-record actions require the shown instance ID and revision.
+A successful add installs supported missing software, saves a disabled connection and then the UI offers the
+existing verified sign-in flow. Cancelling leaves a disabled connection, not a secretly enabled account.
+A response with `needs-confirmation` has independent last-enabled and current-work requirements; the user must
+acknowledge the specific consequence before retrying. Keep shared software and other project credentials intact.
+The engine uses the same scoped Git persistence and tool refresh as CLI. Never run onboarding again.

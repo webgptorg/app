@@ -104,9 +104,12 @@ export function authenticate(sessions: SessionStore, request: GatewayRequest): G
     if (request.header('cookie')?.includes(`${SESSION_COOKIE_NAME}=`) === true) {
         headers.set('Set-Cookie', clearedSessionCookie());
     }
-    // Only a document navigation can follow a redirect to the sign-in page; an API call or a gateway form's POST gets 401.
-    const isApi = request.path === ENGINE_API_PREFIX || request.path.startsWith(`${ENGINE_API_PREFIX}/`);
-    if (isApi || !SAFE_METHODS.has(request.method)) {
+    // Only a document navigation can follow a redirect to the sign-in page; API calls, installation metadata and form POSTs get 401.
+    const needsJson =
+        request.path === ENGINE_API_PREFIX ||
+        request.path.startsWith(`${ENGINE_API_PREFIX}/`) ||
+        request.path === '/manifest.webmanifest';
+    if (needsJson || !SAFE_METHODS.has(request.method)) {
         headers.set('Content-Type', 'application/problem+json');
         return {
             kind: 'refused',

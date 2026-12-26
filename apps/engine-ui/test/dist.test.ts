@@ -87,7 +87,7 @@ describe('dist/', () => {
         }
     });
 
-    it('serves an index.html with one module script, one stylesheet and nothing inline', async () => {
+    it('serves an index.html with one module script, one stylesheet, PWA metadata and nothing inline', async () => {
         const html = await readFile(join(distDir, 'index.html'), 'utf8');
         const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
         expect(scripts).toHaveLength(1);
@@ -97,12 +97,18 @@ describe('dist/', () => {
         expect(body.trim()).toBe('');
 
         const links = [...html.matchAll(/<link\b([^>]*)>/gi)].map(([, linkAttributes = '']) => linkAttributes);
-        expect(links).toHaveLength(2);
+        expect(links).toHaveLength(4);
         const stylesheet = links.find((link) => /\brel="stylesheet"/.test(link));
         expect(stylesheet).toMatch(/\bhref="\/assets\/[^"]+\.css"/);
         // The icon is a hashed file of the bundle, so the manifest signs it and browsers stop asking for /favicon.ico.
         const icon = links.find((link) => /\brel="icon"/.test(link));
         expect(icon).toMatch(/\bhref="\/assets\/favicon-[\w-]{8}\.svg"/);
+        // Installation uses the engine's own project manifest, never the static bundle's release metadata.
+        const manifest = links.find((link) => /\brel="manifest"/.test(link));
+        expect(manifest).toMatch(/\bhref="\/manifest\.webmanifest"/);
+        expect(manifest).toMatch(/\bcrossorigin="use-credentials"/);
+        const touchIcon = links.find((link) => /\brel="apple-touch-icon"/.test(link));
+        expect(touchIcon).toMatch(/\bhref="\/pwa\/icon-192-v1\.png"/);
 
         expect(html).not.toMatch(/<style\b/i);
         expect(html).not.toMatch(/\sstyle=/i);
