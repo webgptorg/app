@@ -1,5 +1,6 @@
 import type {
     BrowserHelpRequestId,
+    HarnessAvailability,
     MemberId,
     ReadChat,
     ReadChatEntry,
@@ -109,6 +110,7 @@ export interface RecheckView {
     readonly rounds: number;
     /** The AI tool the reply failed for because it needs signing in again (`ai-tools@1`), else `null`. */
     readonly aiToolId: string | null;
+    readonly availability?: HarnessAvailability;
 }
 
 export interface BrowserHelpView {
@@ -386,6 +388,7 @@ export function threadViews(
             nextAt: chat.recheck.nextAt,
             rounds: chat.recheck.rounds,
             aiToolId: chat.recheck.aiToolId,
+            ...(chat.recheck.availability === undefined ? {} : { availability: chat.recheck.availability }),
         });
     } else if (waiting !== null && chat.working.length === 0) {
         tail.push(waiting);

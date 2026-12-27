@@ -72,6 +72,12 @@ function HeartbeatFields(props: { readonly heartbeat: HeartbeatView }) {
                 [m.engine_heartbeat_update(), updateStateLabel(heartbeat.update)],
                 [m.engine_heartbeat_uptime(), formatters.formatDuration(heartbeat.uptimeS * 1000)],
                 [m.engine_heartbeat_agents(), formatters.formatNumber(heartbeat.agents)],
+                [
+                    m.engine_heartbeat_specialists(),
+                    heartbeat.specialists === undefined
+                        ? m.engine_heartbeat_specialists_unknown()
+                        : formatters.formatNumber(heartbeat.specialists),
+                ],
                 [m.engine_heartbeat_members(), formatters.formatNumber(heartbeat.members)],
                 ...(heartbeat.setup === undefined
                     ? []

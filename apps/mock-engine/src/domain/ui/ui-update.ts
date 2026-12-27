@@ -330,6 +330,8 @@ async function install(
         sha256: artifact.sha256,
         logIndex,
         manifest,
+        publishedAt: entry.publishedAt,
+        installedAt: new Date(deps.clock.nowMs()).toISOString(),
     });
     logger.info('ui.installed', { version: installed.version, sha256: installed.sha256, logIndex });
     return { kind: 'installed', version: installed.version, sha256: installed.sha256 };

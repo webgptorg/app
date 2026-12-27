@@ -173,15 +173,22 @@
     {
       "idx": 24,
       "version": "6",
-      "when": 1796740730388,
-      "tag": "0024_vps_launch_reservation",
+      "when": 1798344404476,
+      "tag": "0024_specialist_usage",
       "breakpoints": true
     },
     {
       "idx": 25,
       "version": "6",
-      "when": 1796740731237,
-      "tag": "0025_vps_reservation_start",
+      "when": 1798344404477,
+      "tag": "0025_vps_launch_reservation",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "6",
+      "when": 1798344404478,
+      "tag": "0026_vps_reservation_start",
       "breakpoints": true
     }
   ]

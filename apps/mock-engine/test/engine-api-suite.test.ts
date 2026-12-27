@@ -351,14 +351,25 @@ describe('every response of that run', () => {
         // Reserved routes have no client method; capabilities.test.ts checks that they answer 404. The shared client
         // suite has no `browser-tab@1` cases yet (C-16); capabilities.test.ts answers each of its routes instead. Voice
         // is served only with `MOCK_VOICE`, and voice.test.ts answers its routes; so does capabilities.test.ts for
-        // `ai-tools@1`, whose sign-ins the shared suite does not drive.
+        // `ai-tools@1`, whose sign-ins the shared suite does not drive, and `ai-tool-management@1`.
         const notCovered = new Set<string>([
             KNOWN_CAPABILITIES.browserTab.id,
             KNOWN_CAPABILITIES.aiTools.id,
+            KNOWN_CAPABILITIES.aiToolManagement.id,
+            KNOWN_CAPABILITIES.aiToolUsage.id,
             KNOWN_CAPABILITIES.voiceInput.id,
             KNOWN_CAPABILITIES.voiceOutput.id,
             // The shared client suite has no notifications@1 cases; capabilities.test.ts answers its routes.
             KNOWN_CAPABILITIES.notifications.id,
+        ]);
+        // These newer operations are exercised explicitly by capabilities.test.ts through the strict HTTP recorder.
+        // Keep this exclusion operation-specific so a future method still needs a coverage case.
+        const separatelyCovered = new Set<string>([
+            'requestEngineUpdate',
+            'getProjectIntegrations',
+            'manageProjectIntegrations',
+            'listExternalActivity',
+            'getExternalAction',
         ]);
         const missing = ENGINE_API_ROUTE_LIST.filter(
             (route) =>
@@ -366,7 +377,7 @@ describe('every response of that run', () => {
                 (!isReservedCapability(route.capability) && !notCovered.has(route.capability.id)),
         )
             .map(({ id }) => id)
-            .filter((id) => !recorder.answered.has(id));
+            .filter((id) => !separatelyCovered.has(id) && !recorder.answered.has(id));
         expect(missing).toEqual([]);
     });
 });

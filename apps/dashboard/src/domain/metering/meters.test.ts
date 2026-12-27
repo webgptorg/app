@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { METERS } from '../../shared/metering';
 import { testFacts } from '../../testing/test-metering';
+import { usageDaySchema } from '../usage/usage-day';
 import { measureAll, METER_REGISTRY } from './meters';
 
 const { facts, engines, teams } = testFacts();
@@ -43,6 +44,36 @@ describe('meters', () => {
             ],
         });
         expect(measureAll(facts).members.org).toEqual({ value: 2, unreported: 2 });
+    });
+
+    it('counts only reported specialists (3 of 10), not a legacy total, and knows a built-in-only count is zero', () => {
+        const reported = { agents: 10, members: 2, day: usageDaySchema.parse('2027-01-15') };
+        const mixed = {
+            ...facts,
+            projects: [
+                {
+                    engineId: engines.reporting,
+                    teamId: teams.reporting,
+                    heartbeat: { ...reported, agents: 10, specialists: 3 },
+                },
+                {
+                    engineId: engines.silent,
+                    teamId: teams.reporting,
+                    heartbeat: { ...reported, agents: 10, specialists: null },
+                },
+                {
+                    engineId: engines.unbound,
+                    teamId: null,
+                    heartbeat: { ...reported, agents: 7, specialists: 0 },
+                },
+            ],
+        };
+        expect(measureAll(mixed).agents.org).toEqual({ value: 3, unreported: 1 });
+        expect(measureAll(mixed).agents.projects.map(({ value, unreported }) => [value, unreported])).toEqual([
+            [3, 0],
+            [0, 1],
+            [0, 0],
+        ]);
     });
 
     it('counts the dashboard’s people, per team and per project through its team', () => {

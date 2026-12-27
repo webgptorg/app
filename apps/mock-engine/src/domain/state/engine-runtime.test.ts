@@ -9,9 +9,10 @@ import {
     KNOWN_CAPABILITIES,
     createEngineApiClient,
 } from '@ptbk/engine-api';
-import { DEFAULT_CAPABILITIES } from '@ptbk/engine-api/in-memory';
 import type { Actor } from '@ptbk/engine-api/in-memory';
 import { describe, expect, it } from 'vitest';
+
+import { FULL_CAPABILITY_NAMES, capabilitiesFor } from './capabilities';
 
 import { createFakeClock } from '../../testing/fake-clock';
 import { HOSTILE_IMAGE, HOSTILE_SCRIPT } from '../chat/reply-generator';
@@ -113,7 +114,7 @@ describe('engine runtime', () => {
             hostname: IDENTITY.hostname,
             mode: 'tunnel',
             dashboardUrl: null,
-            capabilities: DEFAULT_CAPABILITIES,
+            capabilities: capabilitiesFor(FULL_CAPABILITY_NAMES),
         });
         expect(ok(await client().security.get(signal()))).toMatchObject({
             engine: { version: '0.4.2' },

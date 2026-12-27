@@ -46,6 +46,47 @@ export function describeNotificationStoreContract(name: string, makeFixture: () 
             ...overrides,
         });
 
+        it('claims a complete status window once, scoped to a recipient, organization and transition', async () => {
+            const outage = row({ kind: 'project-status', variant: 'offline', dueAt: 100 });
+            const next = row({
+                ...outage,
+                id: newNotificationId(cryptoRandom),
+                engineId: (await createTestEngine()).engineId,
+                dueAt: 101,
+            });
+            const other = row({ ...outage, id: newNotificationId(cryptoRandom), userId: bob });
+            const recovery = row({
+                ...outage,
+                id: newNotificationId(cryptoRandom),
+                engineId: (await createTestEngine()).engineId,
+                variant: 'back-online',
+            });
+            const store = fixture.store;
+            await store.write([outage, next, other, recovery].map((r) => ({ op: 'insert' as const, row: r })));
+            const input = {
+                orgId,
+                userId: ada,
+                variant: 'offline' as const,
+                start: 100,
+                end: 102,
+                now: 101,
+                retryAt: 400,
+            };
+            expect(await store.claimStatusWindow({ ...input, now: 100 })).toEqual([]);
+            expect(await store.claimStatusWindow({ ...input, orgId: (await fixture.addOrg(1)).orgId })).toEqual([]);
+            const claimed = await store.claimStatusWindow(input);
+            expect(new Set(claimed.map((r) => r.id))).toEqual(new Set([outage.id, next.id]));
+            expect(await store.claimStatusWindow(input)).toEqual([]);
+            expect(await store.pendingStatusIds([outage.id, next.id, other.id], 400)).toEqual(
+                new Set([outage.id, next.id]),
+            );
+            await store.markSeen(orgId, ada, [next.id], 200);
+            expect(await store.pendingStatusIds([outage.id, next.id], 400)).toEqual(new Set([outage.id]));
+            expect((await store.due(101, 0, 10)).map((r) => r.id).sort()).toEqual([other.id, recovery.id].sort());
+            expect(
+                await store.claimStatusWindow({ ...input, start: 400, end: 402, now: 400, retryAt: 700 }),
+            ).toHaveLength(2);
+        });
         it('writes, finds and updates open rows by organization, project and kind', async () => {
             const project = row();
             const org = row({ engineId: null, kind: 'people-change', variant: 'joined' });

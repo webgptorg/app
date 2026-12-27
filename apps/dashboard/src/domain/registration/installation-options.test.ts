@@ -17,7 +17,8 @@ describe('engine-first installation options', () => {
                 case 'command':
                     expect(option.commands).toEqual({
                         posix: `curl -fsSL https://app.ptbk.io/install.sh | PTBK_LINK=${CODE} bash`,
-                        powershell: `$env:PTBK_LINK='${CODE}'; irm https://app.ptbk.io/install.ps1 | iex`,
+                        powershell: `$env:PTBK_LINK='${CODE}'; irm 'https://app.ptbk.io/install.ps1' | iex`,
+                        gitBash: `PTBK_LINK=${CODE} powershell.exe -NoProfile -Command "iex (irm 'https://app.ptbk.io/install.ps1' -ErrorAction Stop)"`,
                         ubuntu: `curl -fsSL https://app.ptbk.io/install-server.sh | PTBK_LINK=${CODE} bash`,
                     });
                     break;
@@ -29,6 +30,8 @@ describe('engine-first installation options', () => {
                         }
                     }
                     expect(option.prompts.cs.local).toContain('Windows PowerShell:');
+                    expect(option.prompts.cs.local).toContain('Windows Git Bash:');
+                    expect(option.prompts.en.local).toContain('Windows Git Bash:');
                     expect(option.prompts.en.server).toContain('SSH');
                     expect(option.prompts.en.server).toContain('/install-server.sh');
                     break;

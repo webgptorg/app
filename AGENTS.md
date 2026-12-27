@@ -58,7 +58,7 @@ These are the zero-trust guarantees. A change that weakens one needs an ADR and 
 
 ## Working on a task
 
-Several agents work in parallel, and `main` has no branch protection yet: **you are the gate**. This procedure keeps agents out of each other's way and `main` green.
+Several agents work in parallel. `main` is protected: changes land only through a pull request with one approval and green `ci-passed` and `commitlint`, and nobody can force-push or delete it. Admins can bypass this only on a pull request, so **you are still the gate**. This procedure keeps agents out of each other's way and `main` green.
 
 1. **Prepare.** `nvm use` (Node 24, from `.nvmrc`); `gh auth status` works.
 2. **Pick a task.** Take the task you were assigned. Otherwise run `bun run plan --next` on fresh `main`, then check that nobody has claimed it: claims live on unmerged branches, so look at `gh pr list --state open --json number,title,headRefName,body` for its task ID. Take the first unclaimed one.
@@ -98,7 +98,7 @@ Several agents work in parallel, and `main` has no branch protection yet: **you 
    gh pr merge <PR> --squash --subject "<PR title> (#<PR>)" --body "Refs: <task-id>"
    git push origin --delete <branch>
    ```
-   CI runs on every pull request that is not a draft, scoped to what its files reach. Pass `--subject` and `--body` explicitly: the repo's default would use a commit subject and list every commit. Never merge with red or pending checks, never force-push `main`, never bypass hooks (`--no-verify`).
+   CI runs on every pull request that is not a draft, scoped to what its files reach. Pass `--subject` and `--body` explicitly: the repo's default would use a commit subject and list every commit. A maintainer's own pull request has no second person to approve it: after the reviewer's "Reviewed:" comment and green checks, it merges with `--admin`. Never use `--admin` to skip a review or a red check, and never on someone else's pull request: theirs needs a real approval. Never merge with red or pending checks, never force-push `main`, never bypass hooks (`--no-verify`).
 10. **Verify `main`.** The next completed CI run on main (`gh run list --workflow ci.yml --branch main --limit 1`) must be green; runs on main cancel each other, so it may be a later merge's run that covers yours. If your merge broke it, fix it right away or revert your PR.
 11. **Clean up** from the primary checkout: `git worktree remove ../app-<task-id>` and `git branch -D <branch>`.
 

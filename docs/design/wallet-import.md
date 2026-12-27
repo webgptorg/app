@@ -23,6 +23,8 @@ The input limit is 5 MiB and 1,000 source records or expanded website logins. A 
 
 ## Selection and saves
 
+The dialog shows the selected export status rather than its filename, concise new/skipped counts, and a disclosure for security, limits and skip reasons. The file-picker button and status are localized and aligned. Replacement guidance is visible only when the preview contains existing logins.
+
 New accounts are selected by default. Existing accounts require individual selection to replace their password. Matching conservatively follows the reference engine's upsert: same scheme and host/port without a leading `www.`, and case-insensitive usernames. A record with hidden username metadata protects all accounts on its service by default. Every member of a duplicate service/account group within the file is skipped, so conflicting passwords cannot silently choose a winner.
 
 The queue refreshes the Wallet before writing, including after passkey step-up. A newly discovered existing account is skipped unless its replacement was explicitly selected in the preview. The existing API upserts and has no create-only precondition, so this read and write are not atomic against another client saving the same account concurrently; this limitation cannot be eliminated in the UI alone.

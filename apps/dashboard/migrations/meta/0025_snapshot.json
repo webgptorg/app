@@ -1,8 +1,8 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "e29344b7-2278-49a0-8098-a29dc2be13db",
-  "prevId": "e2e5c500-c4a0-4fb2-a4ff-a02c01b810ef",
+  "id": "e2e5c500-c4a0-4fb2-a4ff-a02c01b810ef",
+  "prevId": "2c17b0a3-4e0b-407b-b712-85682027eb89",
   "tables": {
     "access_tickets": {
       "name": "access_tickets",
@@ -848,13 +848,6 @@
         "vps_resource_id": {
           "name": "vps_resource_id",
           "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "vps_started_at": {
-          "name": "vps_started_at",
-          "type": "integer",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -2336,6 +2329,13 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "specialists": {
+          "name": "specialists",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "members": {

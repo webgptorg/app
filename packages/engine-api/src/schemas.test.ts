@@ -581,6 +581,22 @@ describe('SecurityOverview (API 1.3 fields)', () => {
         expect(read.hostnames[0]?.certificateStatus).toBe('unknown');
         expect(SecurityOverviewReader.parse(securityV13)).toEqual(securityV13Parsed);
     });
+
+    it('reads scheduling progress without accepting host diagnostics, and tolerates new reason codes', () => {
+        expect(SecurityOverviewReader.parse(securityV13).update.progress).toBeUndefined();
+        const progress = { reason: 'draining', since: NOW, activeWork: 2 };
+        const overview = { ...securityV13, update: { ...securityV13.update, progress } };
+        expect(SecurityOverview.parse(overview).update.progress).toEqual(progress);
+        const newer = {
+            ...overview,
+            update: {
+                ...overview.update,
+                progress: { ...progress, reason: 'different-reason', diagnostic: '/private/path' },
+            },
+        };
+        expect(SecurityOverview.safeParse(newer).success).toBe(false);
+        expect(SecurityOverviewReader.parse(newer).update.progress).toEqual({ ...progress, reason: 'unknown' });
+    });
 });
 
 describe('UiUpdateCheck.eligibleAt (API 1.10)', () => {
@@ -1114,6 +1130,25 @@ describe('updates@1 fields of SecurityOverview', () => {
         expect(overview.update).toMatchObject({ checkedAt: NOW, command: 'npm install --global ptbk@1.5.0' });
         expect(overview.ui.nextCheckAt).toBe(NOW);
         expect(SecurityOverviewReader.parse(withUpdates).ui.nextCheckAt).toBe(NOW);
+    });
+
+    it('keeps publication and installation metadata separate, and accepts older engines without it', () => {
+        const metadata = { commit: 'a'.repeat(40), publishedAt: NOW, installedAt: '2026-10-25T10:00:00Z' };
+        const value = {
+            ...withUpdates,
+            engine: { ...withUpdates.engine, ...metadata },
+            ui: { ...withUpdates.ui, ...metadata },
+        };
+        expect(SecurityOverview.parse(value).engine).toMatchObject(metadata);
+        expect(SecurityOverviewReader.parse(value).ui).toMatchObject(metadata);
+        expect(SecurityOverviewReader.parse(withUpdates).engine.commit).toBeUndefined();
+        expect(SecurityOverviewReader.parse(withUpdates).ui.installedAt).toBeUndefined();
+        expect(
+            SecurityOverview.safeParse({ ...value, engine: { ...value.engine, commit: 'not-a-commit' } }).success,
+        ).toBe(false);
+        expect(SecurityOverview.safeParse({ ...value, ui: { ...value.ui, publishedAt: 'yesterday' } }).success).toBe(
+            false,
+        );
     });
 
     it('refuses a command on more than one line, with control characters, empty or too long', () => {

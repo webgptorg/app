@@ -242,7 +242,7 @@ Our platform has no command channel into the engine. The limited API from the or
 | Online, uptime | bool, seconds | Status page, offline alerts |
 | Disk, RAM, CPU load | percent, bucketed | Health alerts |
 | Update available or pending | enum | Status page |
-| Agent count, member count | integer | Billing by agent count |
+| Total agent count, member count, optional project-agent count (`specialists`) | integer | Diagnostics and licensing by own agents only |
 | Things waiting, per person and kind | counts | Email when someone is away ([ADR 0027](../adr/0027-notifications.md)); the owner can switch it off |
 
 The heartbeat carries no names, prompts, free text or error messages. The engine enforces the schema in open-source code, and the engine UI shows the owner the exact last payload sent. The schema is public and versioned, and any new field ships in the release notes. Agent count and availability are decided; further aggregated statistics stay open and are added only for a real product need.
@@ -538,7 +538,7 @@ Ptbk-Signature: ed25519=<base64url Ed25519 over "ptbk-heartbeat-v1" | sha256(raw
   "version": "1.8.2", "uptimeS": 86400,
   "diskPct": 40, "ramPct": 60, "cpuLoad": "low" | "medium" | "high",
   "update": "none" | "available" | "pending" | "installing",
-  "agents": 7, "members": 3 }
+  "agents": 10, "specialists": 3, "members": 3 }
 ```
 
 Percentages are rounded to tens. `seq` must increase and `ts` must be within 2 minutes, which stops replays. The signed input is the purpose string plus the raw 32-byte SHA-256 digest of the body, so a heartbeat signature cannot be reused for any other message. A stale-ts rejection includes the server time, so the engine can show the clock skew.

@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "e2e5c500-c4a0-4fb2-a4ff-a02c01b810ef",
+  "id": "2c17b0a3-4e0b-407b-b712-85682027eb89",
   "prevId": "76a2d039-111a-444c-b017-44f562a84f99",
   "tables": {
     "access_tickets": {
@@ -836,20 +836,6 @@
           "type": "text",
           "primaryKey": true,
           "notNull": true,
-          "autoincrement": false
-        },
-        "vps_provider": {
-          "name": "vps_provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "vps_resource_id": {
-          "name": "vps_resource_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
           "autoincrement": false
         },
         "id": {
@@ -2331,6 +2317,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "specialists": {
+          "name": "specialists",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "members": {
           "name": "members",
           "type": "integer",
@@ -2785,30 +2778,6 @@
           "isUnique": true
         }
       },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-    "vps_oauth_clients": {
-      "name": "vps_oauth_clients",
-      "columns": {
-        "callback": {
-          "name": "callback",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "client_id": {
-          "name": "client_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},

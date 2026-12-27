@@ -23,7 +23,7 @@ export interface MeteringStoreFixture {
         orgId: OrgId,
         engineId: EngineId,
         day: typeof DAY,
-        counts: { readonly agents: number; readonly members: number },
+        counts: { readonly agents: number; readonly specialists: number; readonly members: number },
     ): Promise<void>;
 }
 
@@ -51,13 +51,13 @@ export function describeMeteringStoreContract(name: string, makeFixture: () => M
             const reported = await t.addEngine(orgId, { teamId, createdAt: 1 });
             const silent = await t.addEngine(orgId, { createdAt: 2 });
             const revoked = await t.addEngine(orgId, { status: 'suspended', createdAt: 3 });
-            await t.addEngineDay(orgId, reported, DAY_BEFORE, { agents: 9, members: 4 });
-            await t.addEngineDay(orgId, reported, DAY, { agents: 5, members: 2 });
-            await t.addEngineDay(orgId, revoked, DAY, { agents: 7, members: 1 });
+            await t.addEngineDay(orgId, reported, DAY_BEFORE, { agents: 9, specialists: 2, members: 4 });
+            await t.addEngineDay(orgId, reported, DAY, { agents: 10, specialists: 3, members: 2 });
+            await t.addEngineDay(orgId, revoked, DAY, { agents: 7, specialists: 0, members: 1 });
             expect(await t.store.readOrgFacts(orgId)).toEqual({
                 orgId,
                 projects: [
-                    { engineId: reported, teamId, heartbeat: { agents: 5, members: 2, day: DAY } },
+                    { engineId: reported, teamId, heartbeat: { agents: 10, specialists: 3, members: 2, day: DAY } },
                     { engineId: silent, teamId: null, heartbeat: null },
                 ],
                 teams: [{ teamId, people: 2 }],

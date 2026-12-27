@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { devNull, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { compareEngineVersions, EngineVersion } from '@ptbk/protocol';
@@ -168,7 +168,7 @@ export async function pointLatestAt(
                 '--header',
                 'Cache-Control: no-cache',
                 '--output',
-                '/dev/null',
+                devNull,
                 '--write-out',
                 '%{http_code}',
                 url(LATEST_KEY),
@@ -189,7 +189,7 @@ function requestParts(target: R2Target) {
     return {
         config: `user = "${target.accessKeyId}:${target.secretAccessKey}"\n`,
         common: ['--silent', '--show-error', '--max-time', '300', '--aws-sigv4', 'aws:amz:auto:s3'],
-        output: ['--output', '/dev/null', '--write-out', '%{http_code}'],
+        output: ['--output', devNull, '--write-out', '%{http_code}'],
         url: (key: string): string => {
             if (!KEY.test(key) || key.includes('..') || key.includes('//'))
                 throw new Error(`unsafe object key: ${key}`);
