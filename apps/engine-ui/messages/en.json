@@ -598,6 +598,7 @@
   "updates_app_published": "App release published",
   "updates_app_installed": "App installed / updated",
   "updates_copy_fingerprint": "Copy version fingerprint",
+  "updates_play_tune": "Play the version tune",
   "updates_app_version": "App version",
   "updates_app_newer": "The project now serves version {version}. Reload this page to use it.",
   "updates_reload_action": "Reload",

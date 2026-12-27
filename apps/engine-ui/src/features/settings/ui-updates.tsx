@@ -1,7 +1,8 @@
 import { KNOWN_CAPABILITIES } from '@ptbk/engine-api';
 import type { ReadSecurityOverview, ReadUiUpdateCheck } from '@ptbk/engine-api';
 import { deriveVersionFingerprint } from '@ptbk/protocol';
-import { Button, CodeText, RelativeTime, useLocale } from '@ptbk/ui';
+import { Button, CodeText, IconButton, RelativeTime, useLocale } from '@ptbk/ui';
+import { Music } from 'lucide-react';
 
 import type { ApiFailure } from '../../app/api-errors';
 import { unwrap } from '../../app/api-errors';
@@ -144,7 +145,22 @@ export function UiUpdateRows({ overview }: { readonly overview: ReadSecurityOver
                 label={m.updates_version_tag()}
                 hint={UI_COMMIT === null || engineCommit === null ? m.updates_fingerprint_fallback() : undefined}
             >
-                <CodeText value={fingerprint.formatted} copyable copyLabel={m.updates_copy_fingerprint()} />
+                <span className="flex items-center gap-2">
+                    <CodeText value={fingerprint.formatted} copyable copyLabel={m.updates_copy_fingerprint()} />
+                    <IconButton
+                        label={m.updates_play_tune()}
+                        icon={<Music aria-hidden className="size-4" />}
+                        size="sm"
+                        onClick={() => {
+                            // The player loads on the first click, well within the gesture that lets audio start.
+                            void import('./version-tune')
+                                .then((tune) =>
+                                    tune.playTune(tune.sharedAudio(), [UI_VERSION, overview.engine.version]),
+                                )
+                                .catch(() => undefined);
+                        }}
+                    />
+                </span>
             </PropertyRow>
             <PropertyRow
                 label={m.updates_last_check()}
