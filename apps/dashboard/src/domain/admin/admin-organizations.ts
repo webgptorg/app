@@ -14,9 +14,10 @@ import { METERS, type MeterId } from '../../shared/metering';
 import type { OrgPlan, OrgPlans } from '../billing/org-plans';
 import type { OrgId } from '../ids';
 import type { StoredLicense } from '../licensing/license-contract';
-import { summarizeLicense } from '../licensing/license-summary';
+import { summarizeLicense, type OrgLicenseUsage } from '../licensing/license-summary';
 import type { WebsiteLicensingStore } from '../licensing/website-licensing-store';
 import type { MeteringStore } from '../metering/metering-store';
+import type { OrgUsageFacts } from '../metering/usage-facts';
 import { METER_REGISTRY } from '../metering/meters';
 import type { Clock } from '../ports/clock';
 import type { EngineStore } from '../registration/engine-store';
@@ -42,7 +43,7 @@ export interface AdminOrganizationsDeps {
     readonly plans: OrgPlans;
     /** Null without licences configured; then no organization shows one. */
     readonly licenses: Pick<WebsiteLicensingStore, 'listLicenses' | 'readLicense'> | null;
-    readonly metering: Pick<MeteringStore, 'listMeterDays'>;
+    readonly metering: Pick<MeteringStore, 'listMeterDays' | 'readMeteredFacts' | 'readOrgFacts'>;
     readonly engines: Pick<EngineStore, 'listForOrg'>;
 }
 
@@ -85,7 +86,7 @@ function meterSummary(
 
 function licenseSummary(
     stored: StoredLicense | undefined,
-    usage: { readonly engines: number; readonly people: number },
+    usage: OrgLicenseUsage,
     now: number,
 ): AdminLicenseSummary | null {
     if (stored === undefined) return null;
@@ -104,10 +105,37 @@ function organizationRow(
     plan: OrgPlan,
     license: StoredLicense | undefined,
     now: number,
+    facts: OrgUsageFacts | undefined,
 ): AdminOrganization {
-    const meters = METERS.map((meter) => meterSummary(meter, readings.get(meter), organization, plan));
-    const projects = meterSummary('projects', readings.get('projects'), organization, plan).value;
-    const licenseView = licenseSummary(license, { engines: projects, people: organization.people }, now);
+    const meters = METERS.map((meter) => {
+        const reading = readings.get(meter);
+        if (meter === 'agents' && reading === undefined && facts !== undefined) {
+            // Newly migrated installations have no licensed history yet. Do not present an unknown count as zero.
+            const current = METER_REGISTRY.agents.measure(facts);
+            const limits = meterLimits(plan, meter);
+            return {
+                meter,
+                ...current.org,
+                limit: limits.org,
+                over:
+                    exceeds(current.org.value, limits.org) ||
+                    current.projects.some((project) => exceeds(project.value, limits.project)),
+                drop: null,
+            };
+        }
+        return meterSummary(meter, reading, organization, plan);
+    });
+    const licenseView = licenseSummary(
+        license,
+        {
+            engines: facts?.projects.length ?? 0,
+            people: organization.people,
+            ...(facts === undefined
+                ? {}
+                : { specialistsByProject: facts.projects.map((project) => project.heartbeat?.specialists ?? null) }),
+        },
+        now,
+    );
     return {
         orgId: organization.orgId,
         kind: organization.kind,
@@ -168,11 +196,12 @@ export async function listAdminOrganizations(
 ): Promise<AdminOrganizationPage> {
     const now = deps.clock.nowMs();
     const current = currentSince(now);
-    const [organizations, summaries, planOf, licenses] = await Promise.all([
+    const [organizations, summaries, planOf, licenses, facts] = await Promise.all([
         deps.directory.listOrganizations(),
         deps.directory.listMeterSummaries(previousDay(current)),
         deps.plans.load(),
         deps.licenses?.listLicenses() ?? Promise.resolve(new Map<OrgId, StoredLicense>()),
+        deps.metering.readMeteredFacts(),
     ]);
     const rowsByOrg = new Map<OrgId, MeterSummaryRow[]>();
     for (const row of summaries) {
@@ -180,6 +209,7 @@ export async function listAdminOrganizations(
         rows.push(row);
         rowsByOrg.set(row.orgId, rows);
     }
+    const factsByOrg = new Map(facts.map((fact) => [fact.orgId, fact]));
     const search = query.search?.trim().toLowerCase() ?? '';
     const rows = organizations
         .map((organization) =>
@@ -189,6 +219,7 @@ export async function listAdminOrganizations(
                 planOf(organization.orgId),
                 licenses.get(organization.orgId),
                 now,
+                factsByOrg.get(organization.orgId),
             ),
         )
         .filter((row) => (search === '' || matches(row, search)) && (query.filter !== 'over-limit' || row.overLimit))
@@ -213,17 +244,18 @@ export async function readAdminOrganization(
     if (organization === null) return null;
     const now = deps.clock.nowMs();
     const current = currentSince(now);
-    const [days, planOf, license, engines] = await Promise.all([
+    const [days, planOf, license, engines, facts] = await Promise.all([
         deps.metering.listMeterDays(orgId, utcDay(now - (ADMIN_ORGANIZATIONS_HISTORY_DAYS - 1) * DAY_MS)),
         deps.plans.load(),
         deps.licenses?.readLicense(orgId) ?? Promise.resolve(null),
         deps.engines.listForOrg(orgId),
+        deps.metering.readOrgFacts(orgId),
     ]);
     const plan = planOf(orgId);
     const readings = latestReadings(summarizeMeterDays(days), current);
     const labels = new Map<string, string | null>(engines.map((engine) => [engine.engineId, engine.label]));
     return {
-        organization: organizationRow(organization, readings, plan, license ?? undefined, now),
+        organization: organizationRow(organization, readings, plan, license ?? undefined, now, facts),
         overLimitMode: plan.overLimit,
         meters: METERS.map((meter) => {
             const limits = meterLimits(plan, meter);

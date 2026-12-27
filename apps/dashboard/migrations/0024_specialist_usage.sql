@@ -1,0 +1,1 @@
+ALTER TABLE `usage_daily_engines` ADD `specialists` integer;

@@ -41,6 +41,7 @@ export const AUDIT_EXPECTATIONS: Partial<
     revokeApiToken: { action: 'api-token.revoke', kind: 'api-token', param: 'apiTokenId' },
     updateSettings: { action: 'settings.update', kind: null, param: null },
     setUpdatePolicy: { action: 'settings.update-policy', kind: null, param: null },
+    requestEngineUpdate: { action: 'updates.engine-prioritize', kind: null, param: null },
     revokePasskey: { action: 'passkey.revoke', kind: 'passkey', param: 'passkeyId' },
     revokeSession: { action: 'session.revoke', kind: 'session', param: 'sessionId' },
     revokeMyPasskey: { action: 'passkey.revoke', kind: 'passkey', param: 'passkeyId' },
@@ -65,6 +66,8 @@ export const AUDIT_EXPECTATIONS: Partial<
     enableIntegration: { action: 'integration.enable', kind: 'integration', param: 'integrationId' },
     disableIntegration: { action: 'integration.disable', kind: 'integration', param: 'integrationId' },
     deleteIntegration: { action: 'integration.delete', kind: 'integration', param: 'integrationId' },
+    manageProjectIntegrations: { action: 'settings.update', kind: null, param: null },
+    manageAiTool: { action: 'settings.update', kind: null, param: null },
     startAiToolSignIn: { action: 'ai-tool.sign-in.start', kind: 'ai-tool', param: 'aiToolId' },
     signOutAiTool: { action: 'ai-tool.sign-out', kind: 'ai-tool', param: 'aiToolId' },
 };

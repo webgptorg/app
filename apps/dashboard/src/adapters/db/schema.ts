@@ -562,6 +562,7 @@ export const usageDailyEngines = sqliteTable(
         // The rest are from the day's last heartbeat.
         engineVersion: text('engine_version').notNull(),
         agents: integer('agents').notNull(),
+        specialists: integer('specialists'),
         members: integer('members').notNull(),
         // `pending` or `done`; null from engines without browser setup.
         setup: text('setup'),

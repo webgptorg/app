@@ -1,5 +1,6 @@
 import type { ReadChat } from '@ptbk/engine-api';
 
+import { ImportOffer } from '../project-integrations/import-offer';
 import { AskChatter } from './ask-chatter';
 import { ASK_CHATTER_ID } from './home-guide';
 import { ProjectBriefSlot } from './project-brief';
@@ -37,6 +38,7 @@ export function HomeContent({ canAsk, chatsVisible, chats, chatsFailed }: HomeCo
                 </div>
             ) : null}
             <NeedsYou chats={chats} />
+            <ImportOffer />
             <WorkingNow chats={chats} />
             {chatsVisible ? <RecentChats chats={chats} failed={chatsFailed} /> : null}
         </>

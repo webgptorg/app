@@ -1,7 +1,7 @@
 import type { OrgId } from '../ids';
+import type { MeteringStore } from '../metering/metering-store';
 import type { Clock } from '../ports/clock';
 import type { Logger } from '../ports/logger';
-import type { EngineStore } from '../registration/engine-store';
 import type { TeamStore } from '../teams/team-store';
 import {
     checkLicense,
@@ -35,7 +35,7 @@ export function createLicenseService(deps: {
     readonly mode: LicenseEnforcement;
     readonly api: WebsiteLicenseApi;
     readonly store: WebsiteLicensingStore;
-    readonly engines: Pick<EngineStore, 'countActive'>;
+    readonly metering: Pick<MeteringStore, 'readOrgFacts'>;
     readonly teams: Pick<TeamStore, 'listOrgMembers'>;
     readonly clock: Clock;
     readonly logger: Logger;
@@ -48,13 +48,17 @@ export function createLicenseService(deps: {
     });
 
     async function inputs(orgId: OrgId, signal: AbortSignal) {
-        const [link, read, engines, people] = await Promise.all([
+        const [link, read, people, facts] = await Promise.all([
             deps.store.linkForOrg(orgId),
             reader.read(orgId, signal),
-            deps.engines.countActive(orgId),
             deps.teams.listOrgMembers(orgId),
+            deps.metering.readOrgFacts(orgId),
         ]);
-        const usage: OrgLicenseUsage = { engines, people: people.length };
+        const usage: OrgLicenseUsage = {
+            engines: facts.projects.length,
+            people: people.length,
+            specialistsByProject: facts.projects.map((project) => project.heartbeat?.specialists ?? null),
+        };
         // Linked means the website can be asked: a linked subject, or an owner's verified address.
         const known: LicenseRead = read ?? { kind: 'unknown' };
         return { link, linked: read !== null, read: known, usage, now: deps.clock.nowMs() };

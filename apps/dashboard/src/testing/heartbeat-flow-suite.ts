@@ -103,6 +103,21 @@ export function describeHeartbeatFlows(name: string, makeFixture: () => Heartbea
             });
         });
 
+        it('preserves the separate signed specialist count for reporting and rollup', async () => {
+            const engine = await registered();
+            const response = await send(
+                engine.engineId,
+                await signedHeartbeat(engine, 1, harness.clock.nowMs(), { agents: 10, specialists: 3 }),
+            );
+            expect(response.status).toBe(204);
+            expect(await harness.engineStatuses.getStatus(engine.engineId)).toMatchObject({
+                payload: { agents: 10, specialists: 3 },
+            });
+            expect(await harness.engineStatuses.getActivity(engine.engineId)).toMatchObject({
+                current: { agents: 10, specialists: 3 },
+            });
+        });
+
         it('counts registrations and heartbeats by outcome, and requests by route template only (I-04)', async () => {
             const engine = await registered();
             expect((await send(engine.engineId, await beat(engine, 1))).status).toBe(204);

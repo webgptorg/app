@@ -22,7 +22,7 @@ export interface HeartbeatFacts {
     /** When the engine started, from the same `Clock`. */
     readonly startedAtMs: number;
     readonly system: SystemStatsSample;
-    readonly counts: { readonly agents: number; readonly members: number };
+    readonly counts: { readonly agents: number; readonly specialists?: number; readonly members: number };
     readonly update: UpdateState;
     /** Left out of the body when `null`: the engine has no browser setup. */
     readonly setup: SetupState | null;
@@ -75,6 +75,7 @@ export async function buildSignedHeartbeat(
         cpuLoad: facts.system.cpuLoad,
         update: facts.update,
         agents: facts.counts.agents,
+        ...(facts.counts.specialists === undefined ? {} : { specialists: facts.counts.specialists }),
         members: facts.counts.members,
         ...(facts.setup === null ? {} : { setup: facts.setup }),
         ...(facts.ownerHandoff == null ? {} : { ownerHandoff: facts.ownerHandoff }),

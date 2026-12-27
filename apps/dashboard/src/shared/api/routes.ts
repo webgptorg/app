@@ -298,6 +298,7 @@ export const heartbeatViewSchema = z.strictObject({
     cpuLoad: CpuLoad,
     update: UpdateState,
     agents: countSchema,
+    specialists: countSchema.optional(),
     members: countSchema,
     /** Absent: the engine has no browser setup, or reported before it had one; read as set up. */
     setup: SetupState.optional(),

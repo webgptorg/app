@@ -244,7 +244,12 @@ function useAttentionItems() {
     const [onAttention] = useState(() => (id: string, attention: Attention) => {
         setReported((previous) => {
             const known = previous.get(id);
-            return known?.count === attention.count && known.pending === attention.pending && known.to === attention.to
+            return known?.count === attention.count &&
+                known.pending === attention.pending &&
+                known.to === attention.to &&
+                known.label === attention.label &&
+                known.detail === attention.detail &&
+                known.tone === attention.tone
                 ? previous
                 : new Map(previous).set(id, attention);
         });
@@ -256,8 +261,10 @@ function useAttentionItems() {
         const attention = reported.get(entry.id);
         if (attention === undefined || attention.count === 0) return [];
         const label =
-            entry.label?.(attention.count) ?? `${feature.nav?.label() ?? feature.id}: ${String(attention.count)}`;
-        return [{ id: entry.id, label, attention, tone: entry.tone ?? 'warning' }];
+            attention.label ??
+            entry.label?.(attention.count) ??
+            `${feature.nav?.label() ?? feature.id}: ${String(attention.count)}`;
+        return [{ id: entry.id, label, attention, tone: attention.tone ?? entry.tone ?? 'warning' }];
     });
     const pending = sources.some(({ entry }) => {
         const attention = reported.get(entry.id);
@@ -367,7 +374,14 @@ export function NeedsYou({ chats }: { readonly chats: readonly ReadChat[] | unde
                                                 tone === 'danger' ? 'text-danger' : 'text-warning',
                                             )}
                                         />
-                                        <span className="min-w-0 flex-1 text-sm font-medium">{label}</span>
+                                        <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                                            <span className="block text-sm font-medium">{label}</span>
+                                            {attention.detail === undefined ? null : (
+                                                <span className="block text-xs text-text-muted">
+                                                    {attention.detail}
+                                                </span>
+                                            )}
+                                        </span>
                                         <ButtonLink
                                             to={attention.to}
                                             search={attention.search ?? {}}

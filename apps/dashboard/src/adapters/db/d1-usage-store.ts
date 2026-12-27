@@ -7,9 +7,9 @@ import type { UsageStore } from '../../domain/usage/usage-store';
 import type { Database } from './client';
 import { engines, sessions, usageDailyEngines, usageDailyPeople, usageEvents } from './schema';
 
-/** Rows per INSERT under D1's 100 bound parameters: 7 columns an event, 12 an engine day. */
+/** Rows per INSERT under D1's 100 bound parameters: 7 columns an event, 13 an engine day. */
 const EVENTS_PER_INSERT = 14;
-const ENGINE_DAYS_PER_INSERT = 8;
+const ENGINE_DAYS_PER_INSERT = 7;
 
 function chunks<T>(rows: readonly T[], size: number): T[][] {
     const out: T[][] = [];
@@ -46,7 +46,7 @@ export function createD1UsageStore(db: Database): UsageStore {
             const [first, ...rest] = chunks(rows, ENGINE_DAYS_PER_INSERT).map((chunk) =>
                 db
                     .insert(usageDailyEngines)
-                    .values(chunk.map((row) => ({ ...row })))
+                    .values(chunk.map((row) => ({ ...row, specialists: row.specialists ?? null })))
                     .onConflictDoUpdate({
                         target: [usageDailyEngines.day, usageDailyEngines.engineId],
                         set: {
@@ -56,6 +56,7 @@ export function createD1UsageStore(db: Database): UsageStore {
                             lastBeatAt: sql`excluded.last_beat_at`,
                             engineVersion: sql`excluded.engine_version`,
                             agents: sql`excluded.agents`,
+                            specialists: sql`excluded.specialists`,
                             members: sql`excluded.members`,
                             setup: sql`excluded.setup`,
                             updateState: sql`excluded.update_state`,

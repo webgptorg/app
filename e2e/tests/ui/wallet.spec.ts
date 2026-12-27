@@ -38,12 +38,26 @@ test('a Bitwarden export imports only selected new logins without exposing any e
     await addWalletLogin(page, existingSite, 'ada@example.com', original);
     await page.getByRole('button', { name: 'Import logins' }).click();
     const dialog = page.getByRole('dialog', { name: 'Import logins' });
+    const chooseFile = dialog.getByRole('button', { name: 'Choose file' });
+    const fileStatus = dialog.getByRole('status').filter({ hasText: 'No file selected' });
+    await expect(chooseFile).toBeVisible();
+    await expect(fileStatus).toBeVisible();
+    const [buttonBox, statusBox] = await Promise.all([chooseFile.boundingBox(), fileStatus.boundingBox()]);
+    if (buttonBox === null || statusBox === null) throw new Error('Missing file picker geometry');
+    expect(Math.abs(buttonBox.y + buttonBox.height / 2 - (statusBox.y + statusBox.height / 2))).toBeLessThan(1);
+    const details = dialog.getByText('Security and import details', { exact: true });
+    const plaintextWarning = dialog.getByText(/Use a plaintext export/);
+    await expect(plaintextWarning).not.toBeVisible();
+    await details.click();
+    await expect(plaintextWarning).toBeVisible();
+    await details.click();
     const item = (name: string, uri: string, password: string) => ({
         type: 1,
         name,
         login: { username: 'ada@example.com', password, uris: [{ uri }] },
     });
-    await dialog.getByLabel('Export file').setInputFiles({
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), chooseFile.click()]);
+    await chooser.setFiles({
         name: 'test-bitwarden-export.json',
         mimeType: 'application/json',
         buffer: Buffer.from(
@@ -58,9 +72,14 @@ test('a Bitwarden export imports only selected new logins without exposing any e
             }),
         ),
     });
+    await expect(dialog.getByText('Export loaded', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('2 new logins', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('1 skipped', { exact: true })).toBeVisible();
+    await expect(dialog.getByLabel('Export file')).toHaveValue('');
+    await expect(dialog.getByText('test-bitwarden-export.json', { exact: true })).toHaveCount(0);
     await expect(dialog.getByRole('checkbox', { name: 'Existing · ada@example.com' })).not.toBeChecked();
     await dialog.getByRole('checkbox', { name: 'Unselected · ada@example.com' }).uncheck();
-    await dialog.getByRole('button', { name: 'Import selected (1)' }).click();
+    await dialog.getByRole('button', { name: 'Import (1)' }).click();
     await expect(dialog.getByText('Import finished.')).toBeVisible();
     await dialog.getByRole('button', { name: 'Close', exact: true }).last().click();
     await expect(

@@ -83,7 +83,19 @@ export const MAX_UNEXPECTED_CERTIFICATES = 16;
 
 export const CERTIFICATE_STATUSES = ['valid', 'pending', 'expiring', 'expired', 'error'] as const;
 
+/** Metadata of the installed/running release, not of the latest offered update. Older engines omit it. */
+const releaseMetadataShape = {
+    commit: z
+        .string()
+        .regex(/^[0-9a-f]{40}$/)
+        .nullable()
+        .optional(),
+    publishedAt: Timestamp.nullable().optional(),
+    installedAt: Timestamp.nullable().optional(),
+};
+
 const uiStatusShape = {
+    ...releaseMetadataShape,
     version: SemVer,
     bundleSha256: Sha256Hex,
     releaseLogIndex: RekorLogIndex.nullable(),
@@ -148,9 +160,8 @@ const engineUpdateShape = {
      */
     checkedAt: Timestamp.nullable().default(null),
     /**
-     * `updates@1`: the one shell line the owner runs on the host to update the engine the way it was installed, at
-     * most `MAX_UPDATE_COMMAND_LENGTH` characters with no line breaks; `null` when the engine cannot tell. Shown as
-     * text to copy, never run by the UI.
+     * Legacy `updates@1` host update command, retained for wire compatibility (bounded, with no control characters).
+     * New App versions never show or execute it; they use the capability-gated update action.
      */
     command: z
         .string()
@@ -165,6 +176,7 @@ const engineUpdateShape = {
 
 const securityOverviewShape = {
     engine: z.strictObject({
+        ...releaseMetadataShape,
         version: SemVer,
         releaseLogIndex: RekorLogIndex.nullable(),
         releaseLogEntryUuid: RekorEntryUuid.nullable().default(null),

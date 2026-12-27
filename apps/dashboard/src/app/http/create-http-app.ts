@@ -101,7 +101,7 @@ export function createHttpApp(deps: HttpAppDeps): HttpApp {
                   mode: deps.config.billing.adapter === 'website' ? deps.config.billing.enforcement : 'advisory',
                   api: licensing.licenses,
                   store: licensing.store,
-                  engines: deps.engines,
+                  metering: deps.metering,
                   teams: deps.teams,
                   clock: deps.clock,
                   logger: deps.logger,
