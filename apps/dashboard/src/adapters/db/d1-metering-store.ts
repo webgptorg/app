@@ -1,12 +1,13 @@
 import { EngineId } from '@ptbk/protocol';
-import { and, asc, count, eq, gte, isNull, lt, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, gte, isNull, lt, ne, sql, type SQL } from 'drizzle-orm';
 
 import { orgIdSchema, teamIdSchema, type OrgId } from '../../domain/ids';
 import type { MeteringStore } from '../../domain/metering/metering-store';
 import type { OrgUsageFacts, ProjectFacts, TeamFacts } from '../../domain/metering/usage-facts';
 import { usageDaySchema } from '../../domain/usage/usage-day';
-import { meterIdSchema, meterScopeSchema } from '../../shared/metering';
+import { meterScopeSchema } from '../../shared/metering';
 import type { Database } from './client';
+import { LEGACY_AGENT_HISTORY_KEY, readMeterId, storedMeterId } from './meter-history-key';
 import { engines, memberships, teamMembers, teams, usageDailyEngines, usageDailyMeters } from './schema';
 
 /** Rows per INSERT under D1's 100 bound parameters: 8 columns a row. */
@@ -31,6 +32,7 @@ export function createD1MeteringStore(db: Database): MeteringStore {
                     orgId: engines.orgId,
                     teamId: engines.teamId,
                     agents: usageDailyEngines.agents,
+                    specialists: usageDailyEngines.specialists,
                     members: usageDailyEngines.members,
                     day: usageDailyEngines.day,
                 })
@@ -80,7 +82,12 @@ export function createD1MeteringStore(db: Database): MeteringStore {
                 heartbeat:
                     row.day === null || row.agents === null || row.members === null
                         ? null
-                        : { agents: row.agents, members: row.members, day: usageDaySchema.parse(row.day) },
+                        : {
+                              agents: row.agents,
+                              specialists: row.specialists,
+                              members: row.members,
+                              day: usageDaySchema.parse(row.day),
+                          },
             });
         }
         for (const row of teamRows) {
@@ -106,7 +113,7 @@ export function createD1MeteringStore(db: Database): MeteringStore {
             const [first, ...rest] = chunks(rows, METER_DAYS_PER_INSERT).map((chunk) =>
                 db
                     .insert(usageDailyMeters)
-                    .values(chunk.map((row) => ({ ...row, peak: row.value })))
+                    .values(chunk.map((row) => ({ ...row, meter: storedMeterId(row.meter), peak: row.value })))
                     .onConflictDoUpdate({
                         target: [
                             usageDailyMeters.day,
@@ -131,10 +138,16 @@ export function createD1MeteringStore(db: Database): MeteringStore {
             const rows = await db
                 .select()
                 .from(usageDailyMeters)
-                .where(and(eq(usageDailyMeters.orgId, orgId), gte(usageDailyMeters.day, from)))
+                .where(
+                    and(
+                        eq(usageDailyMeters.orgId, orgId),
+                        gte(usageDailyMeters.day, from),
+                        ne(usageDailyMeters.meter, LEGACY_AGENT_HISTORY_KEY),
+                    ),
+                )
                 .orderBy(
                     asc(usageDailyMeters.day),
-                    asc(usageDailyMeters.meter),
+                    sql`CASE WHEN ${usageDailyMeters.meter} = 'specialists' THEN 'agents' ELSE ${usageDailyMeters.meter} END`,
                     asc(usageDailyMeters.scope),
                     asc(usageDailyMeters.scopeId),
                 )
@@ -144,7 +157,7 @@ export function createD1MeteringStore(db: Database): MeteringStore {
                 day: usageDaySchema.parse(row.day),
                 orgId: orgIdSchema.parse(row.orgId),
                 scope: meterScopeSchema.parse(row.scope),
-                meter: meterIdSchema.parse(row.meter),
+                meter: readMeterId(row.meter),
             }));
         },
 

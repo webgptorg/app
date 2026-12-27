@@ -19,6 +19,12 @@ Seb's further decisions, fixed for this ADR:
 - Every defined agent counts for now, disabled and archived ones included. The agent count stays swappable for "agents that ran in the period" later.
 - Who takes the money, our Stripe or Pavol's website, is open and is Pavol's question. Both stay pluggable subscription sources behind the one entitlements port.
 
+## Update 2026-12-27: project agents only
+
+Pavol decided that the existing agent quotas (`agents.max`, `agents.per-project.max`) and all licence usage displays count only project-authored agents, not the Promptbook core or system roles. The engine reports a separate optional signed `specialists` count, preserving the legacy total `agents`. Soft-deleted agents are excluded; an older engine without the field is unreported, never inferred by subtracting a fixed number of built-ins. Website licence coverage also reads this count per project. There is no change to whether or how quotas block work.
+
+The dashboard stores nullable `specialists` in `usage_daily_engines`. The logical `agents` meter retains its public name and quota keys; new daily history uses the storage key `specialists` so historic total-inventory `agents` rows remain intact but are not used in licensed readings or peaks. Deploy the dashboard and additive database migration before releasing the engine sender.
+
 ## Decision
 
 ### What the dashboard can know

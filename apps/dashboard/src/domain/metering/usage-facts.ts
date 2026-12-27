@@ -6,6 +6,7 @@ import type { UsageDay } from '../usage/usage-day';
 /** The engine's own counts from its last heartbeat the rollup saw (ADR 0022); trusted as reported. */
 export interface HeartbeatCounts {
     readonly agents: number;
+    readonly specialists?: number | null | undefined;
     readonly members: number;
     readonly day: UsageDay;
 }

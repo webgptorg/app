@@ -24,6 +24,7 @@ describe('engine activity', () => {
                 lastBeatAt: NOON,
                 engineVersion: '1.4.2',
                 agents: 3,
+                specialists: null,
                 members: 2,
                 setup: 'pending',
                 updateState: 'none',
@@ -41,6 +42,15 @@ describe('engine activity', () => {
             updateState: 'available',
         });
         expect(second.previous).toBeNull();
+    });
+
+    it('keeps the authoritative count and clears it on a legacy heartbeat, including zero', async () => {
+        const first = countHeartbeat(undefined, await heartbeat({ agents: 10, specialists: 3 }), NOON);
+        expect(first.current.specialists).toBe(3);
+        const empty = countHeartbeat(first, await heartbeat({ agents: 7, specialists: 0 }), NOON + 60_000);
+        expect(empty.current.specialists).toBe(0);
+        const legacy = countHeartbeat(empty, await heartbeat({ agents: 7 }), NOON + 120_000);
+        expect(legacy.current.specialists).toBeNull();
     });
 
     it('moves the day on at UTC midnight, keeping the one before only', async () => {
