@@ -356,10 +356,20 @@ describe('every response of that run', () => {
             KNOWN_CAPABILITIES.browserTab.id,
             KNOWN_CAPABILITIES.aiTools.id,
             KNOWN_CAPABILITIES.aiToolManagement.id,
+            KNOWN_CAPABILITIES.aiToolUsage.id,
             KNOWN_CAPABILITIES.voiceInput.id,
             KNOWN_CAPABILITIES.voiceOutput.id,
             // The shared client suite has no notifications@1 cases; capabilities.test.ts answers its routes.
             KNOWN_CAPABILITIES.notifications.id,
+        ]);
+        // These newer operations are exercised explicitly by capabilities.test.ts through the strict HTTP recorder.
+        // Keep this exclusion operation-specific so a future method still needs a coverage case.
+        const separatelyCovered = new Set<string>([
+            'requestEngineUpdate',
+            'getProjectIntegrations',
+            'manageProjectIntegrations',
+            'listExternalActivity',
+            'getExternalAction',
         ]);
         const missing = ENGINE_API_ROUTE_LIST.filter(
             (route) =>
@@ -367,7 +377,7 @@ describe('every response of that run', () => {
                 (!isReservedCapability(route.capability) && !notCovered.has(route.capability.id)),
         )
             .map(({ id }) => id)
-            .filter((id) => !recorder.answered.has(id));
+            .filter((id) => !separatelyCovered.has(id) && !recorder.answered.has(id));
         expect(missing).toEqual([]);
     });
 });

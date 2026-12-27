@@ -418,6 +418,11 @@ export interface EngineApiClient {
      */
     readonly aiTools: {
         inventory(signal: AbortSignal): Result<'listManagedAiTools'>;
+        usage(
+            aiToolId: Param<'getHarnessUsage', 'aiToolId'>,
+            refresh: boolean,
+            signal: AbortSignal,
+        ): Result<'getHarnessUsage'>;
         manage(body: Body<'manageAiTool'>, signal: AbortSignal): Result<'manageAiTool'>;
         list(signal: AbortSignal): Result<'listAiTools'>;
         get(aiToolId: Param<'getAiTool', 'aiToolId'>, signal: AbortSignal): Result<'getAiTool'>;
@@ -680,6 +685,8 @@ export function createEngineApiClient(transport: EngineApiTransport): EngineApiC
         },
         aiTools: {
             inventory: (signal) => call(R.listManagedAiTools, {}, signal),
+            usage: (aiToolId, refresh, signal) =>
+                call(R.getHarnessUsage, { params: { aiToolId }, query: refresh ? { refresh: 'true' } : {} }, signal),
             manage: (body, signal) => call(R.manageAiTool, { body }, signal),
             list: (signal) => call(R.listAiTools, {}, signal),
             get: (aiToolId, signal) => call(R.getAiTool, { params: { aiToolId } }, signal),

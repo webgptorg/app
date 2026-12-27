@@ -481,6 +481,7 @@ function inventory(ctx: EngineContext) {
 
 export const AI_TOOL_HANDLERS: Pick<
     Handlers,
+    | 'getHarnessUsage'
     | 'listManagedAiTools'
     | 'manageAiTool'
     | 'listAiTools'
@@ -492,6 +493,39 @@ export const AI_TOOL_HANDLERS: Pick<
     | 'cancelAiToolSignIn'
     | 'signOutAiTool'
 > = {
+    getHarnessUsage: ({ params }, ctx) => {
+        const record = ctx.state.aiTools.tools.get(params.aiToolId);
+        if (!record?.configured) return notFound('AI tool');
+        const native =
+            record.credential?.method === 'account' && record.credential.valid && !record.disabled && record.installed;
+        const now = Date.parse(ctx.now());
+        const claude = record.fake.provider === 'Anthropic';
+        const meter = (id: string, label: string, minutes: number, usedPercent: number) => ({
+            id,
+            label,
+            kind: 'quota',
+            scope: null,
+            usedPercent,
+            used: null,
+            total: null,
+            remaining: null,
+            unit: null,
+            windowDurationMinutes: minutes,
+            resetsAt: timestamp(now + minutes * 60_000),
+            unlimited: false,
+        });
+        return ok({
+            status: native && claude ? ('fresh' as const) : ('unavailable' as const),
+            observedAt: native && claude ? timestamp(now) : null,
+            plan: native && claude ? record.fake.account : null,
+            settingsUrl: claude ? 'https://claude.ai/settings/usage' : record.fake.keyHelpUrl,
+            sharedWith: [],
+            meters:
+                native && claude
+                    ? [meter('session', '5-hour limit', 300, 41), meter('week', 'Weekly limit', 10080, 78)]
+                    : [],
+        });
+    },
     listManagedAiTools: (_, ctx) => ok(inventory(ctx)),
     manageAiTool: ({ body }, ctx) => {
         const { tools, signIns } = ctx.state.aiTools;

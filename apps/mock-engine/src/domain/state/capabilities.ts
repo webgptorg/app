@@ -24,6 +24,7 @@ const MOCK_CAPABILITIES = {
     wallet: KNOWN_CAPABILITIES.wallet,
     'ai-tools': KNOWN_CAPABILITIES.aiTools,
     'ai-tool-management': KNOWN_CAPABILITIES.aiToolManagement,
+    'ai-tool-usage': KNOWN_CAPABILITIES.aiToolUsage,
     updates: KNOWN_CAPABILITIES.updates,
     'engine-update-priority': KNOWN_CAPABILITIES.engineUpdatePriority,
     'engine-update-manual': KNOWN_CAPABILITIES.engineUpdateManual,
