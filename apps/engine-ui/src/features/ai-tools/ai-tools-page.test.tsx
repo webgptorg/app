@@ -31,6 +31,26 @@ describe('AI tools', { timeout: TIMEOUT_MS }, () => {
         await expectNoAxeViolations(container);
     });
 
+    it('shows dynamic quota meters and opens provider settings only with the usage capability', async () => {
+        const { user, engine, container } = renderPage({
+            capabilities: [...DEFAULT_CAPABILITIES, KNOWN_CAPABILITIES.aiToolUsage],
+        });
+        const usage = vi.spyOn(engine.client.aiTools, 'usage');
+        const check = vi.spyOn(engine.client.aiTools, 'check');
+        const claude = await row('Claude Code');
+        expect(await within(claude).findByRole('progressbar', { name: '5-hour limit' })).toHaveProperty('value', 41);
+        expect(within(claude).getByRole('progressbar', { name: 'Weekly limit' })).toHaveProperty('value', 78);
+        const link = within(claude).getByRole('link', { name: 'Provider settings' });
+        expect(link.getAttribute('href')).toBe('https://claude.ai/settings/usage');
+        expect(link.getAttribute('target')).toBe('_blank');
+        await user.click(within(claude).getByRole('button', { name: 'Refresh usage' }));
+        await waitFor(() => {
+            expect(usage).toHaveBeenCalledWith(expect.anything(), true, expect.anything());
+        });
+        expect(check).not.toHaveBeenCalled();
+        await expectNoAxeViolations(container);
+    });
+
     it('hides unused installed tools by default and adds one explicitly without warning or a check action', async () => {
         const { user, container } = renderPage();
         expect(await row('Claude Code')).toBeDefined();

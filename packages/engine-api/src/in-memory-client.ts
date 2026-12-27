@@ -785,6 +785,7 @@ export const DEFAULT_CAPABILITIES: readonly CapabilityRef[] = Object.values(KNOW
         ref !== KNOWN_CAPABILITIES.externalActivity &&
         ref !== KNOWN_CAPABILITIES.externalActivityCards &&
         ref !== KNOWN_CAPABILITIES.aiToolManagement &&
+        ref !== KNOWN_CAPABILITIES.aiToolUsage &&
         ref !== KNOWN_CAPABILITIES.fileScanning &&
         ref !== KNOWN_CAPABILITIES.browserTab &&
         ref !== KNOWN_CAPABILITIES.walletSignIn &&

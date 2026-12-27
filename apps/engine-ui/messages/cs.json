@@ -2928,5 +2928,19 @@
   "sources_access_variable": "Pro použití klíče nejprve v úpravách nastavte název proměnné prostředí.",
   "sources_review_action": "Akce pro {name}",
   "sources_refresh": "Obnovit",
-  "sources_offer_hide": "Skrýt nabídku"
+  "sources_offer_hide": "Skrýt nabídku",
+  "ai_tools_usage": "Limity využití",
+  "ai_tools_usage_refresh": "Obnovit využití",
+  "ai_tools_usage_provider": "Nastavení poskytovatele",
+  "ai_tools_usage_loading": "Načítání využití…",
+  "ai_tools_usage_unavailable": "Aktuální využití není dostupné.",
+  "ai_tools_usage_unsupported": "Toto připojení neposkytuje limity využití.",
+  "ai_tools_usage_stale": "Poslední známé využití (neaktuální).",
+  "ai_tools_usage_updated": "Aktualizováno",
+  "ai_tools_usage_shared": "Sdílená kvóta s {names}",
+  "ai_tools_usage_empty": "Poskytovatel nehlásí žádné limity.",
+  "ai_tools_usage_unlimited": "Neomezeno",
+  "ai_tools_usage_unknown": "Neznámé",
+  "ai_tools_usage_remaining": "Zbývá: {amount} {unit}",
+  "ai_tools_usage_resets": "Obnoví se"
 }

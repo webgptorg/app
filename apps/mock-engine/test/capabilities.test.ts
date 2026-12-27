@@ -243,6 +243,7 @@ describe('capabilities through the mock HTTP server (contract)', () => {
             ),
         );
         await okFrom('cancelAiToolSignIn', owner.aiTools.cancelSignIn(tool.id, keySignIn.id, signal()));
+        await okFrom('getHarnessUsage', owner.aiTools.usage(tool.id, false, signal()));
         await okFrom('signOutAiTool', owner.aiTools.signOut(tool.id, signal()));
         const [adapter] = (await okFrom('listManagedAiTools', owner.aiTools.inventory(signal()))).catalog;
         if (adapter === undefined) throw new Error('no AI tool adapter');

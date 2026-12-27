@@ -33,6 +33,7 @@ import { Crumb, Page } from '../shell/page';
 import { AiToolSignInDialog } from './ai-tool-sign-in-dialog';
 import { authLabel, problemLabel, statusLabel, statusTone } from './ai-tool-labels';
 import { AI_TOOLS_MANAGE, aiToolKeys, useAiTools } from './ai-tools-queries';
+import { HarnessUsagePanel } from './harness-usage';
 
 const REQUEST_TIMEOUT_MS = 30_000;
 
@@ -84,6 +85,7 @@ function ToolRow({
     onSignOut,
     extraMenu = [],
     instanceName,
+    usageRevision,
 }: {
     readonly tool: ReadAiTool;
     readonly manages: boolean;
@@ -93,6 +95,7 @@ function ToolRow({
     readonly onSignOut: () => void;
     readonly extraMenu?: readonly MenuEntry[];
     readonly instanceName?: string;
+    readonly usageRevision?: string;
 }) {
     const installed = tool.status !== 'not-installed';
     const preferred = preferredMethod(tool);
@@ -186,6 +189,7 @@ function ToolRow({
                             {tool.problem === null ? null : <OriginalDiagnostic text={tool.problem.message} />}
                         </>
                     )}
+                    <HarnessUsagePanel tool={tool} revision={usageRevision} />
                 </div>
             </div>
             {installed || menu.length > 0 ? (
@@ -629,6 +633,7 @@ function ManagedAiToolsPage() {
                                     key={item.tool.id}
                                     tool={item.tool}
                                     instanceName={item.instanceName}
+                                    usageRevision={item.revision}
                                     manages={manages}
                                     extraMenu={menu}
                                     checking={check.isPending && check.variables.id === item.tool.id}

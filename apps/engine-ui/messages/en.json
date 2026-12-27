@@ -2857,5 +2857,19 @@
   "sources_access_variable": "To use a key, first set the environment variable name in Edit.",
   "sources_review_action": "Actions for {name}",
   "sources_refresh": "Refresh",
-  "sources_offer_hide": "Hide this offer"
+  "sources_offer_hide": "Hide this offer",
+  "ai_tools_usage": "Usage limits",
+  "ai_tools_usage_refresh": "Refresh usage",
+  "ai_tools_usage_provider": "Provider settings",
+  "ai_tools_usage_loading": "Reading usage…",
+  "ai_tools_usage_unavailable": "Current usage is unavailable.",
+  "ai_tools_usage_unsupported": "This connection does not report usage limits.",
+  "ai_tools_usage_stale": "Last known usage (not current).",
+  "ai_tools_usage_updated": "Updated",
+  "ai_tools_usage_shared": "Shared quota with {names}",
+  "ai_tools_usage_empty": "No usage meters reported.",
+  "ai_tools_usage_unlimited": "Unlimited",
+  "ai_tools_usage_unknown": "Unknown",
+  "ai_tools_usage_remaining": "Remaining: {amount} {unit}",
+  "ai_tools_usage_resets": "Resets"
 }
