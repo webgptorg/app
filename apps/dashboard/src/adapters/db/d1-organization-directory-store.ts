@@ -1,10 +1,10 @@
-import { and, asc, count, eq, gte, inArray, max, sql, sum, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, gte, inArray, max, ne, sql, sum, type SQL } from 'drizzle-orm';
 
 import type { DirectoryOrganization, OrganizationDirectoryStore } from '../../domain/admin/organization-directory';
 import { orgIdSchema, type OrgId } from '../../domain/ids';
 import { usageDaySchema } from '../../domain/usage/usage-day';
-import { meterIdSchema } from '../../shared/metering';
 import type { Database } from './client';
+import { LEGACY_AGENT_HISTORY_KEY, readMeterId } from './meter-history-key';
 import { memberships, organizations, usageDailyEngines, usageDailyMeters, usageDailyPeople, users } from './schema';
 
 /** D1 through Drizzle's core query builder: unscoped reads for platform admins only (D-44). */
@@ -91,14 +91,20 @@ export function createD1OrganizationDirectoryStore(db: Database): OrganizationDi
                     peak: max(usageDailyMeters.peak),
                 })
                 .from(usageDailyMeters)
-                .where(and(gte(usageDailyMeters.day, from), inArray(usageDailyMeters.scope, ['org', 'project'])))
+                .where(
+                    and(
+                        gte(usageDailyMeters.day, from),
+                        inArray(usageDailyMeters.scope, ['org', 'project']),
+                        ne(usageDailyMeters.meter, LEGACY_AGENT_HISTORY_KEY),
+                    ),
+                )
                 .groupBy(usageDailyMeters.orgId, usageDailyMeters.day, usageDailyMeters.meter, usageDailyMeters.scope)
                 .orderBy(asc(usageDailyMeters.orgId), asc(usageDailyMeters.day), sql`${usageDailyMeters.meter}`)
                 .all();
             return rows.map((row) => ({
                 orgId: orgIdSchema.parse(row.orgId),
                 day: usageDaySchema.parse(row.day),
-                meter: meterIdSchema.parse(row.meter),
+                meter: readMeterId(row.meter),
                 scope: row.scope === 'org' ? ('org' as const) : ('project' as const),
                 value: row.value ?? 0,
                 unreported: row.unreported,

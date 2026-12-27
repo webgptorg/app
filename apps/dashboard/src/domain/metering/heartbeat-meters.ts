@@ -1,14 +1,14 @@
 import { measureSummedPerProject, type Meter } from './meter';
 
 /**
- * Heartbeat `agents`: every agent that exists in the project, as the engine defines it today. Whether disabled or
- * archived agents should count is open (ADR 0025); a narrower count would be a new heartbeat field and a new meter.
+ * Heartbeat `specialists`: non-deleted project-authored agents, including disabled ones. A legacy total
+ * cannot identify built-ins and must never be treated as a licensed count.
  */
 export const agentsMeter: Meter = {
     id: 'agents',
     quotas: { org: 'agents.max', project: 'agents.per-project.max' },
     createdBy: 'engine',
-    measure: (facts) => measureSummedPerProject(facts, (project) => project.heartbeat?.agents ?? null),
+    measure: (facts) => measureSummedPerProject(facts, (project) => project.heartbeat?.specialists ?? null),
 };
 
 /**

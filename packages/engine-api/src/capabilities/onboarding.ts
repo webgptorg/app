@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { FileId, OpaqueId, Timestamp } from '../common';
+import { FileId, HarnessAvailability, OpaqueId, Timestamp } from '../common';
 import { MAX_MESSAGE_LENGTH } from '../constants';
 import { defineRoute } from '../route';
 import { toTolerant } from '../tolerant';
@@ -216,6 +216,8 @@ export const OnboardingActivity = z.strictObject({
     status: z.enum(ONBOARDING_ACTIVITY_STATUSES),
     /** The concrete reason for `failed`, or a measured fact such as "240 MB of 1.2 GB"; never an estimate. */
     detail: LongText.nullable(),
+    /** A settled check (`done`) that could not yet verify a configured tool; setup can continue. */
+    availability: HarnessAvailability.optional(),
 });
 export type OnboardingActivity = z.infer<typeof OnboardingActivity>;
 

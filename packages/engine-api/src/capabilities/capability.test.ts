@@ -80,10 +80,17 @@ describe('supports', () => {
             'voice-input@1',
             'voice-output@1',
             'ai-tools@1',
+            'ai-tool-management@1',
+            'ai-tool-usage@1',
             'updates@1',
             'engine-update-priority@1',
+            'engine-update-manual@1',
             'notifications@1',
+            'scheduler-status@1',
             'project-brief@1',
+            'external-activity@1',
+            'external-activity-cards@1',
+            'project-integrations@1',
         ]);
     });
 });

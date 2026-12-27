@@ -75,6 +75,18 @@ export interface NotificationStore {
 
     /** Open rows whose email is due by `now`, and was due after `since`, oldest due first. */
     due(now: number, since: number, limit: number): Promise<readonly OpenNotificationRecord[]>;
+    /** Claim a fixed window by moving dueAt to the retry time. Wait if the window contains a future row. */
+    claimStatusWindow(input: {
+        readonly orgId: OrgId;
+        readonly userId: UserId;
+        readonly variant: 'offline' | 'back-online';
+        readonly start: number;
+        readonly end: number;
+        readonly now: number;
+        readonly retryAt: number;
+    }): Promise<readonly OpenNotificationRecord[]>;
+    /** Recheck after directory lookups: a project can recover or be seen during preparation. */
+    pendingStatusIds(ids: readonly NotificationId[], retryAt: number): Promise<ReadonlySet<NotificationId>>;
     /** The last email to the person about the project (or organization), from any of its rows, closed ones too. */
     lastEmailedAt(orgId: OrgId, userId: UserId, engineId: EngineId | null): Promise<number | null>;
     /** The last email to the person about the project from rows of this kind and variant, closed ones too. */

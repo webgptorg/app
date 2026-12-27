@@ -6,6 +6,8 @@ import type { Locale } from '../locale';
 export interface NotificationEmailItem extends NotificationItem {
     readonly kind: NotificationKind;
     readonly link: string;
+    /** Only for a cross-project status digest. */
+    readonly statusPlace?: NotificationPlace;
 }
 
 interface Envelope {

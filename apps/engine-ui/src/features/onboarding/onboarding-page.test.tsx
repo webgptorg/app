@@ -106,7 +106,7 @@ describe('onboarding', { timeout: TIMEOUT_MS }, () => {
         expect(
             await screen.findByRole('heading', { level: 1, name: 'Your project is set up' }, { timeout: 5_000 }),
         ).toBeDefined();
-        expect(screen.getByText('Done. Your agents can get to work.')).toBeDefined();
+        expect(screen.getByText('Done. Setup is complete.')).toBeDefined();
         expect(robotPose()).toBe('finished');
         expect(screen.queryByRole('button', { name: 'Skip for now' })).toBeNull();
     });

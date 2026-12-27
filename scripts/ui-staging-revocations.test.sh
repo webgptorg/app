@@ -105,8 +105,11 @@ check() {
 check fresh ok G
 check due ok GSPV
 check expired ok GSPV
+# Either staging release key may renew a list the other signed; a maintainer key may not.
+check rotate ok GSPV
+[[ $(<run.log) == *'::notice::'*'different release key'* ]]
 for mode in missing weak forged future multiple null; do check "$mode" failed G; done
-for mode in rotate drop rollback signer_error bad_signature; do check "$mode" failed GS; done
+for mode in drop rollback signer_error bad_signature maintainer; do check "$mode" failed GS; done
 check conflict failed GSP
 check badread failed GSPV
 R2_BUCKET=other check wrong-bucket failed
@@ -116,7 +119,7 @@ CHECK_ONLY=typo check due failed
 CHECK_ONLY=true check fresh ok GS
 CHECK_ONLY=true check due ok GS
 CHECK_ONLY=true check rotate ok GS
-[[ $(<run.log) == *'::warning::'*'original staging key'* ]]
+[[ $(<run.log) == *'::notice::'*'different release key'* ]]
 CHECK_ONLY=true check forged failed G
 for mode in expired maintainer bad_signature rollback drop signer_error; do CHECK_ONLY=true check "$mode" failed GS; done
 echo 'Staging revocation renewal tests passed.'

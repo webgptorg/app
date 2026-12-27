@@ -349,6 +349,46 @@ describe('rechecks', { timeout: TIMEOUT_MS }, () => {
         });
     });
 
+    it.each([
+        ['quota', 'Usage limit reached'],
+        ['temporary', 'Temporarily unavailable'],
+        ['budget', 'Out of credit'],
+    ])(
+        'shows a %s wait instead of a failed reply or sign-in, keeping the message and automatic retry',
+        async (kind, reason) => {
+            const engine = engineWith(
+                {},
+                {
+                    recheck: {
+                        cause: HOSTILE,
+                        nextAt: later(100),
+                        rounds: 1,
+                        author: ADA,
+                        availability: { kind, toolName: 'OpenAI Codex' },
+                    },
+                },
+            );
+            const app = await renderThread(engine);
+            const card = await within(history()).findByRole('region', { name: 'Waiting for an AI tool' });
+            expect(within(card).getByText(`OpenAI Codex: ${reason}`)).toBeDefined();
+            expect(within(card).getByText(/Your message is saved/)).toBeDefined();
+            expect(within(card).getByText(/Next check:/)).toBeDefined();
+            expect(within(card).getByText('Retrying automatically in 1:40')).toBeDefined();
+            expect(within(card).queryByRole('link', { name: 'Sign in again' })).toBeNull();
+            expect(within(history()).queryByRole('region', { name: 'Ada couldn’t reply' })).toBeNull();
+            expect(within(card).queryByText(/Provider credits may need replenishing/) !== null).toBe(kind === 'budget');
+            expectInert(card);
+            if (kind === 'quota') await expectNoAxeViolations(history());
+            await app.user.click(within(card).getByRole('button', { name: 'Retry now' }));
+            await waitFor(() => {
+                expect(engine.spies.retry).toHaveBeenCalledWith(CHAT_ID, expect.anything());
+            });
+            await waitFor(() => {
+                expect(within(history()).queryByRole('region', { name: 'Waiting for an AI tool' })).toBeNull();
+            });
+        },
+    );
+
     it('takes a 409 as the attempt having run already', async () => {
         const engine = engineWith({}, { recheck: { cause: 'Overloaded', nextAt: later(100), rounds: 2 } });
         engine.spies.retry.mockResolvedValueOnce({ kind: 'problem', problem: createProblem('nothing-to-retry') });

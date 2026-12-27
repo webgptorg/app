@@ -14,7 +14,7 @@ import { bundleBudget } from './tooling/bundle-budget.ts';
 
 const appDir = dirname(fileURLToPath(import.meta.url));
 const mockEngineUrl = process.env['MOCK_ENGINE_URL'];
-// `pack` sets PTBK_UI_VERSION for dry runs (X-03); the version is the only build-specific value in the bundle.
+// `pack` pins the same version and commit in the archive manifest and browser code.
 const uiVersion =
     process.env['PTBK_UI_VERSION'] ??
     z.object({ version: z.string() }).parse(JSON.parse(readFileSync(join(appDir, 'package.json'), 'utf8'))).version;
@@ -38,6 +38,12 @@ export default defineConfig({
     ],
     define: {
         __PTBK_UI_VERSION__: JSON.stringify(uiVersion),
+        __PTBK_UI_COMMIT__: JSON.stringify(
+            z
+                .string()
+                .regex(/^[0-9a-f]{40}$/)
+                .safeParse(process.env['PTBK_UI_COMMIT']).data ?? null,
+        ),
         // A literal, so the minifier drops the gallery route's lazy import entirely unless `test:csp` builds it.
         'import.meta.env.VITE_UI_GALLERY': JSON.stringify(process.env['VITE_UI_GALLERY'] ?? '0'),
     },
@@ -65,6 +71,15 @@ export default defineConfig({
     },
     // The dev server injects inline scripts and styles for HMR, so it gets no CSP; the built bundle is what
     // `test:csp` holds to the engine's policy.
-    server: mockEngineUrl === undefined ? {} : { proxy: { [ENGINE_API_PREFIX]: { target: mockEngineUrl } } },
+    server:
+        mockEngineUrl === undefined
+            ? {}
+            : {
+                  proxy: {
+                      [ENGINE_API_PREFIX]: { target: mockEngineUrl },
+                      '/manifest.webmanifest': { target: mockEngineUrl },
+                      '/pwa/': { target: mockEngineUrl },
+                  },
+              },
     preview: { headers: { 'Content-Security-Policy': ENGINE_UI_CSP } },
 });

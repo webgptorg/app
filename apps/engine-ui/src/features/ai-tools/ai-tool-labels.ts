@@ -15,6 +15,8 @@ export function statusTone(status: Status): StatusTone {
         case 'error':
             return 'warning';
         case 'not-installed':
+        case 'not-configured':
+        case 'disabled':
         case 'unknown':
             return 'neutral';
     }
@@ -30,6 +32,10 @@ export function statusLabel(status: Status): string {
             return m.ai_tools_status_error();
         case 'not-installed':
             return m.ai_tools_status_not_installed();
+        case 'not-configured':
+            return m.ai_tools_status_not_configured();
+        case 'disabled':
+            return m.ai_tools_status_disabled();
         case 'unknown':
             return m.ai_tools_status_unknown();
     }

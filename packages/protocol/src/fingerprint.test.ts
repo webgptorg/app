@@ -1,7 +1,12 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { deriveEngineFingerprint, FINGERPRINT_DERIVATION, FINGERPRINT_GRID_SIZE } from './fingerprint';
+import {
+    deriveVersionFingerprint,
+    deriveEngineFingerprint,
+    FINGERPRINT_DERIVATION,
+    FINGERPRINT_GRID_SIZE,
+} from './fingerprint';
 import vectorFile from './fingerprint-vectors.json';
 
 const CODE = /^[0-9A-HJKMNP-TV-Z]{20}$/;
@@ -71,6 +76,32 @@ describe('deriveEngineFingerprint', () => {
         const { code } = deriveEngineFingerprint('k3v6xq2mfz4pd7h5wn2rbtcayu');
         for (const variant of ['K3V6XQ2MFZ4PD7H5WN2RBTCAYU', LOOKALIKE_ID, ' k3v6xq2mfz4pd7h5wn2rbtcayu', '']) {
             expect(deriveEngineFingerprint(variant).code).not.toBe(code);
+        }
+    });
+});
+
+describe('deriveVersionFingerprint', () => {
+    const input = {
+        appVersion: '1.0.0',
+        appCommit: 'a'.repeat(40),
+        engineVersion: '2.0.0-1',
+        engineCommit: 'b'.repeat(40),
+    };
+    it('pins a vector independently computed from the domain and ordered JSON tuple', () => {
+        expect(deriveVersionFingerprint(input).formatted).toBe('6M7F-0S87-KSDC-B15N-5VRS');
+        expect(deriveVersionFingerprint(input)).toEqual(deriveVersionFingerprint({ ...input }));
+    });
+    it('changes when either version or full commit changes, even when the version did not', () => {
+        const original = deriveVersionFingerprint(input).code;
+        for (const change of [
+            { appVersion: '1.0.1' },
+            { appCommit: 'a'.repeat(39) + 'b' },
+            { engineVersion: '2.0.0-2' },
+            { engineCommit: 'b'.repeat(39) + 'a' },
+            { appCommit: null },
+            { engineCommit: null },
+        ]) {
+            expect(deriveVersionFingerprint({ ...input, ...change }).code).not.toBe(original);
         }
     });
 });

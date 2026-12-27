@@ -52,7 +52,7 @@ What happens inside a project is engine content. The dashboard stores none (AGEN
 
 \*\* When the limit blocks a link they started.
 
-A plan limit is one of [ADR 0025](0025-metering-and-subscriptions.md)'s meters (projects, every defined agent including disabled ones, members) reaching its quota, whichever subscription source the plan comes from, our Stripe or the website. The notification names the meter and links to the upgrade flow the source supplies; under a `warn` plan or the website's advisory licence it informs and never blocks.
+A plan limit is one of [ADR 0025](0025-metering-and-subscriptions.md)'s meters (projects, every defined project-authored agent including disabled ones (built-ins excluded since 2026-12-27), members) reaching its quota, whichever subscription source the plan comes from, our Stripe or the website. The notification names the meter and links to the upgrade flow the source supplies; under a `warn` plan or the website's advisory licence it informs and never blocks.
 
 \*\*\* Project-wide: to the project's managers the dashboard knows (below).
 
@@ -148,3 +148,9 @@ What the platform can do to an engine does not change: this ADR adds one field t
 - New metadata on the platform: per-person counts of waiting work. It is listed in the spec and the privacy policy, and the owner can turn it off.
 - The engine team builds an inbox capability and the counts; until then, only platform notifications exist.
 - The real engine already handles dashboard tickets (`members@1`, `access-requests@1` since 0.119.0-139), so it knows dashboard user IDs; per-person counts reach people once it ships `notifications@1` and the `attention` field.
+
+### Outage and recovery email grouping
+
+The dashboard groups offline and back-online mail separately for each user in each organization. A fixed two-minute window starts at the earliest due time. If another row in that window is still waiting for its ten-minute delay, the next cron run picks up the group. The first 200 due rows identify work, and the scoped claim can include further projects beyond that page. It moves the due time to the five-minute retry deadline, so overlapping jobs cannot claim the same rows and a stopped worker leaves retryable work.
+
+Each project keeps its own bell entry, audience check, six-hour outage gap and email history. Only eligible projects contribute to the subject count, body and dashboard links. One project keeps the single-project format. First connections and other kinds stay on the ordinary project path. Sending and recording the result are separate operations, so an ambiguous provider timeout can still lead to a duplicate.

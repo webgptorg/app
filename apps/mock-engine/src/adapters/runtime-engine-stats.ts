@@ -15,6 +15,8 @@ export function createRuntimeEngineStats(runtime: EngineRuntime): EngineStatsSou
             const snapshot = runtime.controller().inspect();
             return {
                 agents: snapshot.agents.filter((agent) => agent.deletedAt === null).length,
+                specialists: snapshot.agents.filter((agent) => agent.deletedAt === null && agent.origin === 'content')
+                    .length,
                 members: membersWhoCanSignIn(snapshot),
             };
         },

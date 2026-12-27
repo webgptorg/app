@@ -59,7 +59,9 @@ describe('parseMockEngineConfig', () => {
                 'onboarding',
                 'wallet',
                 'project-brief',
+                'scheduler-status',
                 'engine-update-priority',
+                'engine-update-manual',
             ],
             // Tests start with the seeded owner; a started mock is a fresh engine that waits for one.
             passkeys: 'none',
@@ -625,7 +627,9 @@ describe('parseIdentityConfig', () => {
                     'onboarding',
                     'wallet',
                     'project-brief',
+                    'scheduler-status',
                     'engine-update-priority',
+                    'engine-update-manual',
                 ],
                 simulation: { mode: 'running', speed: 1 },
             });
@@ -647,9 +651,13 @@ describe('parseIdentityConfig', () => {
                 'onboarding',
                 'wallet',
                 'ai-tools',
+                'ai-tool-management',
+                'ai-tool-usage',
                 'updates',
                 'engine-update-priority',
+                'engine-update-manual',
                 'notifications',
+                'scheduler-status',
                 'project-brief',
             ]);
             expect(

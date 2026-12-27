@@ -11,7 +11,7 @@ The server polls the website every 15 minutes with its dedicated server credenti
 
 Website identity handoff is a separate operation from pairing an engine. It is challenge-bound, expires in 60 seconds and is exchanged once server-to-server. It carries verified account identity only, no engine key, content, member authorization or passkey assertion. Existing account linking requires an authenticated matching-email actor; this PR does not silently recover an unrelated existing account. An App-first login remains supported. Email changes and re-linking need a later explicit account flow.
 
-Heartbeat v1's `agents` counts all agents and `members` counts registered engine members. Neither is silently relabeled a specialist or a controlling-user quota. Unknown usage stays unknown until the additive engine usage contract is deployed.
+Heartbeat v1's `agents` counts all agents and `members` counts registered engine members. Neither is silently relabeled a specialist or a controlling-user quota. As of the 2026-12-27 owner decision, the additive signed `specialists` count supplies project-authored agent usage to licence coverage; absence remains unknown. Controlling-user semantics are unchanged.
 
 ## Update 2026-11-16: the App confirms new accounts itself
 

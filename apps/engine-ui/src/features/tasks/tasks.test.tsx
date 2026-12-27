@@ -1,4 +1,4 @@
-import { KNOWN_CAPABILITIES, PERMISSIONS } from '@ptbk/engine-api';
+import { KNOWN_CAPABILITIES, PERMISSIONS, Timestamp } from '@ptbk/engine-api';
 import type { EngineApiClient } from '@ptbk/engine-api';
 import { createDemoSeed, createInMemoryEngineApiClient } from '@ptbk/engine-api/in-memory';
 import type { InMemoryEngineApiOptions } from '@ptbk/engine-api/in-memory';
@@ -42,6 +42,31 @@ function groups(): Record<string, (string | null)[]> {
 const firstRow = () => screen.findByRole('link', { name: 'Ship billing v2' });
 
 describe('tasks', { timeout: TIMEOUT_MS }, () => {
+    it('does not turn a legacy built-in task without a timestamp into decades of waiting', async () => {
+        const api = demoEngine();
+        const list = api.tasks.list.bind(api.tasks);
+        vi.spyOn(api.tasks, 'list').mockImplementation(async (...args) => {
+            const result = await list(...args);
+            return result.kind === 'ok'
+                ? {
+                      ...result,
+                      data: {
+                          ...result.data,
+                          items: result.data.items.map((task) =>
+                              task.kind === 'engine'
+                                  ? { ...task, updatedAt: Timestamp.parse('1970-01-01T00:00:00Z') }
+                                  : task,
+                          ),
+                      },
+                  }
+                : result;
+        });
+        renderWithProviders({ path: '/tasks', engineApi: api });
+        const row = await screen.findByRole('row', { name: /Update Promptbook/ });
+        expect(within(row).queryByText(/years ago/)).toBeNull();
+        expect(within(row).getByText('—')).toBeDefined();
+    });
+
     it("groups the engine's tasks into now, coming up and finished, in the engine's order", async () => {
         const { container } = renderWithProviders({ path: '/tasks', engineApi: demoEngine() });
         await firstRow();
@@ -81,6 +106,46 @@ describe('tasks', { timeout: TIMEOUT_MS }, () => {
             expect(Object.keys(groups())).toEqual(['Now']);
         });
         expect(screen.getByRole('button', { name: 'Status: Blocked or failed' })).toBeTruthy();
+    });
+
+    it('shows why routing is waiting even when the task already has an agent', async () => {
+        const seed = createDemoSeed(TEST_NOW);
+        const tasks = (seed.tasks ?? []).map((record) => {
+            if (record.task.id === 'task-ship-billing') {
+                return {
+                    ...record,
+                    task: {
+                        ...record.task,
+                        state: 'needs-assignment' as const,
+                        stateReason: 'The assigned agent needs a model.',
+                        next: 'The engine will retry routing automatically.',
+                    },
+                };
+            }
+            if (record.task.id === 'task-migrate-invoices') {
+                return {
+                    ...record,
+                    task: {
+                        ...record.task,
+                        state: 'assigning' as const,
+                        stateReason: 'Router is assigning routing ({Migrate the old invoices}).',
+                        next: 'Router is assigning routing ({Migrate the old invoices}).',
+                    },
+                };
+            }
+            return record;
+        });
+        const engineApi = createInMemoryEngineApiClient({ clock: { now: () => TEST_NOW }, seed: { ...seed, tasks } });
+        renderWithProviders({ path: '/tasks?status=ready', engineApi });
+        await firstRow();
+        expect(screen.getByText('Routing pending')).toBeTruthy();
+        expect(screen.getByText('The assigned agent needs a model.')).toBeTruthy();
+        expect(screen.getByText('The engine will retry routing automatically.')).toBeTruthy();
+        expect(screen.getByRole('link', { name: 'Ada' })).toBeTruthy();
+        expect(screen.getByText('Routing in progress')).toBeTruthy();
+        expect(screen.getAllByText('Router is assigning routing ({Migrate the old invoices}).')).toHaveLength(1);
+        expect(screen.queryByText('Needs an agent')).toBeNull();
+        expect(screen.queryByRole('button', { name: /retry/i })).toBeNull();
     });
 
     it('offers to clear a filter that leaves nothing', async () => {
