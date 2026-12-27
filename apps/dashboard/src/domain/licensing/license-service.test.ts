@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { createFakeWebsiteLicenseApi, BUSINESS_CAPABILITIES } from '../../testing/fake-website-license-api';
 import { createMemoryWebsiteLicensingStore } from '../../testing/memory-website-licensing-store';
 import type { OrgId, UserId } from '../ids';
+import { testFacts } from '../../testing/test-metering';
 import type { LicenseEnforcement } from './license-checks';
 import { createLicenseService, OPEN_LICENSE_GATE } from './license-service';
 
@@ -11,7 +12,7 @@ const SUBJECT = '4408b4d6-6005-4b77-97eb-fdd67847ee92';
 const ORG = 'org-1' as OrgId;
 const signal = new AbortController().signal;
 
-function setup(mode: LicenseEnforcement, engines: number, linked = true) {
+function setup(mode: LicenseEnforcement, engines: number, linked = true, specialists: number | null = null) {
     const store = createMemoryWebsiteLicensingStore(() => 'ada@example.test');
     if (linked) store.links.set(ORG, { subject: SUBJECT, linkedByUserId: 'user-1' as UserId, linkedAt: NOW });
     const website = createFakeWebsiteLicenseApi({ nowMs: () => NOW });
@@ -31,7 +32,19 @@ function setup(mode: LicenseEnforcement, engines: number, linked = true) {
         mode,
         api: website.api,
         store,
-        engines: { countActive: () => Promise.resolve(engines) },
+        metering: {
+            readOrgFacts: () => {
+                const { facts } = testFacts();
+                return Promise.resolve({
+                    ...facts,
+                    projects: facts.projects.slice(0, engines).map((project) => ({
+                        ...project,
+                        heartbeat:
+                            project.heartbeat === null ? null : { ...project.heartbeat, agents: 17, specialists },
+                    })),
+                });
+            },
+        },
         teams: { listOrgMembers: () => Promise.resolve([{} as never, {} as never]) },
         clock: { nowMs: () => NOW },
         logger: { info: () => undefined, warn: () => undefined, error: () => undefined },
@@ -54,6 +67,11 @@ describe('createLicenseService', () => {
             'engine.link': { outcome: 'warn', reason: 'over-limit' },
             'member.invite': { outcome: 'ok' },
         });
+    });
+
+    it('uses the specialist quota, not the total inventory', async () => {
+        expect((await setup('advisory', 1, true, 10).service.overview(ORG, signal)).summary.notice).toBeNull();
+        expect((await setup('advisory', 1, true, 11).service.overview(ORG, signal)).summary.notice).toBe('exceeded');
     });
 
     it('advisory: the gate lets everything through without asking the website', async () => {

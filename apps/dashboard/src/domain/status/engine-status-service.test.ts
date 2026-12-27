@@ -28,7 +28,9 @@ describe('engine status service', () => {
         const beat = async (
             seq: number,
             atMs = t.clock.nowMs(),
-            overrides: Partial<Pick<HeartbeatInput, 'members' | 'setup' | 'agents' | 'ownerHandoff' | 'update'>> = {},
+            overrides: Partial<
+                Pick<HeartbeatInput, 'members' | 'setup' | 'agents' | 'specialists' | 'ownerHandoff' | 'update'>
+            > = {},
         ) => {
             const { body, signature } = await signedHeartbeat(engine, seq, atMs, overrides);
             return service.recordHeartbeat({
@@ -687,7 +689,7 @@ describe('engine status service', () => {
             expect(await t.service.getActivity()).toBeNull();
             await t.beat(1);
             t.clock.advance(60_000);
-            await t.beat(2, t.clock.nowMs(), { setup: 'pending', agents: 5 });
+            await t.beat(2, t.clock.nowMs(), { setup: 'pending', agents: 10, specialists: 3 });
             const midnight = Date.UTC(2027, 0, 16);
             t.clock.set(midnight + 30_000);
             await t.beat(3);
@@ -699,6 +701,7 @@ describe('engine status service', () => {
                     firstBeatAt: midnight + 30_000,
                     lastBeatAt: midnight + 30_000,
                     agents: 3,
+                    specialists: null,
                     setup: null,
                     ...last,
                 },
@@ -707,7 +710,8 @@ describe('engine status service', () => {
                     beats: 2,
                     firstBeatAt: START,
                     lastBeatAt: START + 60_000,
-                    agents: 5,
+                    agents: 10,
+                    specialists: 3,
                     setup: 'pending',
                     ...last,
                 },

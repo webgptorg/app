@@ -52,6 +52,7 @@ export const heartbeatPayloadSchema = z.strictObject({
     cpuLoad: CpuLoad,
     update: UpdateState,
     agents: count,
+    specialists: count.optional(),
     members: count,
     setup: SetupState.optional(),
     // The latest heartbeat's only: one without it clears it, as the engine's slot has closed (ADR 0023).
@@ -207,6 +208,7 @@ export function acceptHeartbeat(input: {
             cpuLoad: heartbeat.cpuLoad,
             update: heartbeat.update,
             agents: heartbeat.agents,
+            ...(heartbeat.specialists === undefined ? {} : { specialists: heartbeat.specialists }),
             members: heartbeat.members,
             ...(heartbeat.setup === undefined ? {} : { setup: heartbeat.setup }),
             ...(heartbeat.ownerHandoff === undefined ? {} : { ownerHandoff: heartbeat.ownerHandoff }),

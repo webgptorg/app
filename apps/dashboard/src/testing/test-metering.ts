@@ -24,7 +24,7 @@ export function testFacts() {
             {
                 engineId: engines.reporting,
                 teamId: teams.reporting,
-                heartbeat: { agents: 5, members: 2, day: usageDaySchema.parse('2027-01-15') },
+                heartbeat: { agents: 12, specialists: 5, members: 2, day: usageDaySchema.parse('2027-01-15') },
             },
             { engineId: engines.silent, teamId: teams.deleted, heartbeat: null },
             { engineId: engines.unbound, teamId: null, heartbeat: null },
