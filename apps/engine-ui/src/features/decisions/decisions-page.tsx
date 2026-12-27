@@ -36,7 +36,7 @@ function DecisionCard({ item, canWrite }: { item: Decision; canWrite: boolean })
                 : {}),
         });
     }
-    const selected = (key: string) =>
+    const selected = (key: string) => {
         setChoices((previous) =>
             item.multiple
                 ? previous.includes(key)
@@ -44,6 +44,7 @@ function DecisionCard({ item, canWrite }: { item: Decision; canWrite: boolean })
                     : [...previous, key]
                 : [key],
         );
+    };
     const button = 'rounded-md border px-3 py-2 text-sm disabled:opacity-50';
     return (
         <article className="space-y-4 rounded-lg border p-5">
@@ -110,9 +111,11 @@ function DecisionCard({ item, canWrite }: { item: Decision; canWrite: boolean })
                                     selected(option.key);
                                 }}
                             />
-                            <span>
-                                <strong>{option.label}</strong>
-                                <span className="block whitespace-pre-wrap text-sm opacity-80">{option.detail}</span>
+                            <span className="font-bold">
+                                {option.label}
+                                <span className="block whitespace-pre-wrap text-sm font-normal opacity-80">
+                                    {option.detail}
+                                </span>
                             </span>
                         </label>
                     ))}
@@ -132,11 +135,19 @@ function DecisionCard({ item, canWrite }: { item: Decision; canWrite: boolean })
                         <textarea
                             className="mt-1 w-full rounded border bg-transparent p-2"
                             value={comment}
-                            onChange={(event) => setComment(event.target.value)}
+                            onChange={(event) => {
+                                setComment(event.target.value);
+                            }}
                         />
                     </label>
                     <label className="flex items-center gap-2 text-sm">
-                        <input type="checkbox" checked={future} onChange={(event) => setFuture(event.target.checked)} />
+                        <input
+                            type="checkbox"
+                            checked={future}
+                            onChange={(event) => {
+                                setFuture(event.target.checked);
+                            }}
+                        />
                         {m.decision_future()}
                     </label>
                     {future && (
@@ -145,7 +156,9 @@ function DecisionCard({ item, canWrite }: { item: Decision; canWrite: boolean })
                             <input
                                 className="mt-1 w-full rounded border bg-transparent p-2"
                                 value={rule}
-                                onChange={(event) => setRule(event.target.value)}
+                                onChange={(event) => {
+                                    setRule(event.target.value);
+                                }}
                             />
                         </label>
                     )}
@@ -153,30 +166,58 @@ function DecisionCard({ item, canWrite }: { item: Decision; canWrite: boolean })
                         <button
                             className={button + ' font-semibold'}
                             disabled={!choices.length && !answer.trim()}
-                            onClick={() => submit('answer')}
+                            onClick={() => {
+                                submit('answer');
+                            }}
                         >
                             {m.decision_answer()}
                         </button>
-                        <button className={button} disabled={!comment.trim()} onClick={() => submit('comment')}>
+                        <button
+                            className={button}
+                            disabled={!comment.trim()}
+                            onClick={() => {
+                                submit('comment');
+                            }}
+                        >
                             {m.decision_comment()}
                         </button>
                         {item.status === 'pending' && (
-                            <button className={button} onClick={() => submit('defer')}>
+                            <button
+                                className={button}
+                                onClick={() => {
+                                    submit('defer');
+                                }}
+                            >
                                 {m.decision_defer()}
                             </button>
                         )}
                         {item.status === 'answered' && (
-                            <button className={button} onClick={() => submit('revoke')}>
+                            <button
+                                className={button}
+                                onClick={() => {
+                                    submit('revoke');
+                                }}
+                            >
                                 {m.decision_revoke()}
                             </button>
                         )}
                         {item.status === 'revoked' && (
-                            <button className={button} onClick={() => submit('reopen')}>
+                            <button
+                                className={button}
+                                onClick={() => {
+                                    submit('reopen');
+                                }}
+                            >
                                 {m.decision_reopen()}
                             </button>
                         )}
                         {item.status !== 'pending' && (
-                            <button className={button} onClick={() => submit('archive')}>
+                            <button
+                                className={button}
+                                onClick={() => {
+                                    submit('archive');
+                                }}
+                            >
                                 {m.decision_archive()}
                             </button>
                         )}
@@ -189,7 +230,13 @@ function DecisionCard({ item, canWrite }: { item: Decision; canWrite: boolean })
                 </fieldset>
             )}
             {canWrite && item.status === 'archived' && (
-                <button className={button} disabled={mutation.isPending} onClick={() => submit('reopen')}>
+                <button
+                    className={button}
+                    disabled={mutation.isPending}
+                    onClick={() => {
+                        submit('reopen');
+                    }}
+                >
                     {m.decision_reopen()}
                 </button>
             )}
@@ -248,7 +295,12 @@ export function DecisionsPage() {
                         {m.decision_pending()}
                     </Link>
                 ) : (
-                    <button className="rounded border px-3 py-2 text-sm" onClick={() => setHistory(!history)}>
+                    <button
+                        className="rounded border px-3 py-2 text-sm"
+                        onClick={() => {
+                            setHistory(!history);
+                        }}
+                    >
                         {history ? m.decision_pending() : m.decision_history()}
                     </button>
                 )}

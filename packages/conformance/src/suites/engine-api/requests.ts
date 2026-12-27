@@ -30,6 +30,8 @@ const BODIES: Partial<Record<EngineApiRouteId, BodyBuilder>> = {
     createChat: (world) => Promise.resolve({ title: world.name('chat') }),
     // Negative checks need a well-formed timestamp even when a fresh engine has not written a brief yet.
     discussProjectBrief: () => Promise.resolve({ at: '2000-01-01T00:00:00Z' }),
+    // Names no decision, so a check never records an answer in the owner's name.
+    mutateDecision: () => Promise.resolve({ name: 'missing', revision: '0'.repeat(64), kind: 'defer' }),
     sendChatMessage: () => Promise.resolve({ content: CHAT_MESSAGE }),
     markChatSeen: async (world) => ({ messageIds: [(await world.reply()).replyMessageId] }),
     createApiToken: (world) =>

@@ -90,6 +90,7 @@ const CAPABILITY_BY_PATH = [
     ['/scheduler-status', KNOWN_CAPABILITIES.schedulerStatus],
     ['/project-brief', KNOWN_CAPABILITIES.projectBrief],
     ['/project-integrations', KNOWN_CAPABILITIES.projectIntegrations],
+    ['/decisions', KNOWN_CAPABILITIES.decisions],
     ['/external-activity', KNOWN_CAPABILITIES.externalActivity],
     ['/me/notifications', KNOWN_CAPABILITIES.notifications],
     ['/me/profile', KNOWN_CAPABILITIES.memberProfile],

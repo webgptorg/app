@@ -17,17 +17,17 @@ export const DecisionMutation = z.strictObject({
     rule: Text.optional(),
 });
 export type DecisionMutation = z.infer<typeof DecisionMutation>;
-export const DecisionEvent = z.object({
+export const DecisionEvent = z.strictObject({
     kind: Operation,
     at: z.string(),
-    actor: z.object({ id: Name, name: Name, via: z.enum(['app', 'cli', 'chat', 'desktop']) }),
+    actor: z.strictObject({ id: Name, name: Name, via: z.enum(['app', 'cli', 'chat', 'desktop']) }),
     choices: z.array(Choice).optional(),
     answer: Text.optional(),
     comment: Text.optional(),
     future: z.boolean().optional(),
     rule: Text.optional(),
 });
-export const Decision = z.object({
+export const Decision = z.strictObject({
     name: Name,
     revision: z.string(),
     path: z.string(),
@@ -38,7 +38,7 @@ export const Decision = z.object({
     activities: z.array(Name),
     summary: Text,
     context: Text,
-    options: z.array(z.object({ key: Choice, label: Text, detail: Text })),
+    options: z.array(z.strictObject({ key: Choice, label: Text, detail: Text })),
     multiple: z.boolean(),
     impact: z.number().nonnegative().nullable(),
     impactReason: Text,
@@ -61,7 +61,7 @@ export const DECISION_ROUTES = {
         responses: {
             200: {
                 kind: 'json',
-                schema: z.object({ items: z.array(Decision), pending: z.number().int().nonnegative() }),
+                schema: z.strictObject({ items: z.array(Decision), pending: z.number().int().nonnegative() }),
             },
         },
     }),

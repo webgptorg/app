@@ -3,7 +3,7 @@ import { requireFeature } from '../app/registry/require-feature';
 
 export const Route = createFileRoute('/decisions')({
     beforeLoad: requireFeature('decisions'),
-    validateSearch: (search: Record<string, unknown>) =>
-        typeof search['name'] === 'string' ? { name: search['name'] } : ({} as { name?: string }),
+    validateSearch: (search: Record<string, unknown>): { name?: string } =>
+        typeof search['name'] === 'string' ? { name: search['name'] } : {},
     component: lazyRouteComponent(() => import('../features/decisions/decisions-page'), 'DecisionsPage'),
 });

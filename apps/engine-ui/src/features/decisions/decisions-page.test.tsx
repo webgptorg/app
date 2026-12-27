@@ -31,7 +31,7 @@ describe('decision board', () => {
         const { user } = renderWithProviders({ path: '/decisions', engineApi: client, locale: 'en' });
         expect(await screen.findByRole('heading', { name: 'Decisions (1)' })).toBeDefined();
         expect(
-            (screen.getByRole('checkbox', { name: 'Apply this decision in the future' }) as HTMLInputElement).checked,
+            screen.getByRole<HTMLInputElement>('checkbox', { name: 'Apply this decision in the future' }).checked,
         ).toBe(true);
         await user.click(screen.getByText('More information', { exact: true }));
         expect(screen.getByText('Full context').closest('details')?.open).toBe(true);
