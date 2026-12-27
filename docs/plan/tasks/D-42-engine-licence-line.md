@@ -2,7 +2,7 @@
 
 - **Lane:** D · **Module:** `packages/protocol`, `packages/engine-api`, `packages/conformance`, `apps/dashboard`, `apps/mock-engine`, `apps/engine-ui` · **Milestone:** M5
 - **Depends on:** D-30 (#412)
-- **Status:** approved design; implementation pending
+- **Status:** todo
 - **Spec:** ADR [0021](../../adr/0021-website-license-authority.md), [website licensing](../../design/website-licensing.md), [heartbeat](../../engine-integration/heartbeat.md), ADR [0016](../../adr/0016-engine-capabilities.md)
 
 The product decisions below have been approved; implementation follows this design (#327).
