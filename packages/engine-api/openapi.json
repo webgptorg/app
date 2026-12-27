@@ -26598,9 +26598,7 @@
       "get": {
         "operationId": "listDecisions",
         "summary": "List project decisions in engine priority order",
-        "tags": [
-          "decisions"
-        ],
+        "tags": ["decisions"],
         "x-required-permission": "chats.read",
         "x-capability": {
           "id": "decisions",
@@ -26692,11 +26690,7 @@
                                   "maxLength": 1000000
                                 }
                               },
-                              "required": [
-                                "key",
-                                "label",
-                                "detail"
-                              ],
+                              "required": ["key", "label", "detail"],
                               "additionalProperties": false
                             }
                           },
@@ -26732,12 +26726,7 @@
                           },
                           "status": {
                             "type": "string",
-                            "enum": [
-                              "pending",
-                              "answered",
-                              "revoked",
-                              "archived"
-                            ]
+                            "enum": ["pending", "answered", "revoked", "archived"]
                           },
                           "history": {
                             "type": "array",
@@ -26746,14 +26735,7 @@
                               "properties": {
                                 "kind": {
                                   "type": "string",
-                                  "enum": [
-                                    "answer",
-                                    "comment",
-                                    "defer",
-                                    "revoke",
-                                    "archive",
-                                    "reopen"
-                                  ]
+                                  "enum": ["answer", "comment", "defer", "revoke", "archive", "reopen"]
                                 },
                                 "at": {
                                   "type": "string"
@@ -26773,19 +26755,10 @@
                                     },
                                     "via": {
                                       "type": "string",
-                                      "enum": [
-                                        "app",
-                                        "cli",
-                                        "chat",
-                                        "desktop"
-                                      ]
+                                      "enum": ["app", "cli", "chat", "desktop"]
                                     }
                                   },
-                                  "required": [
-                                    "id",
-                                    "name",
-                                    "via"
-                                  ],
+                                  "required": ["id", "name", "via"],
                                   "additionalProperties": false
                                 },
                                 "choices": {
@@ -26811,11 +26784,7 @@
                                   "maxLength": 1000000
                                 }
                               },
-                              "required": [
-                                "kind",
-                                "at",
-                                "actor"
-                              ],
+                              "required": ["kind", "at", "actor"],
                               "additionalProperties": false
                             }
                           },
@@ -26824,14 +26793,7 @@
                             "properties": {
                               "kind": {
                                 "type": "string",
-                                "enum": [
-                                  "answer",
-                                  "comment",
-                                  "defer",
-                                  "revoke",
-                                  "archive",
-                                  "reopen"
-                                ]
+                                "enum": ["answer", "comment", "defer", "revoke", "archive", "reopen"]
                               },
                               "at": {
                                 "type": "string"
@@ -26851,19 +26813,10 @@
                                   },
                                   "via": {
                                     "type": "string",
-                                    "enum": [
-                                      "app",
-                                      "cli",
-                                      "chat",
-                                      "desktop"
-                                    ]
+                                    "enum": ["app", "cli", "chat", "desktop"]
                                   }
                                 },
-                                "required": [
-                                  "id",
-                                  "name",
-                                  "via"
-                                ],
+                                "required": ["id", "name", "via"],
                                 "additionalProperties": false
                               },
                               "choices": {
@@ -26889,11 +26842,7 @@
                                 "maxLength": 1000000
                               }
                             },
-                            "required": [
-                              "kind",
-                              "at",
-                              "actor"
-                            ],
+                            "required": ["kind", "at", "actor"],
                             "additionalProperties": false
                           }
                         },
@@ -26924,10 +26873,7 @@
                       "maximum": 9007199254740991
                     }
                   },
-                  "required": [
-                    "items",
-                    "pending"
-                  ],
+                  "required": ["items", "pending"],
                   "additionalProperties": false
                 }
               }
@@ -26935,9 +26881,7 @@
           },
           "401": {
             "description": "Problem: `unauthenticated`.",
-            "x-problem-codes": [
-              "unauthenticated"
-            ],
+            "x-problem-codes": ["unauthenticated"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -26948,9 +26892,7 @@
           },
           "403": {
             "description": "Problem: `forbidden`.",
-            "x-problem-codes": [
-              "forbidden"
-            ],
+            "x-problem-codes": ["forbidden"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -26961,9 +26903,7 @@
           },
           "404": {
             "description": "Problem: `capability-not-supported`.",
-            "x-problem-codes": [
-              "capability-not-supported"
-            ],
+            "x-problem-codes": ["capability-not-supported"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -26974,9 +26914,7 @@
           },
           "429": {
             "description": "Problem: `rate-limited`.",
-            "x-problem-codes": [
-              "rate-limited"
-            ],
+            "x-problem-codes": ["rate-limited"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -26987,9 +26925,7 @@
           },
           "500": {
             "description": "Problem: `internal-error`.",
-            "x-problem-codes": [
-              "internal-error"
-            ],
+            "x-problem-codes": ["internal-error"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -27000,9 +26936,7 @@
           },
           "503": {
             "description": "Problem: `unavailable`.",
-            "x-problem-codes": [
-              "unavailable"
-            ],
+            "x-problem-codes": ["unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -27018,9 +26952,7 @@
       "post": {
         "operationId": "mutateDecision",
         "summary": "Record a human decision or revision",
-        "tags": [
-          "decisions"
-        ],
+        "tags": ["decisions"],
         "x-required-permission": "chats.write",
         "x-capability": {
           "id": "decisions",
@@ -27046,14 +26978,7 @@
                   },
                   "kind": {
                     "type": "string",
-                    "enum": [
-                      "answer",
-                      "comment",
-                      "defer",
-                      "revoke",
-                      "archive",
-                      "reopen"
-                    ]
+                    "enum": ["answer", "comment", "defer", "revoke", "archive", "reopen"]
                   },
                   "choices": {
                     "maxItems": 50,
@@ -27079,11 +27004,7 @@
                     "maxLength": 1000000
                   }
                 },
-                "required": [
-                  "name",
-                  "revision",
-                  "kind"
-                ],
+                "required": ["name", "revision", "kind"],
                 "additionalProperties": false
               }
             }
@@ -27169,11 +27090,7 @@
                             "maxLength": 1000000
                           }
                         },
-                        "required": [
-                          "key",
-                          "label",
-                          "detail"
-                        ],
+                        "required": ["key", "label", "detail"],
                         "additionalProperties": false
                       }
                     },
@@ -27209,12 +27126,7 @@
                     },
                     "status": {
                       "type": "string",
-                      "enum": [
-                        "pending",
-                        "answered",
-                        "revoked",
-                        "archived"
-                      ]
+                      "enum": ["pending", "answered", "revoked", "archived"]
                     },
                     "history": {
                       "type": "array",
@@ -27223,14 +27135,7 @@
                         "properties": {
                           "kind": {
                             "type": "string",
-                            "enum": [
-                              "answer",
-                              "comment",
-                              "defer",
-                              "revoke",
-                              "archive",
-                              "reopen"
-                            ]
+                            "enum": ["answer", "comment", "defer", "revoke", "archive", "reopen"]
                           },
                           "at": {
                             "type": "string"
@@ -27250,19 +27155,10 @@
                               },
                               "via": {
                                 "type": "string",
-                                "enum": [
-                                  "app",
-                                  "cli",
-                                  "chat",
-                                  "desktop"
-                                ]
+                                "enum": ["app", "cli", "chat", "desktop"]
                               }
                             },
-                            "required": [
-                              "id",
-                              "name",
-                              "via"
-                            ],
+                            "required": ["id", "name", "via"],
                             "additionalProperties": false
                           },
                           "choices": {
@@ -27288,11 +27184,7 @@
                             "maxLength": 1000000
                           }
                         },
-                        "required": [
-                          "kind",
-                          "at",
-                          "actor"
-                        ],
+                        "required": ["kind", "at", "actor"],
                         "additionalProperties": false
                       }
                     },
@@ -27301,14 +27193,7 @@
                       "properties": {
                         "kind": {
                           "type": "string",
-                          "enum": [
-                            "answer",
-                            "comment",
-                            "defer",
-                            "revoke",
-                            "archive",
-                            "reopen"
-                          ]
+                          "enum": ["answer", "comment", "defer", "revoke", "archive", "reopen"]
                         },
                         "at": {
                           "type": "string"
@@ -27328,19 +27213,10 @@
                             },
                             "via": {
                               "type": "string",
-                              "enum": [
-                                "app",
-                                "cli",
-                                "chat",
-                                "desktop"
-                              ]
+                              "enum": ["app", "cli", "chat", "desktop"]
                             }
                           },
-                          "required": [
-                            "id",
-                            "name",
-                            "via"
-                          ],
+                          "required": ["id", "name", "via"],
                           "additionalProperties": false
                         },
                         "choices": {
@@ -27366,11 +27242,7 @@
                           "maxLength": 1000000
                         }
                       },
-                      "required": [
-                        "kind",
-                        "at",
-                        "actor"
-                      ],
+                      "required": ["kind", "at", "actor"],
                       "additionalProperties": false
                     }
                   },
@@ -27399,9 +27271,7 @@
           },
           "400": {
             "description": "Problem: `validation-failed`.",
-            "x-problem-codes": [
-              "validation-failed"
-            ],
+            "x-problem-codes": ["validation-failed"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -27412,9 +27282,7 @@
           },
           "401": {
             "description": "Problem: `unauthenticated`.",
-            "x-problem-codes": [
-              "unauthenticated"
-            ],
+            "x-problem-codes": ["unauthenticated"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -27425,9 +27293,7 @@
           },
           "403": {
             "description": "Problem: `forbidden`.",
-            "x-problem-codes": [
-              "forbidden"
-            ],
+            "x-problem-codes": ["forbidden"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -27438,10 +27304,7 @@
           },
           "404": {
             "description": "Problem: `capability-not-supported`, `not-found`.",
-            "x-problem-codes": [
-              "capability-not-supported",
-              "not-found"
-            ],
+            "x-problem-codes": ["capability-not-supported", "not-found"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -27452,9 +27315,7 @@
           },
           "409": {
             "description": "Problem: `revision-conflict`.",
-            "x-problem-codes": [
-              "revision-conflict"
-            ],
+            "x-problem-codes": ["revision-conflict"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -27465,9 +27326,7 @@
           },
           "429": {
             "description": "Problem: `rate-limited`.",
-            "x-problem-codes": [
-              "rate-limited"
-            ],
+            "x-problem-codes": ["rate-limited"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -27478,9 +27337,7 @@
           },
           "500": {
             "description": "Problem: `internal-error`.",
-            "x-problem-codes": [
-              "internal-error"
-            ],
+            "x-problem-codes": ["internal-error"],
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -27491,9 +27348,7 @@
           },
           "503": {
             "description": "Problem: `unavailable`.",
-            "x-problem-codes": [
-              "unavailable"
-            ],
+            "x-problem-codes": ["unavailable"],
             "content": {
               "application/problem+json": {
                 "schema": {

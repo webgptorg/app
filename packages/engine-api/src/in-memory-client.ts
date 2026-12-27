@@ -1740,7 +1740,7 @@ function createState(
         projectIntegrations: ProjectIntegrations.parse(
             seed.projectIntegrations ?? { items: [], credentials: [], attention: [], imports: [] },
         ),
-        decisions: new Map((seed.decisions ?? []).map(item => [item.name, Decision.parse(item)])),
+        decisions: new Map((seed.decisions ?? []).map((item) => [item.name, Decision.parse(item)])),
         externalActions: (seed.externalActions ?? []).map((action) => ExternalActionDetail.parse(action)),
         projectBriefHistory: new Map(projectBrief.brief === null ? [] : [[projectBrief.brief.at, projectBrief.brief]]),
         security: SecurityOverview.parse(seed.security ?? defaultSecurity(at)),

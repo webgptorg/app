@@ -9,7 +9,11 @@ import { m } from '../../paraglide/messages';
 export const DECISIONS_REQUIREMENT = { capability: KNOWN_CAPABILITIES.decisions, permission: 'chats.read' } as const;
 
 export function decisionListOptions(api: EngineApiClient) {
-    return { queryKey: ['decisions'] as const, queryFn: async ({ signal }: { signal: AbortSignal }) => unwrap(await api.decisions.list(signal)), refetchInterval: 5000 };
+    return {
+        queryKey: ['decisions'] as const,
+        queryFn: async ({ signal }: { signal: AbortSignal }) => unwrap(await api.decisions.list(signal)),
+        refetchInterval: 5000,
+    };
 }
 
 function useDecisionCount() {
@@ -17,6 +21,14 @@ function useDecisionCount() {
 }
 
 export const decisionsFeature = defineFeature({
-    id: 'decisions', requires: DECISIONS_REQUIREMENT,
-    nav: { group: 'work', order: 35, label: m.nav_decisions, icon: CircleCheck, to: '/decisions', useBadge: useDecisionCount },
+    id: 'decisions',
+    requires: DECISIONS_REQUIREMENT,
+    nav: {
+        group: 'work',
+        order: 35,
+        label: m.nav_decisions,
+        icon: CircleCheck,
+        to: '/decisions',
+        useBadge: useDecisionCount,
+    },
 });
