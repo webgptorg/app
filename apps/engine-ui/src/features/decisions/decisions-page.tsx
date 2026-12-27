@@ -244,7 +244,7 @@ export function DecisionsPage() {
                     {m.nav_decisions()} ({query.data?.pending ?? '…'})
                 </h1>
                 {name ? (
-                    <Link to="/decisions" search={{ name: undefined }} className="rounded border px-3 py-2 text-sm">
+                    <Link to="/decisions" search={{}} className="rounded border px-3 py-2 text-sm">
                         {m.decision_pending()}
                     </Link>
                 ) : (
