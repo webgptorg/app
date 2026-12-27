@@ -41,7 +41,7 @@ For now we only collect well-structured data to improve the product. A superadmi
 
 **Daily rollups.** The `usage-rollup` job runs on the existing `*/15 * * * *` cron and needs only D1 and the status objects:
 
-- `usage_daily_engines`: one row per engine and UTC day it sent a heartbeat. `beats` (accepted heartbeats, one a minute, so also online minutes), the first and last beat's time, and the last heartbeat's `engine_version`, `agents`, `members`, `setup`, `update_state` and `cpu_load`. Read from each active engine's status object.
+- `usage_daily_engines`: one row per engine and UTC day it sent a heartbeat. `beats` (accepted heartbeats, one a minute, so also online minutes), the first and last beat's time, and the last heartbeat's `engine_version`, `agents`, optional `specialists` (project-authored agents, from 2026-12-27), `members`, `setup`, `update_state` and `cpu_load`. Read from each active engine's status object.
 - `usage_daily_people`: `(day, org_id, user_id)` for everyone whose session was used that day (`sessions.last_seen_at`, written at most once a minute), in the session's active organization.
 
 Each run writes today's and yesterday's rows again, so runs are idempotent and the first run after midnight completes the day before. Days are `YYYY-MM-DD` in UTC.

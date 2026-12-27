@@ -89,6 +89,20 @@ describe('summarizeLicense', () => {
         expect(summary.notice).toBeNull();
     });
 
+    it('matches grants to the reported project specialist counts without using legacy totals', () => {
+        const summarize = (count: number | null) =>
+            summarizeLicense({
+                linked: true,
+                read: current([grant('small', { specialists: 3 })]),
+                usage: { engines: 1, people: 1, specialistsByProject: [count] },
+                now,
+            });
+        expect(summarize(3).notice).toBeNull();
+        expect(summarize(0).notice).toBeNull();
+        expect(summarize(4).notice).toBe('exceeded');
+        expect(summarize(null).notice).toBeNull();
+    });
+
     it('keeps unlimited capacities unlimited instead of summing them into a number', () => {
         const summary = summarizeLicense({
             linked: true,

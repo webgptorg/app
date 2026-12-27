@@ -182,6 +182,7 @@ const ALLOWLIST: Readonly<Record<string, readonly string[]>> = {
         'setup',
         'update_state',
         'cpu_load',
+        'specialists',
     ],
     // Who used the dashboard on which day, in which organization, from `sessions.last_seen_at`. Kept 25 months.
     usage_daily_people: ['day', 'org_id', 'user_id'],

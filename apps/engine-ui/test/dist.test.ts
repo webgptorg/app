@@ -42,6 +42,9 @@ const INERT_URLS = new Set([
     'http://',
     'https://search.sigstore.dev/?logIndex=',
     'https://github.com/',
+    // Explicit, user-clicked release and commit links in Settings (not network requests).
+    'https://github.com/webgptorg/promptbook/releases/tag/v',
+    'https://github.com/webgptorg/promptbook/commit/',
 ]);
 
 /** Rendered only by `@ptbk/ui`'s `Gallery`. */

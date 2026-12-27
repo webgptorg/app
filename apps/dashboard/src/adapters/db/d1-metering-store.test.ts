@@ -83,3 +83,23 @@ it('deletes an organization’s meter days with it', async () => {
     await db.delete(organizations).where(eq(organizations.id, orgId));
     expect(await db.select().from(usageDailyMeters).where(eq(usageDailyMeters.orgId, orgId))).toEqual([]);
 });
+
+it('does not present a legacy inventory history as the specialist count or daily peak', async () => {
+    const orgId = await addOrg(0);
+    const day = usageDaySchema.parse('2027-01-15');
+    const row = {
+        day,
+        orgId,
+        scope: 'org' as const,
+        scopeId: orgId,
+        meter: 'agents' as const,
+        value: 10,
+        unreported: 0,
+    };
+    await db.insert(usageDailyMeters).values({ ...row, peak: 10 });
+    const store = createD1MeteringStore(db);
+    expect(await store.listMeterDays(orgId, day)).toEqual([]);
+    await store.upsertMeterDays([{ ...row, value: 3 }]);
+    expect(await store.listMeterDays(orgId, day)).toEqual([{ ...row, value: 3, peak: 3 }]);
+    expect(await db.select().from(usageDailyMeters).where(eq(usageDailyMeters.orgId, orgId))).toHaveLength(2);
+});

@@ -60,13 +60,18 @@ const heartbeatShape = {
     cpuLoad: CpuLoad,
     update: UpdateState,
     agents: Count,
+    /** Non-deleted project-authored agents only; absent on older engines, never inferred from `agents`. */
+    specialists: Count.optional(),
     members: Count,
     setup: SetupState.optional(),
     /** `ready` while the pairing tab may send the owner to the setup page (ADR 0023); see `OwnerHandoff`. */
     ownerHandoff: OwnerHandoff.optional(),
 };
 
-export const Heartbeat = z.strictObject({ v: z.literal(1), ...heartbeatShape });
+const validSpecialists = (heartbeat: { agents: number; specialists?: number | undefined }) =>
+    heartbeat.specialists === undefined || heartbeat.specialists <= heartbeat.agents;
+
+export const Heartbeat = z.strictObject({ v: z.literal(1), ...heartbeatShape }).refine(validSpecialists);
 export type Heartbeat = z.infer<typeof Heartbeat>;
 
 export const MAX_HEARTBEAT_ACKS = 32;
@@ -122,17 +127,19 @@ const Attention = z
  * issued, so the dashboard still learns no names or free text. An engine sends v2 only once it handles access tickets
  * and revocations; the dashboard answers it with a `HeartbeatReply`.
  */
-export const HeartbeatV2 = z.strictObject({
-    v: z.literal(2),
-    ...heartbeatShape,
-    accessRequests: Count,
-    acks: z.array(HeartbeatAck).max(MAX_HEARTBEAT_ACKS),
-    /**
-     * Present, possibly empty, while the owner lets the engine share unseen counts (ADR 0027); absent while they do
-     * not, which strict mode starts with. Only v2 has it: only an engine that handles tickets knows dashboard users.
-     */
-    attention: Attention.optional(),
-});
+export const HeartbeatV2 = z
+    .strictObject({
+        v: z.literal(2),
+        ...heartbeatShape,
+        accessRequests: Count,
+        acks: z.array(HeartbeatAck).max(MAX_HEARTBEAT_ACKS),
+        /**
+         * Present, possibly empty, while the owner lets the engine share unseen counts (ADR 0027); absent while they do
+         * not, which strict mode starts with. Only v2 has it: only an engine that handles tickets knows dashboard users.
+         */
+        attention: Attention.optional(),
+    })
+    .refine(validSpecialists);
 export type HeartbeatV2 = z.infer<typeof HeartbeatV2>;
 
 export const AnyHeartbeat = z.discriminatedUnion('v', [Heartbeat, HeartbeatV2]);
@@ -213,6 +220,7 @@ function heartbeatFields(input: HeartbeatInput) {
         cpuLoad: input.cpuLoad,
         update: input.update,
         agents: input.agents,
+        ...(input.specialists === undefined ? {} : { specialists: input.specialists }),
         members: input.members,
         ...(input.setup === undefined ? {} : { setup: input.setup }),
         ...(input.ownerHandoff === undefined ? {} : { ownerHandoff: input.ownerHandoff }),
