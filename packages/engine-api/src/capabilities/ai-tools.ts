@@ -278,11 +278,63 @@ const managementResultReader = z.discriminatedUnion('status', [
     z.object({ status: z.literal('needs-confirmation'), requirements: z.array(requirement).min(1).max(2) }),
 ]);
 
+/** A meter is provider-defined; periods and model/account scopes are not enumerated. Unknown values stay null. */
+const usageMeterFields = {
+    id: ShortText,
+    label: ShortText,
+    kind: ShortText,
+    scope: ShortText.nullable(),
+    usedPercent: z.number().min(0).nullable(),
+    used: z.number().nonnegative().nullable(),
+    total: z.number().nonnegative().nullable(),
+    remaining: z.number().nonnegative().nullable(),
+    unit: ShortText.nullable(),
+    windowDurationMinutes: z.number().positive().nullable(),
+    resetsAt: Timestamp.nullable(),
+    unlimited: z.boolean(),
+};
+export const HarnessUsageMeter = z.strictObject(usageMeterFields);
+const usageSnapshotFields = {
+    observedAt: Timestamp.nullable(),
+    meters: z.array(HarnessUsageMeter).max(128),
+    plan: ShortText.nullable(),
+    settingsUrl: z
+        .url({ protocol: /^https$/ })
+        .max(2048)
+        .nullable(),
+    sharedWith: z.array(ShortText).max(256),
+};
+export const HARNESS_USAGE_STATES = ['fresh', 'stale', 'unavailable', 'unsupported'] as const;
+export const HarnessUsage = z.strictObject({
+    ...usageSnapshotFields,
+    status: z.enum(HARNESS_USAGE_STATES),
+});
+export const HarnessUsageReader = z.object({
+    ...usageSnapshotFields,
+    meters: z.array(z.object(usageMeterFields)).max(128),
+    status: openEnum(HARNESS_USAGE_STATES),
+});
+export type ReadHarnessUsage = z.output<typeof HarnessUsageReader>;
+export const HarnessUsageQuery = z.strictObject({ refresh: z.enum(['true']).optional() });
+
 const capability = KNOWN_CAPABILITIES.aiTools;
 const oneTool = { kind: 'json', schema: AiTool, read: AiToolReader } as const;
 const oneSignIn = { kind: 'json', schema: AiToolSignIn, read: AiToolSignInReader } as const;
 
 export const AI_TOOL_ROUTES = {
+    getHarnessUsage: defineRoute({
+        id: 'getHarnessUsage',
+        method: 'GET',
+        path: '/ai-tool-usage/{aiToolId}',
+        summary: 'Read provider-reported usage meters for a configured harness, without inference',
+        description:
+            'Cached for five minutes. refresh=true requests a rate-limited fresh read. No credentials or raw provider response are returned.',
+        permission: 'ai-tools.read',
+        capability: KNOWN_CAPABILITIES.aiToolUsage,
+        params: AiToolParams,
+        query: HarnessUsageQuery,
+        responses: { 200: { kind: 'json', schema: HarnessUsage, read: HarnessUsageReader } },
+    }),
     listManagedAiTools: defineRoute({
         id: 'listManagedAiTools',
         method: 'GET',
