@@ -148,6 +148,41 @@ export type AnyHeartbeat = z.infer<typeof AnyHeartbeat>;
 export const MAX_HEARTBEAT_REVOCATIONS = 32;
 export const HEARTBEAT_REPLY_MAX_BYTES = 72 * 1024;
 
+/** Advisory licence metadata only; never used to authorize an engine or its members. */
+const LicenseLabel = z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[^<>\p{Cc}]+$/u)
+    .nullable();
+
+const LicenseManageUrl = z
+    .url({ protocol: /^https$/ })
+    .max(2048)
+    .regex(/^[^\s\p{Cc}\\]+$/u)
+    .refine((value) => {
+        if (!URL.canParse(value)) return false;
+        const url = new URL(value);
+        return url.username === '' && url.password === '';
+    }, 'must be HTTPS without credentials');
+
+const licenseShape = {
+    status: z.enum(['active', 'trial', 'scheduled', 'expired']),
+    manageUrl: LicenseManageUrl,
+};
+
+/** The producer validates the exact configured website origin before sending this strict shape. */
+export const HeartbeatLicense = z.strictObject({
+    ...licenseShape,
+    label: z.strictObject({ en: LicenseLabel, cs: LicenseLabel }),
+});
+export type HeartbeatLicense = z.infer<typeof HeartbeatLicense>;
+
+const TolerantHeartbeatLicense = z.object({
+    ...licenseShape,
+    label: z.object({ en: LicenseLabel, cs: LicenseLabel }),
+});
+
 const replyShape = {
     v: z.literal(1),
     /** Signed `MemberRevocation`s in compact form, resent until a heartbeat acks them. */
@@ -155,10 +190,17 @@ const replyShape = {
 };
 
 /** The dashboard's 200 answer to an accepted v2 heartbeat; a v1 heartbeat still gets 204 with no body. */
-export const HeartbeatReply = z.strictObject(replyShape);
+export const HeartbeatReply = z.strictObject({
+    ...replyShape,
+    /** Null clears the licence; an omitted field leaves the engine's last value unchanged. */
+    license: HeartbeatLicense.nullable().optional(),
+});
 export type HeartbeatReply = z.infer<typeof HeartbeatReply>;
 /** What the engine parses the reply with: known fields validated, unknown ones stripped (ADR 0010 §3). */
-export const TolerantHeartbeatReply = z.object(replyShape);
+export const TolerantHeartbeatReply = z.object({
+    ...replyShape,
+    license: TolerantHeartbeatLicense.nullable().optional(),
+});
 
 export interface HeartbeatInput extends Omit<Heartbeat, 'v' | 'diskPct' | 'ramPct'> {
     /** Any value from 0 to 100; rounded to the nearest ten, halves up. */
