@@ -529,7 +529,7 @@ describe('home', { timeout: TIMEOUT_MS }, () => {
         renderWithProviders({ path: '/', engineApi: engine.client, features: FEATURES });
 
         expect(await within(await needsYou()).findByText('Nothing waits on you.')).toBeDefined();
-        expect(await within(await workingNow()).findByText('Nothing is running right now.')).toBeDefined();
+        expect(await within(await workingNow()).findByText('No work is eligible right now.')).toBeDefined();
         const chats = await screen.findByRole('region', { name: 'Recent chats' });
         expect(await within(chats).findByText('Your conversations with agents show up here.')).toBeDefined();
     });
@@ -544,7 +544,7 @@ describe('home', { timeout: TIMEOUT_MS }, () => {
         renderWithProviders({ path: '/', engineApi: engine.client, features: [...FEATURES, slow] });
 
         const region = await needsYou();
-        await screen.findByText('Nothing is running right now.');
+        await screen.findByText('No work is eligible right now.');
         expect(within(region).queryByText('Nothing waits on you.')).toBeNull();
     });
 

@@ -52,7 +52,7 @@ What happens inside a project is engine content. The dashboard stores none (AGEN
 
 \*\* When the limit blocks a link they started.
 
-A plan limit is one of [ADR 0025](0025-metering-and-subscriptions.md)'s meters (projects, every defined agent including disabled ones, members) reaching its quota, whichever subscription source the plan comes from, our Stripe or the website. The notification names the meter and links to the upgrade flow the source supplies; under a `warn` plan or the website's advisory licence it informs and never blocks.
+A plan limit is one of [ADR 0025](0025-metering-and-subscriptions.md)'s meters (projects, every defined project-authored agent including disabled ones (built-ins excluded since 2026-12-27), members) reaching its quota, whichever subscription source the plan comes from, our Stripe or the website. The notification names the meter and links to the upgrade flow the source supplies; under a `warn` plan or the website's advisory licence it informs and never blocks.
 
 \*\*\* Project-wide: to the project's managers the dashboard knows (below).
 

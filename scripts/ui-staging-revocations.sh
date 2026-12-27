@@ -67,10 +67,10 @@ if (!process.argv[3]) {
     if (checking && Date.parse(before.list.expiresAt) <= Date.now()) {
         throw new Error('Published revocation list expired. Run the staging renewal before releasing.');
     }
+    // Any release key in the staging policy may take over (ADR 0031). Engines that predate that key refuse the list
+    // and must update; staging keeps no compatibility with them.
     if (before.key !== after.key) {
-        const message = 'Signer differs from the published list. Use its original staging key to renew it for older engines.';
-        if (!checking) throw new Error(message);
-        console.warn('::warning::' + message + ' Engines without the new key will refuse UI signed with it.');
+        console.log('::notice::Re-signing the staging list with a different release key than the published one.');
     }
     if (!isDeepStrictEqual(before.list.revoked, after.list.revoked) ||
         Date.parse(after.list.issuedAt) <= Date.parse(before.list.issuedAt) ||

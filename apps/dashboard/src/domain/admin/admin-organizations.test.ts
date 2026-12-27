@@ -158,6 +158,20 @@ function world(options: { readonly licenses?: boolean } = {}) {
         { engineId: ENGINE_A, label: 'Sales bots' },
         { engineId: ENGINE_B, label: null },
     ] as unknown as EngineRecord[];
+    function factsFor(orgId: OrgId) {
+        return {
+            orgId,
+            projects: Array.from(
+                {
+                    length:
+                        days.find((d) => d.orgId === orgId && d.meter === 'projects' && d.scope === 'org')?.value ?? 0,
+                },
+                (_, i) => ({ engineId: i === 0 ? ENGINE_A : ENGINE_B, teamId: null, heartbeat: null }),
+            ),
+            teams: [],
+            people: 0,
+        };
+    }
     const deps: AdminOrganizationsDeps = {
         clock: { nowMs: () => NOW },
         directory: {
@@ -174,6 +188,8 @@ function world(options: { readonly licenses?: boolean } = {}) {
                       readLicense: (orgId) => Promise.resolve(licenses.get(orgId as OrgId) ?? null),
                   },
         metering: {
+            readMeteredFacts: () => Promise.resolve(organizations.map((organization) => factsFor(organization.orgId))),
+            readOrgFacts: (orgId) => Promise.resolve(factsFor(orgId)),
             listMeterDays: (orgId, from) => Promise.resolve(days.filter((d) => d.orgId === orgId && d.day >= from)),
         },
         engines: { listForOrg: () => Promise.resolve(engines) },
@@ -219,6 +235,7 @@ describe('listAdminOrganizations', () => {
 
         const bravo = byId(organizations, ids.bravo);
         expect(meter(bravo, 'projects')).toMatchObject({ value: 2, limit: 1, over: true });
+        expect(meter(bravo, 'agents')).toMatchObject({ value: 0, unreported: 2, over: false });
         expect(meter(bravo, 'members')).toMatchObject({ value: 2, over: false, drop: { from: 12, to: 2 } });
 
         const charlie = byId(organizations, ids.charlie);
@@ -334,6 +351,7 @@ describe('readAdminOrganization', () => {
             {
                 ...deps,
                 metering: {
+                    ...deps.metering,
                     listMeterDays: () =>
                         Promise.resolve([
                             day(ids.echo, 'agents', 3),

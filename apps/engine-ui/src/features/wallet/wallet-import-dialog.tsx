@@ -1,5 +1,6 @@
 import type { ReadWalletRecord } from '@ptbk/engine-api';
-import { Button, Checkbox, Dialog, Field, Input } from '@ptbk/ui';
+import { Button, Checkbox, Dialog, Field } from '@ptbk/ui';
+import { ChevronRight, Info, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { classifyApiError } from '../../app/api-errors';
@@ -48,6 +49,7 @@ export function WalletImportDialog({
         batch: null,
     });
     const readAttempt = useRef(0);
+    const fileInput = useRef<HTMLInputElement>(null);
     const mutation = useWalletImport(setProgress);
 
     useEffect(() => {
@@ -139,7 +141,7 @@ export function WalletImportDialog({
         <Dialog
             open
             size="lg"
-            title={m.wallet_import_title()}
+            title={m.wallet_import_dialog_title()}
             description={m.wallet_import_description()}
             onClose={close}
             footer={
@@ -155,34 +157,74 @@ export function WalletImportDialog({
                 </>
             }
         >
-            <p className="text-sm text-text-muted">{m.wallet_import_scope()}</p>
-            <p className="text-sm text-text-muted">{m.wallet_import_plaintext()}</p>
             {editable ? (
-                <Field label={m.wallet_import_file()} error={error} hint={m.wallet_import_formats()}>
+                <Field label={m.wallet_import_file()} labelHidden error={error} hint={m.wallet_import_formats()}>
                     {(control) => (
-                        <Input
-                            {...control}
-                            type="file"
-                            accept=".json,.csv,application/json,text/csv"
-                            disabled={reading}
-                            onChange={(event) => {
-                                const file = event.currentTarget.files?.[0];
-                                // Do not retain the file (or its name) in the DOM after reading it.
-                                event.currentTarget.value = '';
-                                void readFile(file);
-                            }}
-                        />
+                        <div className="flex flex-wrap items-center gap-2 rounded-control border border-(--input-border) px-2 py-1">
+                            <input
+                                {...control}
+                                ref={fileInput}
+                                type="file"
+                                accept=".json,.csv,application/json,text/csv"
+                                hidden
+                                disabled={reading}
+                                onChange={(event) => {
+                                    const file = event.currentTarget.files?.[0];
+                                    // Do not retain the file (or its name) in the DOM after reading it.
+                                    event.currentTarget.value = '';
+                                    void readFile(file);
+                                }}
+                            />
+                            <Button
+                                size="sm"
+                                disabled={reading}
+                                aria-describedby={control['aria-describedby']}
+                                onClick={() => {
+                                    fileInput.current?.click();
+                                }}
+                            >
+                                <Upload aria-hidden className="size-4" />
+                                {m.wallet_import_choose_file()}
+                            </Button>
+                            <span role="status" className="min-w-0 text-sm text-text-muted">
+                                {reading
+                                    ? m.wallet_import_reading()
+                                    : preview === null
+                                      ? m.wallet_import_no_file()
+                                      : m.wallet_import_loaded()}
+                            </span>
+                        </div>
                     )}
                 </Field>
             ) : null}
-            {reading ? <p role="status">{m.wallet_import_reading()}</p> : null}
+            <details className="group text-sm">
+                <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-small text-text-muted hover:text-text [&::-webkit-details-marker]:hidden">
+                    <Info aria-hidden className="size-4 shrink-0" />
+                    {m.wallet_import_details()}
+                    <ChevronRight
+                        aria-hidden
+                        className="size-4 shrink-0 motion-safe:transition-transform motion-safe:duration-(--motion-state) group-open:rotate-90"
+                    />
+                </summary>
+                <div className="mt-2 flex flex-col gap-2 ps-5.5 text-text-muted">
+                    <p>{m.wallet_import_scope()}</p>
+                    <p>{m.wallet_import_plaintext()}</p>
+                    <p>{m.wallet_import_limits()}</p>
+                    <p>{m.wallet_import_skipped_details()}</p>
+                </div>
+            </details>
             {preview === null || !editable ? null : (
                 <>
-                    <p className="text-sm">{m.wallet_import_existing_hint()}</p>
-                    {preview.skipped > 0 ? (
-                        <p className="text-sm text-text-muted">
-                            {m.wallet_import_skipped({ count: String(preview.skipped) })}
-                        </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3 text-sm">
+                        <p className="font-medium">{m.wallet_import_new_count({ count: newLogins.length })}</p>
+                        {preview.skipped > 0 ? (
+                            <p className="text-text-muted">
+                                {m.wallet_import_skipped({ count: String(preview.skipped) })}
+                            </p>
+                        ) : null}
+                    </div>
+                    {preview.logins.length > newLogins.length ? (
+                        <p className="text-sm text-text-muted">{m.wallet_import_existing_hint()}</p>
                     ) : null}
                     {preview.logins.length === 0 ? (
                         <p role="status">{m.wallet_import_empty()}</p>

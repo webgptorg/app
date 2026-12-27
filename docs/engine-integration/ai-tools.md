@@ -124,3 +124,25 @@ The 2026-11-23 brief (item 5) suggested reopening onboarding with a `harness-log
 1. Which `id` does each harness get? We propose `claude-code`, `codex`, `gemini-cli` and `opencode`.
 2. Can every harness verify a key or a sign-in with a cheap real call, and how long does it take? `checking` and `working` exist for calls that take longer than a request should.
 3. Does Claude Code's `claude setup-token` fit as a third method, or as an `api-key`-like secret prompt?
+
+## Named harness management (ai-tool-management@1)
+
+A newer engine advertises this separately from `ai-tools@1`. The latter remains available to older clients.
+`GET /ai-tool-management` lists all saved harness instances, including disabled ones, their opaque instance IDs,
+names, variants and revisions, plus a separate adapter catalog with installation availability. Several named
+connections may share a provider. Their instance IDs address the original check/sign-in routes; the engine retains
+provider aliases for legacy clients. No resolved credentials are returned.
+
+`POST /ai-tool-management` requires `ai-tools.manage` and fresh step-up. Actions: add (adapter and unique name),
+rename, enable, disable, remove, and move up/down. Existing-record actions require the shown instance ID and revision.
+A successful add installs supported missing software, saves a disabled connection and then the UI offers the
+existing verified sign-in flow. Cancelling leaves a disabled connection, not a secretly enabled account.
+A response with `needs-confirmation` has independent last-enabled and current-work requirements; the user must
+acknowledge the specific consequence before retrying. Keep shared software and other project credentials intact.
+The engine uses the same scoped Git persistence and tool refresh as CLI. Never run onboarding again.
+
+### Provider usage (optional `ai-tool-usage@1`)
+
+`GET /api/v1/ai-tool-usage/{aiToolId}` requires `ai-tools.read`. The ID is the configured tool's existing opaque ID, including named instances. The optional query `refresh=true` requests a fresh, rate-limited provider metadata read. Default reads use a five-minute engine cache; concurrent callers share an in-flight read. Only the Settings page polls. No model check, scheduling policy, notifications, or history are involved.
+
+The strict response contains `status` (fresh, stale, unavailable, unsupported), `observedAt` (nullable), `meters` (an open collection of provider-defined labels/kinds/scopes, optionally percentages, used/total/remaining quantities, units, window lengths, resets and unlimited entitlement), optional-in-meaning nullable `plan` and HTTPS `settingsUrl`, and `sharedWith` for explicitly identified shared profiles. Unknown data is null, never zero; percentages always mean consumed (not remaining), can exceed 100, and are not estimates of costs. Reader schemas tolerate new fields and statuses. The engine returns no raw provider JSON or credentials. Older engines omit the capability, so older Settings behavior remains unchanged.

@@ -220,11 +220,142 @@ export type AnswerAiToolSignInBody = z.infer<typeof AnswerAiToolSignInBody>;
 /** A tool changed: its status, a check started or ended, a sign-in completed. Sent to members with `ai-tools.read`. */
 export const AiToolChangedEvent = z.strictObject({ type: z.literal('ai-tool.changed'), aiToolId: AiToolId });
 
+/**
+ * Named project harness management is independently negotiated. The original provider-addressed list remains
+ * available to older clients; instance IDs also work with the existing check and sign-in routes.
+ */
+export const HarnessInstanceName = z
+    .string()
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+    .max(64);
+const HarnessRevision = z.string().min(1).max(128);
+const managedFields = {
+    instanceName: HarnessInstanceName,
+    variant: ShortText,
+    revision: HarnessRevision,
+    enabled: z.boolean(),
+};
+export const ManagedAiTool = z.strictObject({ ...managedFields, tool: AiTool });
+export const ManagedAiToolReader = z.object({ ...managedFields, tool: AiToolReader });
+export type ReadManagedAiTool = z.output<typeof ManagedAiToolReader>;
+const HarnessCatalogEntry = z.strictObject({
+    variant: ShortText,
+    name: ShortText,
+    canInstall: z.boolean(),
+    installed: z.boolean(),
+});
+const inventoryFields = { catalog: z.array(HarnessCatalogEntry).max(64) };
+export const AiToolInventory = z.strictObject({
+    ...inventoryFields,
+    items: z.array(ManagedAiTool).max(256),
+});
+export const AiToolInventoryReader = z.object({
+    ...inventoryFields,
+    items: z.array(ManagedAiToolReader).max(256),
+});
+const managementTarget = {
+    id: AiToolId,
+    revision: HarnessRevision,
+    confirmLast: z.boolean().default(false),
+    finishCurrent: z.boolean().default(false),
+};
+export const ManageAiToolBody = z.discriminatedUnion('action', [
+    z.strictObject({ action: z.literal('add'), variant: ShortText, name: HarnessInstanceName }),
+    z.strictObject({ action: z.literal('rename'), ...managementTarget, name: HarnessInstanceName }),
+    z.strictObject({ action: z.literal('enable'), ...managementTarget }),
+    z.strictObject({ action: z.literal('disable'), ...managementTarget }),
+    z.strictObject({ action: z.literal('remove'), ...managementTarget }),
+    z.strictObject({ action: z.literal('move'), ...managementTarget, direction: z.enum(['up', 'down']) }),
+]);
+export type ManageAiToolBody = z.input<typeof ManageAiToolBody>;
+const requirement = z.strictObject({ kind: z.enum(['in-use', 'last-of-type']), message: LongText });
+const managementResult = z.discriminatedUnion('status', [
+    z.strictObject({ status: z.literal('applied'), inventory: AiToolInventory }),
+    z.strictObject({ status: z.literal('needs-confirmation'), requirements: z.array(requirement).min(1).max(2) }),
+]);
+const managementResultReader = z.discriminatedUnion('status', [
+    z.object({ status: z.literal('applied'), inventory: AiToolInventoryReader }),
+    z.object({ status: z.literal('needs-confirmation'), requirements: z.array(requirement).min(1).max(2) }),
+]);
+
+/** A meter is provider-defined; periods and model/account scopes are not enumerated. Unknown values stay null. */
+const usageMeterFields = {
+    id: ShortText,
+    label: ShortText,
+    kind: ShortText,
+    scope: ShortText.nullable(),
+    usedPercent: z.number().min(0).nullable(),
+    used: z.number().nonnegative().nullable(),
+    total: z.number().nonnegative().nullable(),
+    remaining: z.number().nonnegative().nullable(),
+    unit: ShortText.nullable(),
+    windowDurationMinutes: z.number().positive().nullable(),
+    resetsAt: Timestamp.nullable(),
+    unlimited: z.boolean(),
+};
+export const HarnessUsageMeter = z.strictObject(usageMeterFields);
+const usageSnapshotFields = {
+    observedAt: Timestamp.nullable(),
+    meters: z.array(HarnessUsageMeter).max(128),
+    plan: ShortText.nullable(),
+    settingsUrl: z
+        .url({ protocol: /^https$/ })
+        .max(2048)
+        .nullable(),
+    sharedWith: z.array(ShortText).max(256),
+};
+export const HARNESS_USAGE_STATES = ['fresh', 'stale', 'unavailable', 'unsupported'] as const;
+export const HarnessUsage = z.strictObject({
+    ...usageSnapshotFields,
+    status: z.enum(HARNESS_USAGE_STATES),
+});
+export const HarnessUsageReader = z.object({
+    ...usageSnapshotFields,
+    meters: z.array(z.object(usageMeterFields)).max(128),
+    status: openEnum(HARNESS_USAGE_STATES),
+});
+export type ReadHarnessUsage = z.output<typeof HarnessUsageReader>;
+export const HarnessUsageQuery = z.strictObject({ refresh: z.enum(['true']).optional() });
+
 const capability = KNOWN_CAPABILITIES.aiTools;
 const oneTool = { kind: 'json', schema: AiTool, read: AiToolReader } as const;
 const oneSignIn = { kind: 'json', schema: AiToolSignIn, read: AiToolSignInReader } as const;
 
 export const AI_TOOL_ROUTES = {
+    getHarnessUsage: defineRoute({
+        id: 'getHarnessUsage',
+        method: 'GET',
+        path: '/ai-tool-usage/{aiToolId}',
+        summary: 'Read provider-reported usage meters for a configured harness, without inference',
+        description:
+            'Cached for five minutes. refresh=true requests a rate-limited fresh read. No credentials or raw provider response are returned.',
+        permission: 'ai-tools.read',
+        capability: KNOWN_CAPABILITIES.aiToolUsage,
+        params: AiToolParams,
+        query: HarnessUsageQuery,
+        responses: { 200: { kind: 'json', schema: HarnessUsage, read: HarnessUsageReader } },
+    }),
+    listManagedAiTools: defineRoute({
+        id: 'listManagedAiTools',
+        method: 'GET',
+        path: '/ai-tool-management',
+        summary: 'List named harness instances and supported adapters',
+        permission: 'ai-tools.read',
+        capability: KNOWN_CAPABILITIES.aiToolManagement,
+        responses: { 200: { kind: 'json', schema: AiToolInventory, read: AiToolInventoryReader } },
+    }),
+    manageAiTool: defineRoute({
+        id: 'manageAiTool',
+        method: 'POST',
+        path: '/ai-tool-management',
+        summary: 'Manage one harness instance',
+        permission: 'ai-tools.manage',
+        stepUp: true,
+        capability: KNOWN_CAPABILITIES.aiToolManagement,
+        body: { kind: 'json', schema: ManageAiToolBody },
+        problems: ['revision-conflict'],
+        responses: { 200: { kind: 'json', schema: managementResult, read: managementResultReader } },
+    }),
     listAiTools: defineRoute({
         id: 'listAiTools',
         method: 'GET',

@@ -47,6 +47,7 @@ function engineDay(engine: ActiveEngine, overrides: Partial<EngineDay> = {}): En
         lastBeatAt: DAY_START + 2 * HOUR_MS,
         engineVersion: EngineVersion.parse('1.0.0'),
         agents: 2,
+        specialists: 1,
         members: 1,
         setup: 'pending',
         updateState: 'none',
