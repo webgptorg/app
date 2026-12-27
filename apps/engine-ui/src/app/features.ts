@@ -1,3 +1,4 @@
+import { decisionsFeature } from '../features/decisions/decisions-feature';
 import { agentWizardFeature } from '../features/agent-wizard/agent-wizard-feature';
 import { aiToolsFeature } from '../features/ai-tools/ai-tools-feature';
 import { agentsFeature } from '../features/agents/agents-feature';
@@ -32,6 +33,7 @@ export const FEATURES: readonly FeatureDefinition[] = [
     agentWizardFeature,
     chatFeature,
     tasksFeature,
+    decisionsFeature,
     externalActivityFeature,
     runsFeature,
     triggersFeature,

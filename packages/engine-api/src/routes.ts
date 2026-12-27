@@ -16,6 +16,7 @@ import { UPDATES_ROUTES } from './capabilities/updates';
 import { NOTIFICATION_ROUTES } from './capabilities/notifications';
 import { SCHEDULER_STATUS_ROUTES } from './capabilities/scheduler-status';
 import { PROJECT_INTEGRATION_ROUTES } from './capabilities/project-integrations';
+import { DECISION_ROUTES } from './capabilities/decisions';
 import { EXTERNAL_ACTIVITY_ROUTES } from './capabilities/external-activity';
 import { PROJECT_BRIEF_ROUTES } from './capabilities/project-brief';
 import { VOICE_ROUTES } from './capabilities/voice';
@@ -66,6 +67,7 @@ export const ENGINE_API_ROUTES = {
     ...PROJECT_BRIEF_ROUTES,
     ...PROJECT_INTEGRATION_ROUTES,
     ...EXTERNAL_ACTIVITY_ROUTES,
+    ...DECISION_ROUTES,
     ...SCHEDULER_STATUS_ROUTES,
 } as const satisfies Readonly<Record<string, RouteDefinition>>;
 

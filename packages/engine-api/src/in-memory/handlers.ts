@@ -653,6 +653,8 @@ export const HANDLERS: Handlers = {
     ...PROJECT_BRIEF_HANDLERS,
     ...PROJECT_INTEGRATION_HANDLERS,
     ...EXTERNAL_ACTIVITY_HANDLERS,
+    listDecisions: () => ok({ items: [], pending: 0 }),
+    mutateDecision: () => notFound(),
     getSchedulerStatus: (_, ctx) => ok(ctx.state.schedulerStatus),
     ...RUN_HANDLERS,
     ...TASK_HANDLERS,
