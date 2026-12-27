@@ -622,6 +622,7 @@
   "updates_app_published": "Vydání verze aplikace",
   "updates_app_installed": "Instalace / aktualizace aplikace",
   "updates_copy_fingerprint": "Kopírovat otisk verzí",
+  "updates_play_tune": "Přehrát melodii verze",
   "updates_app_version": "Verze aplikace",
   "updates_app_newer": "Projekt teď poskytuje verzi {version}. Načtěte stránku znovu, abyste ji používali.",
   "updates_reload_action": "Načíst znovu",
