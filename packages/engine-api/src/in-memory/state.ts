@@ -1,3 +1,4 @@
+import type { Decision } from '../capabilities/decisions';
 import type { Agent, AgentRunStatus, Revision } from '../agents';
 import type { ApiToken } from '../api-tokens';
 import type { AuditEntry } from '../audit';
@@ -92,6 +93,7 @@ export interface InMemoryState {
     readonly schedulerStatus: SchedulerStatus;
     projectBrief: ProjectBriefResponse;
     readonly projectIntegrations: ProjectIntegrations;
+    readonly decisions: Map<string, Decision>;
     readonly externalActions: readonly ExternalActionDetail[];
     /** The original timestamp is the key used by Discuss, even if a newer brief has arrived. */
     readonly projectBriefHistory: Map<string, ProjectBrief>;

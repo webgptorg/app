@@ -15,6 +15,7 @@ import type { IntegrationStatus } from './capabilities/integrations';
 import type { OnboardingState } from './capabilities/onboarding';
 import { SchedulerStatus } from './capabilities/scheduler-status';
 import { ProjectIntegrations } from './capabilities/project-integrations';
+import { Decision } from './capabilities/decisions';
 import { ExternalActionDetail } from './capabilities/external-activity';
 import { ProjectBriefResponse } from './capabilities/project-brief';
 import { AiToolProblem } from './capabilities/ai-tools';
@@ -276,6 +277,7 @@ export interface InMemorySeed {
     /** The latest saved owner brief, without triggering a generation on read. */
     readonly schedulerStatus?: Unbranded<z.input<typeof SchedulerStatus>>;
     readonly projectIntegrations?: ProjectIntegrations;
+    readonly decisions?: readonly Decision[];
     readonly externalActions?: readonly Unbranded<z.input<typeof ExternalActionDetail>>[];
     readonly projectBrief?: Unbranded<z.input<typeof ProjectBriefResponse>>;
     readonly security?: Unbranded<z.input<typeof SecurityOverview>>;
@@ -782,6 +784,7 @@ export const DEFAULT_EVENT_BUFFER_SIZE = 1_000;
 export const DEFAULT_CAPABILITIES: readonly CapabilityRef[] = Object.values(KNOWN_CAPABILITIES).filter(
     (ref) =>
         ref !== KNOWN_CAPABILITIES.projectIntegrations &&
+        ref !== KNOWN_CAPABILITIES.decisions &&
         ref !== KNOWN_CAPABILITIES.externalActivity &&
         ref !== KNOWN_CAPABILITIES.externalActivityCards &&
         ref !== KNOWN_CAPABILITIES.aiToolManagement &&
@@ -1737,6 +1740,7 @@ function createState(
         projectIntegrations: ProjectIntegrations.parse(
             seed.projectIntegrations ?? { items: [], credentials: [], attention: [], imports: [] },
         ),
+        decisions: new Map((seed.decisions ?? []).map((item) => [item.name, Decision.parse(item)])),
         externalActions: (seed.externalActions ?? []).map((action) => ExternalActionDetail.parse(action)),
         projectBriefHistory: new Map(projectBrief.brief === null ? [] : [[projectBrief.brief.at, projectBrief.brief]]),
         security: SecurityOverview.parse(seed.security ?? defaultSecurity(at)),

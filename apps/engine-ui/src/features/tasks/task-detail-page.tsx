@@ -40,6 +40,7 @@ import { useAllows } from '../../app/registry/use-visible-features';
 import { m } from '../../paraglide/messages';
 import { BrowserTabsSlot } from '../browser/browser-slots';
 import { chatQueryOptions } from '../chat/chat-queries';
+import { LinkedDecisions } from '../decisions/linked-decisions';
 import { EntityChip } from '../entities/entity-chip';
 import { Crumb, Page } from '../shell/page';
 import { splitTaskName } from './task-name';
@@ -111,6 +112,7 @@ function TaskDetail({ task }: { readonly task: ReadTaskDetail }) {
             actions={<DiscussInChat task={task} />}
         >
             <BrowserTabsSlot filter={{ taskId: task.id }} />
+            <LinkedDecisions task={task.name} />
             <div className="flex flex-col gap-4">
                 <TaskFacts task={task} />
                 <TaskWhy task={task} />
