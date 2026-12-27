@@ -32,8 +32,14 @@ export function HarnessUsagePanel({
         retry: false,
     });
     const refresh = useMutation({
-        mutationFn: async () => unwrap(await engine.aiTools.usage(tool.id, true, AbortSignal.timeout(30_000))),
-        onSuccess: (value) => cache.setQueryData(key, value),
+        mutationFn: async (requested: typeof key) => {
+            await cache.cancelQueries({ queryKey: requested, exact: true });
+            return unwrap(await engine.aiTools.usage(requested[2], true, AbortSignal.timeout(30_000)));
+        },
+        onSuccess: (value, requested) => {
+            // A sign-in/rename can replace this row while the request is in flight.
+            if (cache.getQueryState(requested)) cache.setQueryData(requested, value);
+        },
     });
     if (!enabled || tool.status === 'not-configured') return null;
     const usage = query.data;
@@ -48,7 +54,7 @@ export function HarnessUsagePanel({
                     variant="ghost"
                     loading={refresh.isPending || query.isFetching}
                     onClick={() => {
-                        refresh.mutate();
+                        refresh.mutate(key);
                     }}
                 >
                     {m.ai_tools_usage_refresh()}
