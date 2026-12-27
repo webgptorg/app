@@ -169,6 +169,13 @@
       "when": 1796415404740,
       "tag": "0023_project_name_on_link_code",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1798344404476,
+      "tag": "0024_specialist_usage",
+      "breakpoints": true
     }
   ]
 }

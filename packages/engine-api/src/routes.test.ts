@@ -84,6 +84,7 @@ const CAPABILITY_BY_PATH = [
     ['/wallet', KNOWN_CAPABILITIES.wallet],
     ['/ai-tools', KNOWN_CAPABILITIES.aiTools],
     ['/ai-tool-management', KNOWN_CAPABILITIES.aiToolManagement],
+    ['/ai-tool-usage', KNOWN_CAPABILITIES.aiToolUsage],
     ['/updates/ui', KNOWN_CAPABILITIES.updates],
     ['/updates/engine/prioritize', KNOWN_CAPABILITIES.engineUpdatePriority],
     ['/updates/engine/install', KNOWN_CAPABILITIES.engineUpdateManual],

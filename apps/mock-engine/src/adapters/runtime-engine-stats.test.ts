@@ -33,6 +33,7 @@ describe('createRuntimeEngineStats', () => {
         expect(live).toBe(snapshot.counts.agents - 1);
         expect(stats.counts()).toEqual({
             agents: live,
+            specialists: live - 7,
             members: snapshot.members.filter(
                 (member) =>
                     member.status === 'active' && snapshot.passkeys.some(({ memberId }) => memberId === member.id),
@@ -80,7 +81,7 @@ describe('createRuntimeEngineStats', () => {
         const engine = await runtime();
         const stats = createRuntimeEngineStats(engine);
         await engine.reset({ seed: 1, scenario: 'empty' });
-        expect(stats.counts()).toEqual({ agents: 7, members: 1 });
+        expect(stats.counts()).toEqual({ agents: 7, specialists: 0, members: 1 });
     });
 
     it('reports setup pending on an engine paired before setup, done on a set-up one, and nothing without onboarding@1', async () => {

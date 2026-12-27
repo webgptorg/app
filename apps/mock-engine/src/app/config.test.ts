@@ -652,6 +652,7 @@ describe('parseIdentityConfig', () => {
                 'wallet',
                 'ai-tools',
                 'ai-tool-management',
+                'ai-tool-usage',
                 'updates',
                 'engine-update-priority',
                 'engine-update-manual',

@@ -100,7 +100,7 @@ export interface WebsiteLicenseApi {
 export type LicenseDimension = 'specialists' | 'controllingUsers' | 'harnessInstances' | 'browserProfiles';
 export interface EngineLicenseUsage {
     readonly id: string;
-    /** Null is unknown, not zero. Heartbeat v1 agents/members are not commercial specialist/user counts. */
+    /** Null is unknown, not zero. Legacy heartbeat agents/members are not commercial specialist/user counts. */
     readonly counts: Readonly<Record<LicenseDimension, number | null>>;
 }
 /** A licence as read for one account: `account` names it (the subject, or a digest of the owners' addresses). */

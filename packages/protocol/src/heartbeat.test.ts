@@ -123,6 +123,28 @@ describe('heartbeat golden vector (src/signed-message-vectors.json)', () => {
     });
 });
 
+describe('specialist count', () => {
+    it.each([0, 3])(
+        'signs and verifies %i specialists independently of the 10 total agents, for both versions',
+        async (specialists) => {
+            for (const version of [1, 2]) {
+                const beat = await signed(({ engineId }) => {
+                    const input = inputFor(engineId, { agents: 10, specialists });
+                    return version === 1
+                        ? buildHeartbeat(input)
+                        : buildHeartbeatV2({ ...input, accessRequests: 0, acks: [] });
+                });
+                expect(await beat.verify()).toMatchObject({ kind: 'accepted', heartbeat: { agents: 10, specialists } });
+            }
+        },
+    );
+
+    it.each([-1, 1.5, 8, null])('rejects invalid counts in signed bodies: %s', async (specialists) => {
+        const beat = await signed((identity) => json(identity, { specialists }));
+        expect(await beat.verify()).toEqual({ kind: 'invalid-body' });
+    });
+});
+
 describe('buildHeartbeat', () => {
     it('rounds percentages to the nearest ten, halves up', () => {
         const engineId = EngineId.parse(vectors.key.engineId);

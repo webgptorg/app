@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { AiTool, AiToolSignIn } from '../capabilities/ai-tools';
+import { AiTool, AiToolSignIn, HarnessUsage, HarnessUsageReader } from '../capabilities/ai-tools';
 import type { ReadAiToolSignIn } from '../capabilities/ai-tools';
 import { KNOWN_CAPABILITIES } from '../capabilities/capability';
 import { createEngineApiClient } from '../client';
@@ -551,5 +551,30 @@ describe('named harness management', () => {
             ),
         );
         expect(confirmed.status).toBe('applied');
+    });
+});
+
+describe('provider usage', () => {
+    it('requires the additive capability and read permission, rejects catalog IDs and preserves unknown data', async () => {
+        expect(codeOf(await setup().owner.aiTools.usage(CLAUDE, false, signal()))).toBe('capability-not-supported');
+        const { owner, clientAs } = setup({ capabilities: [...DEFAULT_CAPABILITIES, KNOWN_CAPABILITIES.aiToolUsage] });
+        const snapshot = HarnessUsage.parse(ok(await owner.aiTools.usage(CLAUDE, false, signal())));
+        expect(snapshot.meters.map(({ usedPercent }) => usedPercent)).toEqual([41, 78]);
+        expect(snapshot.meters[0]?.resetsAt).toBe('2026-11-24T14:00:00.000Z');
+        expect(ok(await owner.aiTools.usage(CODEX, true, signal())).meters).toEqual([]);
+        expect(codeOf(await owner.aiTools.usage(OPENCODE, false, signal()))).toBe('not-found');
+        expect(
+            codeOf(
+                await clientAs({ permissions: OWNER_PERMISSIONS.filter((p) => p !== 'ai-tools.read') }).aiTools.usage(
+                    CLAUDE,
+                    false,
+                    signal(),
+                ),
+            ),
+        ).toBe('forbidden');
+        expect(HarnessUsage.safeParse({ ...snapshot, settingsUrl: 'javascript:alert(1)' }).success).toBe(false);
+        expect(HarnessUsageReader.parse({ ...snapshot, status: 'new-provider-state', future: true }).status).toBe(
+            'unknown',
+        );
     });
 });
