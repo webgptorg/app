@@ -370,6 +370,8 @@ describe('every response of that run', () => {
             'manageProjectIntegrations',
             'listExternalActivity',
             'getExternalAction',
+            'listDecisions',
+            'mutateDecision',
         ]);
         const missing = ENGINE_API_ROUTE_LIST.filter(
             (route) =>

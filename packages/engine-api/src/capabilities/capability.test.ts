@@ -88,6 +88,7 @@ describe('supports', () => {
             'notifications@1',
             'scheduler-status@1',
             'project-brief@1',
+            'decisions@1',
             'external-activity@1',
             'external-activity-cards@1',
             'project-integrations@1',

@@ -39,6 +39,8 @@ function validBody(route: RouteDefinition): unknown {
             return { title: 'Matrix' };
         case 'discussProjectBrief':
             return { at: FUTURE };
+        case 'mutateDecision':
+            return { name: 'Matrix decision', revision: '0'.repeat(64), kind: 'defer' };
         case 'sendChatMessage':
             return { content: 'hello' };
         case 'markChatSeen':
@@ -188,6 +190,7 @@ beforeAll(async () => {
         rateLimiter: { consume: () => ({ kind: 'allowed' }) },
         capabilities: [
             ...FULL_CAPABILITY_NAMES,
+            'decisions',
             'project-integrations',
             'external-activity',
             'external-activity-cards',

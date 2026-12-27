@@ -672,9 +672,12 @@ export const HANDLERS: Handlers = {
                 choices.some((key) => !current.options.some((option) => option.key === key)))
         )
             return fail('validation-failed');
-        const { name: _name, revision: _revision, ...input } = body;
+        const input: Partial<typeof body> = { ...body };
+        delete input.name;
+        delete input.revision;
         const event = {
             ...input,
+            kind: body.kind,
             at: ctx.now(),
             actor: { id: ctx.member.id, name: ctx.member.displayName, via: 'app' as const },
             ...(body.kind === 'answer' ? { future: body.future !== false } : {}),
@@ -695,14 +698,15 @@ export const HANDLERS: Handlers = {
                 : body.kind === 'comment' || body.kind === 'defer'
                   ? current.resolution
                   : undefined;
-        const { resolution: _prior, ...rest } = current;
+        const rest = { ...current };
+        delete rest.resolution;
         const result = {
             ...rest,
             revision: String(current.history.length + 1).padStart(64, '0'),
             status,
             history: [...current.history, event],
             ...(resolution ? { resolution } : {}),
-        } as typeof current;
+        };
         ctx.state.decisions.set(current.name, result);
         return ok(result);
     },

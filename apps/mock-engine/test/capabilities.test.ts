@@ -37,6 +37,7 @@ describe('capabilities through the mock HTTP server (contract)', () => {
         const { harness, owner } = await start({
             capabilities: [
                 ...FULL_CAPABILITY_NAMES,
+                'decisions',
                 'project-integrations',
                 'external-activity',
                 'external-activity-cards',
@@ -143,6 +144,15 @@ describe('capabilities through the mock HTTP server (contract)', () => {
         const absentAction = await owner.externalActivity.detail('actions/missing/missing.md', signal());
         expect(absentAction.kind === 'problem' && absentAction.problem.code).toBe('not-found');
         answered.add('getExternalAction');
+
+        expect(await okFrom('listDecisions', owner.decisions.list(signal()))).toEqual({ items: [], pending: 0 });
+        // The default fixture has no decisions either; the in-memory engine's own tests cover answering one.
+        const absentDecision = await owner.decisions.mutate(
+            { name: 'missing', revision: '0'.repeat(64), kind: 'defer' },
+            signal(),
+        );
+        expect(absentDecision.kind === 'problem' && absentDecision.problem.code).toBe('not-found');
+        answered.add('mutateDecision');
 
         const draftReply = await okFrom(
             'testAgentDraft',

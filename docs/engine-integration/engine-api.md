@@ -382,6 +382,13 @@ hint for the first owner, not a credential, and carries no email or dashboard us
 A member can save a display name or dismiss the first-run suggestion. Both operations are scoped to that member in that
 engine and leave roles, permissions, sessions and passkeys untouched.
 
+### Project decisions
+
+`decisions@1` exposes the project's human decisions to its signed engine UI. The platform dashboard and heartbeat do not receive them.
+
+- `GET /api/v1/decisions` needs `chats.read` and returns `{ items, pending }` in the engine's priority order, history included.
+- `POST /api/v1/decisions/mutate` needs `chats.write` and takes the decision's `name`, its current `revision` and a `kind` (`answer`, `comment`, `defer`, `revoke`, `archive`, `reopen`). It returns the updated decision, or `revision-conflict` when the revision is stale.
+
 ### External activity log
 
 `external-activity@1` exposes the project's existing durable external action records from the engine. It does not replace the generic platform `/activity` event feed and requires `settings.manage`, because the log can contain project-wide external content. It must not be sent to the platform dashboard.
