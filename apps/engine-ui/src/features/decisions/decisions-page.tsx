@@ -1,5 +1,6 @@
 import type { Decision, DecisionMutation } from '@ptbk/engine-api';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useEngineApi } from '../../app/engine-api-context';
 import { unwrap } from '../../app/api-errors';
@@ -10,6 +11,7 @@ import { decisionListOptions } from './decisions-feature';
 function DecisionCard({ item, canWrite }: { item: Decision; canWrite: boolean }) {
     const api = useEngineApi();
     const cache = useQueryClient();
+    const canReadTasks = useAllows({permission:'tasks.read'});
     const [choices, setChoices] = useState<string[]>([]);
     const [answer, setAnswer] = useState('');
     const [comment, setComment] = useState('');
@@ -31,8 +33,8 @@ function DecisionCard({ item, canWrite }: { item: Decision; canWrite: boolean })
         </header>
         <p className="whitespace-pre-wrap">{item.summary}</p>
         {item.recommendation && <p className="text-sm"><strong>{m.decision_recommendation()}: </strong>{item.recommendation}</p>}
-        {item.tasks.length > 0 && <p className="text-sm">{m.nav_tasks()}: {item.tasks.join(', ')}</p>}
-        {item.chats.length > 0 && <p className="text-sm">{m.nav_chats()}: {item.chats.join(', ')}</p>}
+        {item.tasks.length > 0 && <p className="text-sm">{m.nav_tasks()}: {item.tasks.map(task => canReadTasks ? <Link key={task} to="/tasks" search={{q:task}} className="mr-2 underline">{task}</Link> : <span key={task} className="mr-2">{task}</span>)}</p>}
+        {item.chats.length > 0 && <p className="text-sm">{m.nav_chats()}: {item.chats.map(chat => <Link key={chat} to="/chats/$chatId" params={{chatId:chat}} className="mr-2 underline">{chat}</Link>)}</p>}
         {item.activities.length > 0 && <p className="text-sm">{m.nav_activity()}: {item.activities.join(', ')}</p>}
         {canWrite && item.status !== 'archived' && <fieldset disabled={mutation.isPending} className="space-y-3">
             <legend className="font-medium">{m.decision_options()}</legend>

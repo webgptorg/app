@@ -26594,6 +26594,917 @@
         }
       }
     },
+    "/decisions": {
+      "get": {
+        "operationId": "listDecisions",
+        "summary": "List project decisions in engine priority order",
+        "tags": [
+          "decisions"
+        ],
+        "x-required-permission": "chats.read",
+        "x-capability": {
+          "id": "decisions",
+          "version": 1,
+          "label": "decisions@1"
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500
+                          },
+                          "revision": {
+                            "type": "string"
+                          },
+                          "path": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "agents": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 500
+                            }
+                          },
+                          "tasks": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 500
+                            }
+                          },
+                          "chats": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 500
+                            }
+                          },
+                          "activities": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 500
+                            }
+                          },
+                          "summary": {
+                            "type": "string",
+                            "maxLength": 1000000
+                          },
+                          "context": {
+                            "type": "string",
+                            "maxLength": 1000000
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "key": {
+                                  "type": "string",
+                                  "maxLength": 128
+                                },
+                                "label": {
+                                  "type": "string",
+                                  "maxLength": 1000000
+                                },
+                                "detail": {
+                                  "type": "string",
+                                  "maxLength": 1000000
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "label",
+                                "detail"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "multiple": {
+                            "type": "boolean"
+                          },
+                          "impact": {
+                            "anyOf": [
+                              {
+                                "type": "number",
+                                "minimum": 0
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "impactReason": {
+                            "type": "string",
+                            "maxLength": 1000000
+                          },
+                          "methodology": {
+                            "type": "string",
+                            "maxLength": 1000000
+                          },
+                          "topic": {
+                            "type": "string",
+                            "maxLength": 1000000
+                          },
+                          "recommendation": {
+                            "type": "string",
+                            "maxLength": 1000000
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "answered",
+                              "revoked",
+                              "archived"
+                            ]
+                          },
+                          "history": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "answer",
+                                    "comment",
+                                    "defer",
+                                    "revoke",
+                                    "archive",
+                                    "reopen"
+                                  ]
+                                },
+                                "at": {
+                                  "type": "string"
+                                },
+                                "actor": {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 500
+                                    },
+                                    "name": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 500
+                                    },
+                                    "via": {
+                                      "type": "string",
+                                      "enum": [
+                                        "app",
+                                        "cli",
+                                        "chat",
+                                        "desktop"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "name",
+                                    "via"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "choices": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "maxLength": 128
+                                  }
+                                },
+                                "answer": {
+                                  "type": "string",
+                                  "maxLength": 1000000
+                                },
+                                "comment": {
+                                  "type": "string",
+                                  "maxLength": 1000000
+                                },
+                                "future": {
+                                  "type": "boolean"
+                                },
+                                "rule": {
+                                  "type": "string",
+                                  "maxLength": 1000000
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "at",
+                                "actor"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "resolution": {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "answer",
+                                  "comment",
+                                  "defer",
+                                  "revoke",
+                                  "archive",
+                                  "reopen"
+                                ]
+                              },
+                              "at": {
+                                "type": "string"
+                              },
+                              "actor": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 500
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 500
+                                  },
+                                  "via": {
+                                    "type": "string",
+                                    "enum": [
+                                      "app",
+                                      "cli",
+                                      "chat",
+                                      "desktop"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name",
+                                  "via"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "choices": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 128
+                                }
+                              },
+                              "answer": {
+                                "type": "string",
+                                "maxLength": 1000000
+                              },
+                              "comment": {
+                                "type": "string",
+                                "maxLength": 1000000
+                              },
+                              "future": {
+                                "type": "boolean"
+                              },
+                              "rule": {
+                                "type": "string",
+                                "maxLength": 1000000
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "at",
+                              "actor"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "revision",
+                          "path",
+                          "createdAt",
+                          "agents",
+                          "tasks",
+                          "chats",
+                          "activities",
+                          "summary",
+                          "context",
+                          "options",
+                          "multiple",
+                          "impact",
+                          "impactReason",
+                          "status",
+                          "history"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "pending": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "pending"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem: `unauthenticated`.",
+            "x-problem-codes": [
+              "unauthenticated"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Problem: `forbidden`.",
+            "x-problem-codes": [
+              "forbidden"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Problem: `capability-not-supported`.",
+            "x-problem-codes": [
+              "capability-not-supported"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Problem: `rate-limited`.",
+            "x-problem-codes": [
+              "rate-limited"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Problem: `internal-error`.",
+            "x-problem-codes": [
+              "internal-error"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Problem: `unavailable`.",
+            "x-problem-codes": [
+              "unavailable"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/decisions/mutate": {
+      "post": {
+        "operationId": "mutateDecision",
+        "summary": "Record a human decision or revision",
+        "tags": [
+          "decisions"
+        ],
+        "x-required-permission": "chats.write",
+        "x-capability": {
+          "id": "decisions",
+          "version": 1,
+          "label": "decisions@1"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "revision": {
+                    "type": "string",
+                    "minLength": 64,
+                    "maxLength": 64
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "answer",
+                      "comment",
+                      "defer",
+                      "revoke",
+                      "archive",
+                      "reopen"
+                    ]
+                  },
+                  "choices": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 128
+                    }
+                  },
+                  "answer": {
+                    "type": "string",
+                    "maxLength": 1000000
+                  },
+                  "comment": {
+                    "type": "string",
+                    "maxLength": 1000000
+                  },
+                  "future": {
+                    "type": "boolean"
+                  },
+                  "rule": {
+                    "type": "string",
+                    "maxLength": 1000000
+                  }
+                },
+                "required": [
+                  "name",
+                  "revision",
+                  "kind"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    },
+                    "revision": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "agents": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      }
+                    },
+                    "tasks": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      }
+                    },
+                    "chats": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      }
+                    },
+                    "activities": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                      }
+                    },
+                    "summary": {
+                      "type": "string",
+                      "maxLength": 1000000
+                    },
+                    "context": {
+                      "type": "string",
+                      "maxLength": 1000000
+                    },
+                    "options": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "maxLength": 128
+                          },
+                          "label": {
+                            "type": "string",
+                            "maxLength": 1000000
+                          },
+                          "detail": {
+                            "type": "string",
+                            "maxLength": 1000000
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "label",
+                          "detail"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "multiple": {
+                      "type": "boolean"
+                    },
+                    "impact": {
+                      "anyOf": [
+                        {
+                          "type": "number",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "impactReason": {
+                      "type": "string",
+                      "maxLength": 1000000
+                    },
+                    "methodology": {
+                      "type": "string",
+                      "maxLength": 1000000
+                    },
+                    "topic": {
+                      "type": "string",
+                      "maxLength": 1000000
+                    },
+                    "recommendation": {
+                      "type": "string",
+                      "maxLength": 1000000
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "answered",
+                        "revoked",
+                        "archived"
+                      ]
+                    },
+                    "history": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "answer",
+                              "comment",
+                              "defer",
+                              "revoke",
+                              "archive",
+                              "reopen"
+                            ]
+                          },
+                          "at": {
+                            "type": "string"
+                          },
+                          "actor": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 500
+                              },
+                              "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 500
+                              },
+                              "via": {
+                                "type": "string",
+                                "enum": [
+                                  "app",
+                                  "cli",
+                                  "chat",
+                                  "desktop"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "via"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "choices": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 128
+                            }
+                          },
+                          "answer": {
+                            "type": "string",
+                            "maxLength": 1000000
+                          },
+                          "comment": {
+                            "type": "string",
+                            "maxLength": 1000000
+                          },
+                          "future": {
+                            "type": "boolean"
+                          },
+                          "rule": {
+                            "type": "string",
+                            "maxLength": 1000000
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "at",
+                          "actor"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "resolution": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "answer",
+                            "comment",
+                            "defer",
+                            "revoke",
+                            "archive",
+                            "reopen"
+                          ]
+                        },
+                        "at": {
+                          "type": "string"
+                        },
+                        "actor": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 500
+                            },
+                            "name": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 500
+                            },
+                            "via": {
+                              "type": "string",
+                              "enum": [
+                                "app",
+                                "cli",
+                                "chat",
+                                "desktop"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "via"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "choices": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "maxLength": 128
+                          }
+                        },
+                        "answer": {
+                          "type": "string",
+                          "maxLength": 1000000
+                        },
+                        "comment": {
+                          "type": "string",
+                          "maxLength": 1000000
+                        },
+                        "future": {
+                          "type": "boolean"
+                        },
+                        "rule": {
+                          "type": "string",
+                          "maxLength": 1000000
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "at",
+                        "actor"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "revision",
+                    "path",
+                    "createdAt",
+                    "agents",
+                    "tasks",
+                    "chats",
+                    "activities",
+                    "summary",
+                    "context",
+                    "options",
+                    "multiple",
+                    "impact",
+                    "impactReason",
+                    "status",
+                    "history"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Problem: `validation-failed`.",
+            "x-problem-codes": [
+              "validation-failed"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem: `unauthenticated`.",
+            "x-problem-codes": [
+              "unauthenticated"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Problem: `forbidden`.",
+            "x-problem-codes": [
+              "forbidden"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Problem: `capability-not-supported`, `not-found`.",
+            "x-problem-codes": [
+              "capability-not-supported",
+              "not-found"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Problem: `revision-conflict`.",
+            "x-problem-codes": [
+              "revision-conflict"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Problem: `rate-limited`.",
+            "x-problem-codes": [
+              "rate-limited"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Problem: `internal-error`.",
+            "x-problem-codes": [
+              "internal-error"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Problem: `unavailable`.",
+            "x-problem-codes": [
+              "unavailable"
+            ],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/scheduler-status": {
       "get": {
         "operationId": "getSchedulerStatus",
