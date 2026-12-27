@@ -2,7 +2,7 @@
 
 - **Lane:** U · **Module:** `apps/engine-ui`, `packages/engine-api`, `apps/mock-engine` · **Milestone:** M5
 - **Depends on:** U-25, C-18
-- **Status:** in progress (feat/u-37-harness-usage-limits)
+- **Status:** done (#515)
 
 ## Goal
 
