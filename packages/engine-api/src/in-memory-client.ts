@@ -791,6 +791,7 @@ export const DEFAULT_CAPABILITIES: readonly CapabilityRef[] = Object.values(KNOW
         ref !== KNOWN_CAPABILITIES.aiToolUsage &&
         ref !== KNOWN_CAPABILITIES.fileScanning &&
         ref !== KNOWN_CAPABILITIES.browserTab &&
+        ref !== KNOWN_CAPABILITIES.manualBrowser &&
         ref !== KNOWN_CAPABILITIES.walletSignIn &&
         ref !== KNOWN_CAPABILITIES.voiceInput &&
         ref !== KNOWN_CAPABILITIES.voiceOutput,

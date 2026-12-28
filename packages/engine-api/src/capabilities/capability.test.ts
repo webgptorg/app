@@ -77,6 +77,7 @@ describe('supports', () => {
             'wallet@1',
             'wallet-sign-in@1',
             'browser-tab@1',
+            'manual-browser@1',
             'voice-input@1',
             'voice-output@1',
             'ai-tools@1',

@@ -69,6 +69,8 @@ export const KNOWN_CAPABILITIES = {
      * signs in to a site in a fresh tab, and agents ask for help. No real environment advertises it yet.
      */
     browserTab: { id: 'browser-tab', version: 1 },
+    /** Owner-created, private project browsing sessions, independent of agent work. */
+    manualBrowser: { id: 'manual-browser', version: 1 },
     /**
      * Push-to-talk: the engine transcribes a short recorded clip into a draft for the composer. While it is advertised
      * the engine's `Permissions-Policy` allows `microphone=(self)`, and only then.
