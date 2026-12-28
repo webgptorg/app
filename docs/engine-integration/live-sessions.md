@@ -274,3 +274,19 @@ An engine advertising `wallet-sign-in@1` implements the owner sign-in subset of 
 The four shared HTTP operations declare `wallet-sign-in@1` as their alternate capability in OpenAPI. A missing Wallet item returns 404, an outdated step returns 409 `wallet-request-moved`, and a mismatched origin returns 422 `browser-origin-refused`. On hand-back, 409 `wallet-sign-in-incomplete` keeps the session open to finish verification. A simultaneous operation can return 409 `browser-busy`.
 
 Password rejection describes one attempted method. Show **Sign in manually** beside the credential action in Wallet. An existing provider session, a popup, an identity-provider redirect or a second factor supported in the tab can complete the original sign-in. Keep account validation on the target service and resume matching work on explicit hand-back. Closing the viewer leaves work waiting. Native desktop dialogs and whole-computer controls are outside this capability.
+
+### Project manual browser (`manual-browser@1`)
+
+A separately negotiated draft capability adds a project-level Browser page, using the existing authenticated live
+browser channel (including v3 clipboard support). Engines with the manual-browser implementation advertise this capability even if no browser profiles are enabled; the page stays visible and the tools endpoint returns an empty list. The owner can list enabled browser profiles, open private tabs
+in the chosen profile, and explicitly fill an exact-origin stored Wallet login or accept/decline a detected save
+offer. The Wallet endpoint returns account labels and opaque record IDs only, never passwords. All opens and Wallet
+writes require passkey step-up; viewing and input remain bound to the same authenticated gateway session.
+
+Manual and agent tabs are separate. A manual tab closes explicitly on leaving the page or after its detached lease
+expires (30 seconds without renewal); switching tabs renews the detached leases without sharing their channels.
+The hard manual-session lifetime is 24 hours, with no short idle timeout while the owner is present. Cookies and
+other profile state persist. The current implementation permits named public HTTPS destinations only, validates
+DNS before explicit toolbar navigation, and hides restricted destinations. It is **not** a network sandbox:
+subresources, browser-driven redirects and connection-time DNS are not constrained at the network layer. Agent
+navigation policy is unchanged.
