@@ -2996,5 +2996,10 @@
   "decision_autonomy_save": "Uložit autonomii",
   "decision_autonomy_suspended": "Budoucí použití pozastaveno; původní rozhodnutí člověka zůstává.",
   "decision_autonomy_expiry": "Platnost do",
-  "decision_autonomy_agent_review": "Kontrola agentem (nikoli schválení člověkem)"
+  "decision_autonomy_agent_review": "Kontrola agentem (nikoli schválení člověkem)",
+  "decision_autonomy_setup_question": "Jak samostatně se mají agenti rozhodovat?",
+  "decision_autonomy_setup_balanced": "Vyvážený (doporučeno)",
+  "decision_autonomy_setup_cautious": "Ptát se častěji, vyžadovat pět shodných rozhodnutí.",
+  "decision_autonomy_setup_medium": "Vyžadovat tři shodná rozhodnutí.",
+  "decision_autonomy_setup_auto": "Učit se ze dvou shodných rozhodnutí."
 }

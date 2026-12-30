@@ -2925,5 +2925,10 @@
   "decision_autonomy_save": "Save autonomy",
   "decision_autonomy_suspended": "Future use suspended; original human answer retained.",
   "decision_autonomy_expiry": "Expires",
-  "decision_autonomy_agent_review": "Agent review (not human approval)"
+  "decision_autonomy_agent_review": "Agent review (not human approval)",
+  "decision_autonomy_setup_question": "How independently should agents make decisions?",
+  "decision_autonomy_setup_balanced": "Balanced (recommended)",
+  "decision_autonomy_setup_cautious": "Ask more often; require five consistent precedents.",
+  "decision_autonomy_setup_medium": "Require three consistent precedents.",
+  "decision_autonomy_setup_auto": "Learn from two consistent precedents."
 }
