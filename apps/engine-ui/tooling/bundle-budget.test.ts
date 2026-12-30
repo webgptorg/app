@@ -105,6 +105,31 @@ describe('measureBundle', () => {
         });
     });
 
+    it('counts shared cyclic imports once, excludes external imports and budgets anonymous lazy chunks', () => {
+        const entry = chunk('assets/entry.js', 100, {
+            isEntry: true,
+            imports: ['assets/shared.js', 'external-module'],
+        });
+        const shared = chunk('assets/shared.js', 200, { imports: ['assets/entry.js', 'external-module'] });
+        const lazy = chunk('assets/anonymous.js', 300, {
+            isDynamicEntry: true,
+            imports: ['assets/shared.js', 'another-external-module'],
+        });
+        const measured = measureBundle(bundleOf(entry, shared, lazy), { budgets, routesDir, routeFiles: [] });
+        expect(measured).toContainEqual({
+            kind: 'entry',
+            name: entry.fileName,
+            gzipBytes: gzipSync(entry.code).byteLength + gzipSync(shared.code).byteLength,
+            budget: budgets.entry,
+        });
+        expect(measured).toContainEqual({
+            kind: 'lazy',
+            name: lazy.fileName,
+            gzipBytes: gzipSync(lazy.code).byteLength,
+            budget: budgets.routeDefault,
+        });
+    });
+
     it('sums CSS only', () => {
         expect(line('*.css')).toEqual({
             kind: 'css',

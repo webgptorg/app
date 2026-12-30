@@ -762,6 +762,19 @@ describe('the live browser', () => {
 });
 
 describe('the standalone project browser', () => {
+    it('does not open a manual tab when browser profiles cannot be loaded', async () => {
+        const engine = createLiveBrowserTestEngine({
+            capabilities: [...DEFAULT_CAPABILITIES, KNOWN_CAPABILITIES.browserTab, KNOWN_CAPABILITIES.manualBrowser],
+        });
+        vi.spyOn(engine.client.browser, 'manualTools').mockImplementation(() => problemResponse('forbidden'));
+        const open = vi.spyOn(engine.client.browser, 'openManual');
+        render(engine, { path: '/browser' });
+        expect(await screen.findByText('Could not load browser profiles.', {}, { timeout: 5000 })).toBeDefined();
+        expect(screen.getByText('No agent tabs are open.')).toBeDefined();
+        expect(screen.getByRole('button', { name: 'Open tab' })).toHaveProperty('disabled', true);
+        expect(open).not.toHaveBeenCalled();
+    });
+
     it('opens the project profile, keeps agent tabs separate and closes only manual tabs on exit', async () => {
         const engine = createLiveBrowserTestEngine({
             capabilities: [...DEFAULT_CAPABILITIES, KNOWN_CAPABILITIES.browserTab, KNOWN_CAPABILITIES.manualBrowser],
@@ -774,11 +787,17 @@ describe('the standalone project browser', () => {
         await screen.findByRole('heading', { name: 'My tabs' });
         await screen.findByRole('heading', { name: 'Agent tabs' });
         const address = screen.getByRole('textbox', { name: 'Website (HTTPS)' });
+        expect(address).toHaveProperty('placeholder', 'github.com');
+        await user.type(address, 'http://github.com');
+        await user.click(screen.getByRole('button', { name: 'Open tab' }));
+        expect(await screen.findByText('Enter a valid HTTPS address.')).toBeDefined();
+        expect(open).not.toHaveBeenCalled();
+        await user.clear(address);
         await user.type(address, 'https://localhost');
         await user.click(screen.getByRole('button', { name: 'Open tab' }));
         expect(open).not.toHaveBeenCalled();
         await user.clear(address);
-        await user.type(address, 'https://github.com/login');
+        await user.type(address, 'github.com/login');
         await user.click(screen.getByRole('button', { name: 'Open tab' }));
         await screen.findByRole('button', { name: 'https://github.com · default' });
         expect(open).toHaveBeenCalledWith(
