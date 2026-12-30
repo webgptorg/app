@@ -524,11 +524,11 @@ describe('project decision autonomy settings', () => {
         await user.clear(samples);
         await user.type(samples, '4');
         await user.click(screen.getByRole('button', { name: 'Save autonomy' }));
-        await waitFor(async () =>
+        await waitFor(async () => {
             expect(await client.decisions.getPolicy(AbortSignal.timeout(1000))).toMatchObject({
                 kind: 'ok',
                 data: { mode: 'autonomous', lowImpact: 3, highImpact: 4, sampleSize: 4 },
-            }),
-        );
+            });
+        });
     });
 });

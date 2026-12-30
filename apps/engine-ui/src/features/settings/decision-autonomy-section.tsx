@@ -84,12 +84,12 @@ function PolicyForm({ current }: { readonly current: DecisionPolicy }) {
                                 min={field === 'sampleSize' ? 2 : 0}
                                 step={field === 'sampleSize' ? 1 : 'any'}
                                 value={Number.isNaN(draft[field]) ? '' : draft[field]}
-                                onChange={(event) =>
+                                onChange={(event) => {
                                     setDraft({
                                         ...draft,
                                         [field]: event.target.value === '' ? Number.NaN : Number(event.target.value),
-                                    })
-                                }
+                                    });
+                                }}
                             />
                         </label>
                     ))}
@@ -99,7 +99,9 @@ function PolicyForm({ current }: { readonly current: DecisionPolicy }) {
             <Button
                 className="w-fit"
                 disabled={!valid || save.isPending || JSON.stringify(draft) === JSON.stringify(current)}
-                onClick={() => save.mutate(draft)}
+                onClick={() => {
+                    save.mutate(draft);
+                }}
             >
                 {m.decision_autonomy_save()}
             </Button>

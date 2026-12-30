@@ -71,7 +71,7 @@ export const DecisionPolicy = z
         highImpact: z.number().nonnegative(),
         sampleSize: z.number().int().min(2),
     })
-    .refine((value) => value.lowImpact <= value.highImpact, { message: 'Low impact must not exceed high impact' });
+    .refine((value) => value.lowImpact <= value.highImpact, { error: 'Low impact must not exceed high impact' });
 export type DecisionPolicy = z.infer<typeof DecisionPolicy>;
 export const DECISION_ROUTES = {
     getDecisionPolicy: defineRoute({
