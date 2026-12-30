@@ -78,7 +78,7 @@ describe('tasks', { timeout: TIMEOUT_MS }, () => {
         });
         expect(screen.getAllByText('2026-10-30 09:00').length).toBeGreaterThan(0);
         expect(screen.getByText('Dependency {Export invoices from the old system} was not found.')).toBeTruthy();
-        expect(screen.getByText('Built-in')).toBeTruthy();
+        expect(screen.getByText('Engine-owned')).toBeTruthy();
         expect(screen.getAllByRole('link', { name: 'Ada' })[0]?.getAttribute('href')).toBe('/agents/agent-ada');
         expect(screen.getByRole('link', { name: 'Run history' }).getAttribute('href')).toBe('/runs');
         expect(screen.queryByRole('button', { name: /cancel|retry|delete/i })).toBeNull();
@@ -392,7 +392,7 @@ describe('tasks', { timeout: TIMEOUT_MS }, () => {
         expect(within(related).getByText('Nobody')).toBeTruthy();
         expect(within(related).getByText('Old task')).toBeTruthy();
         expect(screen.getByText('No agent yet')).toBeTruthy();
-        expect(screen.getAllByText('System').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('Operational').length).toBeGreaterThan(0);
         expect(screen.getByText('Yes, not completed since')).toBeTruthy();
         expect(screen.queryByRole('link', { name: 'Discuss in chat' })).toBeNull();
     });

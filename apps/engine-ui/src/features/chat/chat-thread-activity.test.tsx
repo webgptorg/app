@@ -369,7 +369,7 @@ describe('rechecks', { timeout: TIMEOUT_MS }, () => {
                 },
             );
             const app = await renderThread(engine);
-            const card = await within(history()).findByRole('region', { name: 'Waiting for an AI tool' });
+            const card = await within(history()).findByRole('region', { name: 'Waiting for a harness' });
             expect(within(card).getByText(`OpenAI Codex: ${reason}`)).toBeDefined();
             expect(within(card).getByText(/Your message is saved/)).toBeDefined();
             expect(within(card).getByText(/Next check:/)).toBeDefined();
@@ -384,7 +384,7 @@ describe('rechecks', { timeout: TIMEOUT_MS }, () => {
                 expect(engine.spies.retry).toHaveBeenCalledWith(CHAT_ID, expect.anything());
             });
             await waitFor(() => {
-                expect(within(history()).queryByRole('region', { name: 'Waiting for an AI tool' })).toBeNull();
+                expect(within(history()).queryByRole('region', { name: 'Waiting for a harness' })).toBeNull();
             });
         },
     );

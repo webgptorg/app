@@ -4,7 +4,7 @@ import { licenseCoverage } from './license-coverage';
 /** What the App knows itself plus the projects’ optional, separately reported specialist counts. */
 export interface OrgLicenseUsage {
     readonly engines: number;
-    readonly specialistsByProject?: readonly (number | null)[];
+    readonly billableAgentsByProject?: readonly (number | null)[];
     /** The organization's people; each engine's controlling users are at most these. */
     readonly people: number;
 }
@@ -104,7 +104,7 @@ function engineUsages(usage: OrgLicenseUsage): EngineLicenseUsage[] {
     return Array.from({ length: usage.engines }, (_, index) => ({
         id: String(index),
         counts: {
-            specialists: usage.specialistsByProject?.[index] ?? null,
+            specialists: usage.billableAgentsByProject?.[index] ?? null,
             controllingUsers: usage.people,
             harnessInstances: null,
             browserProfiles: null,

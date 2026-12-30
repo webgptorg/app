@@ -60,8 +60,8 @@ describe('engine copy in Czech', () => {
             details: [
                 { label: 'Projekt', text: 'Tea in April' },
                 { label: 'Složka', text: 'project-tea' },
-                { label: 'AI nástroje', text: 'Lokální modely, Claude Code' },
-                { label: 'Přeskočené AI nástroje', text: 'OpenAI Codex' },
+                { label: 'Harnessy', text: 'Lokální modely, Claude Code' },
+                { label: 'Přeskočené harnessy', text: 'OpenAI Codex' },
             ],
             alternatives: [{ id: 'skip-harness', label: 'Přeskočit OpenAI Codex' }],
         });

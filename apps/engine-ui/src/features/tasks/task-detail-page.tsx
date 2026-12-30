@@ -219,7 +219,7 @@ function TaskFacts({ task }: { readonly task: ReadTaskDetail }) {
             ) : null}
             {task.purpose === 'system' && task.kind !== 'engine' ? (
                 <Fact label={m.task_fact_purpose()}>
-                    <Badge>{m.task_purpose_system()}</Badge>
+                    <Badge>{m.task_purpose_operational()}</Badge>
                 </Fact>
             ) : null}
         </dl>

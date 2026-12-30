@@ -41,16 +41,16 @@ const cardText = (name: string) => card(name).closest('li')?.textContent ?? '';
 
 async function renderGrid(path = '/agents', engine = demoEngine(), storage = createMemoryStorage()) {
     const app = renderWithProviders({ path, engineApi: engine.client, storage });
-    await screen.findByRole('list', { name: 'Your agents' });
+    await screen.findByRole('list', { name: 'Specialist Agents' });
     return { ...app, engine };
 }
 
 describe('agents grid', { timeout: TIMEOUT_MS }, () => {
     it('is the default view: the member’s agents, then the built-in ones, as cards', async () => {
         await renderGrid();
-        const own = screen.getByRole('list', { name: 'Your agents' });
+        const own = screen.getByRole('list', { name: 'Specialist Agents' });
         expect(within(own).getByRole('button', { name: 'Copywriter' })).toBeDefined();
-        const builtIn = screen.getByRole('list', { name: 'Built-in' });
+        const builtIn = screen.getByRole('list', { name: 'Core Agents' });
         expect(within(builtIn).getByRole('button', { name: 'Chatter' })).toBeDefined();
         expect(screen.queryByRole('table', { name: 'Agents' })).toBeNull();
         expect(screen.getByRole('button', { name: 'Grid' }).getAttribute('aria-pressed')).toBe('true');
@@ -146,7 +146,7 @@ describe('agents grid', { timeout: TIMEOUT_MS }, () => {
         await waitFor(() => {
             expect(router.state.location.search).toEqual({});
         });
-        expect(await screen.findByRole('list', { name: 'Your agents' })).toBeDefined();
+        expect(await screen.findByRole('list', { name: 'Specialist Agents' })).toBeDefined();
     });
 
     it('switches to the table, remembers the choice, and lets the URL win', async () => {
@@ -162,7 +162,7 @@ describe('agents grid', { timeout: TIMEOUT_MS }, () => {
         expect(await screen.findByRole('table', { name: 'Agents' })).toBeDefined();
         unmount();
         renderWithProviders({ path: '/agents?view=grid', engineApi: demoEngine().client, storage });
-        expect(await screen.findByRole('list', { name: 'Your agents' })).toBeDefined();
+        expect(await screen.findByRole('list', { name: 'Specialist Agents' })).toBeDefined();
     });
 
     it('reads no chats or runs the member may not see, and says only what it knows', async () => {
@@ -212,9 +212,9 @@ describe('agents grid', { timeout: TIMEOUT_MS }, () => {
 
     it('keeps the member’s group with one quiet line when only built-in agents match the search', async () => {
         renderWithProviders({ path: '/agents?q=Chatter', engineApi: demoEngine().client });
-        const builtIn = await screen.findByRole('list', { name: 'Built-in' });
+        const builtIn = await screen.findByRole('list', { name: 'Core Agents' });
         expect(within(builtIn).getByRole('button', { name: 'Chatter' })).toBeDefined();
-        const own = screen.getByRole('region', { name: 'Your agents' });
+        const own = screen.getByRole('region', { name: 'Specialist Agents' });
         expect(within(own).getByText('No agents yet')).toBeDefined();
     });
 

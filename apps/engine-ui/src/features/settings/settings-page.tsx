@@ -9,7 +9,7 @@ import { useAppLocale } from '../../app/locale';
 import { useThemePreference } from '../../app/theme';
 import { m } from '../../paraglide/messages';
 import { isLocale } from '../../paraglide/runtime';
-import { AI_TOOLS_READ } from '../ai-tools/ai-tools-queries';
+import { HARNESS_TOOLS_READ } from '../ai-tools/ai-tools-queries';
 import { PROJECT_INTEGRATIONS } from '../project-integrations/project-integrations-queries';
 import { securityOverviewQueryOptions } from '../security/security-queries';
 import { usePermissions } from '../session/use-permissions';
@@ -30,7 +30,7 @@ export function SettingsPage() {
     const { preference, setPreference } = useThemePreference();
     const { can } = usePermissions();
     const sources = useAllows(PROJECT_INTEGRATIONS);
-    const aiTools = useAllows(AI_TOOLS_READ);
+    const aiTools = useAllows(HARNESS_TOOLS_READ);
     const overview = useQuery({
         ...securityOverviewQueryOptions(useEngineApi()),
         enabled: can('security.read'),
