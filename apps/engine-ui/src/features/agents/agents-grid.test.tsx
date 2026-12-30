@@ -1,9 +1,10 @@
 import { KNOWN_CAPABILITIES, PERMISSIONS } from '@ptbk/engine-api';
 import type { CapabilityRef, EngineApiClient, Permission } from '@ptbk/engine-api';
-import { createDemoSeed, createInMemoryEngine } from '@ptbk/engine-api/in-memory';
+import { builtInAgents, createDemoSeed, createInMemoryEngine } from '@ptbk/engine-api/in-memory';
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { createAgentsEngine, seededAgent } from '../../testing/agents-engine';
 import { expectNoAxeViolations } from '../../testing/axe';
 import { createMemoryStorage } from '../../testing/memory-storage';
 import { renderWithProviders } from '../../testing/render-with-providers';
@@ -54,6 +55,34 @@ describe('agents grid', { timeout: TIMEOUT_MS }, () => {
         expect(within(builtIn).getByRole('button', { name: 'Chatter' })).toBeDefined();
         expect(screen.queryByRole('table', { name: 'Agents' })).toBeNull();
         expect(screen.getByRole('button', { name: 'Grid' }).getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it.each([
+        ['core', 'Core Agents', 'Chatter', 'Built-in Agents'],
+        ['built-in-agent', 'Built-in Agents', 'Expert', 'Core Agents'],
+    ])('shows only the requested %s group in the grid', async (origin, group, name, otherGroup) => {
+        const engine = createAgentsEngine({
+            agents: [seededAgent(1), ...builtInAgents('member-owner', '2026-09-01T00:00:00.000Z')],
+            capabilities: [KNOWN_CAPABILITIES.files],
+        });
+        renderWithProviders({ path: `/agents?origin=${origin}&view=grid`, engineApi: engine.client });
+        const list = await screen.findByRole('list', { name: group });
+        expect(within(list).getByRole('button', { name })).toBeDefined();
+        expect(screen.queryByRole('list', { name: otherGroup })).toBeNull();
+        expect(screen.queryByRole('list', { name: 'Specialist Agents' })).toBeNull();
+    });
+
+    it('shows both core and built-in groups for a legacy combined grid link', async () => {
+        const engine = createAgentsEngine({
+            agents: [seededAgent(1), ...builtInAgents('member-owner', '2026-09-01T00:00:00.000Z')],
+            capabilities: [KNOWN_CAPABILITIES.files],
+        });
+        renderWithProviders({ path: '/agents?origin=built-in&view=grid', engineApi: engine.client });
+        const core = await screen.findByRole('list', { name: 'Core Agents' });
+        const embedded = screen.getByRole('list', { name: 'Built-in Agents' });
+        expect(within(core).getByRole('button', { name: 'Chatter' })).toBeDefined();
+        expect(within(embedded).getByRole('button', { name: 'Expert' })).toBeDefined();
+        expect(screen.queryByRole('list', { name: 'Specialist Agents' })).toBeNull();
     });
 
     it('says what each agent is doing from three lists, never one request per card', async () => {
