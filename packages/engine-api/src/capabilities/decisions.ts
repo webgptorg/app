@@ -15,9 +15,12 @@ export const DecisionMutation = z.strictObject({
     comment: Text.optional(),
     future: z.boolean().optional(),
     rule: Text.optional(),
+    expiresAt: z.string().optional(),
+    supersedes: z.array(Name).max(100).optional(),
 });
 export type DecisionMutation = z.infer<typeof DecisionMutation>;
 export const DecisionEvent = z.strictObject({
+    chat: Name.optional(),
     kind: Operation,
     at: z.string(),
     actor: z.strictObject({ id: Name, name: Name, via: z.enum(['app', 'cli', 'chat', 'desktop']) }),
@@ -26,6 +29,8 @@ export const DecisionEvent = z.strictObject({
     comment: Text.optional(),
     future: z.boolean().optional(),
     rule: Text.optional(),
+    expiresAt: z.string().optional(),
+    supersedes: z.array(Name).max(100).optional(),
 });
 export const Decision = z.strictObject({
     name: Name,
@@ -48,9 +53,47 @@ export const Decision = z.strictObject({
     status: z.enum(['pending', 'answered', 'revoked', 'archived']),
     history: z.array(DecisionEvent),
     resolution: DecisionEvent.optional(),
+    reviews: z
+        .array(z.strictObject({ kind: z.enum(['suspend', 'withdraw']), at: z.string(), agent: Name, reason: Text }))
+        .optional(),
+    suspended: z.boolean().optional(),
 });
 export type Decision = z.infer<typeof Decision>;
+export const AUTONOMY_PRESETS = {
+    cautious: { lowImpact: 1, highImpact: 2, sampleSize: 5 },
+    balanced: { lowImpact: 2, highImpact: 3, sampleSize: 3 },
+    autonomous: { lowImpact: 3, highImpact: 4, sampleSize: 2 },
+} as const;
+export const DecisionPolicy = z
+    .strictObject({
+        mode: z.enum(['cautious', 'balanced', 'autonomous']),
+        lowImpact: z.number().nonnegative(),
+        highImpact: z.number().nonnegative(),
+        sampleSize: z.number().int().min(2),
+    })
+    .refine((value) => value.lowImpact <= value.highImpact, { error: 'Low impact must not exceed high impact' });
+export type DecisionPolicy = z.infer<typeof DecisionPolicy>;
 export const DECISION_ROUTES = {
+    getDecisionPolicy: defineRoute({
+        id: 'getDecisionPolicy',
+        method: 'GET',
+        path: '/decisions/policy',
+        summary: 'Read project decision autonomy',
+        permission: 'settings.manage',
+        capability: KNOWN_CAPABILITIES.decisionAutonomy,
+        responses: { 200: { kind: 'json', schema: DecisionPolicy } },
+    }),
+    setDecisionPolicy: defineRoute({
+        id: 'setDecisionPolicy',
+        method: 'POST',
+        path: '/decisions/policy',
+        summary: 'Save project decision autonomy',
+        permission: 'settings.manage',
+        capability: KNOWN_CAPABILITIES.decisionAutonomy,
+        body: { kind: 'json', schema: DecisionPolicy },
+        responses: { 200: { kind: 'json', schema: DecisionPolicy } },
+        problems: ['validation-failed'],
+    }),
     listDecisions: defineRoute({
         id: 'listDecisions',
         method: 'GET',

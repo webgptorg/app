@@ -7,14 +7,23 @@ import { m } from '../../paraglide/messages';
 import { decisionListOptions, DECISIONS_REQUIREMENT } from './decisions-feature';
 
 /** Both directions of the relationship, without embedding a second copy of the decision in the chat/task. */
-export function LinkedDecisions({ chat, task }: { readonly chat?: string; readonly task?: string }) {
+export function LinkedDecisions({
+    chat,
+    task,
+    activity,
+}: {
+    readonly chat?: string;
+    readonly task?: string;
+    readonly activity?: string;
+}) {
     const allowed = useAllows(DECISIONS_REQUIREMENT);
     const query = useQuery({ ...decisionListOptions(useEngineApi()), enabled: allowed });
     const items = allowed
         ? (query.data?.items.filter(
               (item) =>
                   (chat !== undefined && item.chats.includes(chat)) ||
-                  (task !== undefined && item.tasks.includes(task)),
+                  (task !== undefined && item.tasks.includes(task)) ||
+                  (activity !== undefined && item.activities.includes(activity)),
           ) ?? [])
         : [];
     if (!items.length) return null;

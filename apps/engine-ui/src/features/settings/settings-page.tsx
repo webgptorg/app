@@ -1,3 +1,4 @@
+import { DecisionAutonomySection } from './decision-autonomy-section';
 import { Combobox, Section, THEME_PREFERENCES } from '@ptbk/ui';
 import { useQuery } from '@tanstack/react-query';
 
@@ -92,6 +93,7 @@ export function SettingsPage() {
                 </Section>
             ) : null}
             {can('security.read') ? <UpdatesSection query={overview} /> : null}
+            <DecisionAutonomySection />
             <DashboardAttentionSection />
         </Page>
     );

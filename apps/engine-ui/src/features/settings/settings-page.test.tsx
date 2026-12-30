@@ -1,5 +1,5 @@
 import { KNOWN_CAPABILITIES, OWNER_PERMISSIONS } from '@ptbk/engine-api';
-import { DEFAULT_CAPABILITIES } from '@ptbk/engine-api/in-memory';
+import { createInMemoryEngine, DEFAULT_CAPABILITIES } from '@ptbk/engine-api/in-memory';
 import { deriveVersionFingerprint } from '@ptbk/protocol';
 import { THEME_STORAGE_KEY } from '@ptbk/ui';
 import { screen, waitFor, within } from '@testing-library/react';
@@ -508,5 +508,27 @@ describe('settings: app updates (updates@1)', { timeout: TIMEOUT_MS }, () => {
             expect(getSecurity.mock.calls.length).toBeGreaterThan(readsBeforeUpdate);
         });
         expect(screen.queryByText('A new version of the app is ready')).toBeNull();
+    });
+});
+
+describe('project decision autonomy settings', () => {
+    it('chooses a preset and saves custom thresholds in the engine', async () => {
+        const { client } = createInMemoryEngine({
+            capabilities: [...DEFAULT_CAPABILITIES, KNOWN_CAPABILITIES.decisionAutonomy],
+        });
+        const { user } = renderWithProviders({ path: '/settings', engineApi: client, locale: 'en' });
+        expect((await screen.findByRole('combobox', { name: 'Decision autonomy' })).textContent).toBe('Balanced');
+        await choose(user, 'Decision autonomy', 'Autonomous');
+        await user.click(screen.getByText('Advanced thresholds'));
+        const samples = screen.getByRole('spinbutton', { name: 'Minimum consistent decisions' });
+        await user.clear(samples);
+        await user.type(samples, '4');
+        await user.click(screen.getByRole('button', { name: 'Save autonomy' }));
+        await waitFor(async () => {
+            expect(await client.decisions.getPolicy(AbortSignal.timeout(1000))).toMatchObject({
+                kind: 'ok',
+                data: { mode: 'autonomous', lowImpact: 3, highImpact: 4, sampleSize: 4 },
+            });
+        });
     });
 });

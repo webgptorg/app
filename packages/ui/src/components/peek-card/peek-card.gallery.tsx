@@ -12,7 +12,7 @@ import { PeekCard } from './peek-card';
 /** The hovercard's own frame, so the cards show without hovering. */
 function Frame({ children }: { readonly children: ReactNode }) {
     return (
-        <span className="inline-block rounded-(--hovercard-radius) border border-(--hovercard-border) bg-(--hovercard-bg) p-3 align-top shadow-(--hovercard-shadow)">
+        <span className="inline-block w-80 max-w-full rounded-(--hovercard-radius) border border-(--hovercard-border) bg-(--hovercard-bg) align-top shadow-(--hovercard-shadow)">
             {children}
         </span>
     );
@@ -135,6 +135,25 @@ export const peekCardGallery: GalleryEntry = {
                     {(props) => (
                         <button type="button" {...props} className="cursor-pointer font-medium underline">
                             {'Ship billing v2'}
+                        </button>
+                    )}
+                </Hovercard>
+                {' · '}
+                <Hovercard
+                    label="Long entity names"
+                    content={
+                        <PeekCard
+                            kind="Task"
+                            title={'TaskWithoutSpaces'.repeat(12)}
+                            description={'DescriptionWithoutSpaces'.repeat(12)}
+                            facts={[{ label: 'Reference', value: 'ReferenceWithoutSpaces'.repeat(12) }]}
+                            action={{ label: 'Open task', onSelect: () => undefined }}
+                        />
+                    }
+                >
+                    {(props) => (
+                        <button type="button" {...props} className="cursor-pointer font-medium underline">
+                            {'Long entity names'}
                         </button>
                     )}
                 </Hovercard>

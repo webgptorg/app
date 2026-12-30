@@ -232,6 +232,33 @@ test.describe('foundations in a real browser', () => {
         expect(await page.evaluate(() => window.__ptbkCspViolations ?? [])).toEqual([]);
     });
 
+    for (const width of [1280, 360]) {
+        test(`entity peek cards fit without horizontal scrolling at ${String(width)} px`, async ({ page, visit }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await visit('/__gallery');
+            const demo = page.locator('section[aria-labelledby="gallery-peek-card"]');
+
+            for (const name of ['Ship billing v2', 'Long entity names']) {
+                await demo.getByRole('button', { name, exact: true }).hover();
+                const card = page.getByRole('dialog', { name, exact: true });
+                await expect(card).toBeVisible();
+                await expect
+                    .poll(() => card.evaluate((element) => element.scrollWidth - element.clientWidth))
+                    .toBeLessThanOrEqual(0);
+                await expect(card.getByRole('button', { name: 'Open task' })).toBeVisible();
+                const box = await card.evaluate((element) => {
+                    const { left, right } = element.getBoundingClientRect();
+                    return { left, right };
+                });
+                expect(box.left).toBeGreaterThanOrEqual(0);
+                expect(box.right).toBeLessThanOrEqual(width);
+                await page.keyboard.press('Escape');
+                await expect(card).toBeHidden();
+            }
+            expect(await page.evaluate(() => window.__ptbkCspViolations ?? [])).toEqual([]);
+        });
+    }
+
     test('a filter bar keeps its closed popover out of the page, and opens fields then values in the top layer', async ({
         page,
         visit,
