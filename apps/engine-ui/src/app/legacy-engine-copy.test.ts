@@ -78,6 +78,47 @@ describe('engine copy in Czech', () => {
         expect(prompt.title).toBe('Create and start');
     });
 
+    it('normalizes old and new harness labels without changing answer IDs or provider names', async () => {
+        const prompt = OnboardingPrompt.parse({
+            id: 'harness-review',
+            kind: 'confirm',
+            title: 'AI tools',
+            question: 'Which AI tools should run this project?',
+            canGoBack: false,
+            error: null,
+            hint: null,
+            confirmLabel: 'Choose AI tools',
+            declineLabel: 'Later',
+            details: [
+                { label: 'Harnesses', text: 'None' },
+                { label: 'Wallet', text: 'None' },
+                { label: 'Skipped AI tools', text: 'Claude Code' },
+            ],
+            alternatives: [{ id: 'choose', label: 'Choose Harnesses', description: null, href: null }],
+        });
+        expect(onboardingPromptCopy(prompt)).toMatchObject({
+            title: 'Harnessy',
+            details: [
+                { label: 'Harnessy', text: 'Žádné' },
+                { label: 'Peněženka', text: 'None' },
+                { label: 'Přeskočené harnessy', text: 'Claude Code' },
+            ],
+        });
+        await setLocale('en', { reload: false });
+        expect(onboardingPromptCopy(prompt)).toEqual({
+            ...prompt,
+            title: 'Harnesses',
+            question: 'Which harnesses should run this project?',
+            confirmLabel: 'Choose harnesses',
+            details: [
+                { label: 'Harnesses', text: 'None' },
+                { label: 'Wallet', text: 'None' },
+                { label: 'Skipped harnesses', text: 'Claude Code' },
+            ],
+            alternatives: [{ id: 'choose', label: 'Choose harnesses', description: null, href: null }],
+        });
+    });
+
     it('does not translate a Dashboard member’s actual name or arbitrary chat options', () => {
         expect(memberDisplayName({ role: 'owner', displayName: 'Owner', dashboardUserId: 'dashboard-user' })).toBe(
             'Owner',

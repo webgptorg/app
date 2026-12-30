@@ -45,5 +45,10 @@ describe('canonical agent types and legacy shared links', () => {
         expect(builtInAgentParams(embedded).origin).toBe('system');
         expect(specialist.origin).toBe('specialist');
         expect(agentListGroups(specialist)).toEqual({ own: true, builtIn: false });
+        expect(agentListGroups(AgentListSearch.parse({ origin: 'core' }))).toEqual({ own: false, builtIn: true });
+        expect(agentListGroups(AgentListSearch.parse({ origin: 'built-in', cursor: 'next' }))).toEqual({
+            own: false,
+            builtIn: false,
+        });
     });
 });
