@@ -12,7 +12,7 @@ import { PeekCard } from './peek-card';
 /** The hovercard's own frame, so the cards show without hovering. */
 function Frame({ children }: { readonly children: ReactNode }) {
     return (
-        <span className="inline-block rounded-(--hovercard-radius) border border-(--hovercard-border) bg-(--hovercard-bg) p-3 align-top shadow-(--hovercard-shadow)">
+        <span className="inline-block w-80 max-w-full rounded-(--hovercard-radius) border border-(--hovercard-border) bg-(--hovercard-bg) align-top shadow-(--hovercard-shadow)">
             {children}
         </span>
     );
