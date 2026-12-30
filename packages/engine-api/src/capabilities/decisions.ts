@@ -16,6 +16,7 @@ export const DecisionMutation = z.strictObject({
     future: z.boolean().optional(),
     rule: Text.optional(),
     expiresAt: z.string().optional(),
+    supersedes: z.array(Name).max(100).optional(),
 });
 export type DecisionMutation = z.infer<typeof DecisionMutation>;
 export const DecisionEvent = z.strictObject({
@@ -29,6 +30,7 @@ export const DecisionEvent = z.strictObject({
     future: z.boolean().optional(),
     rule: Text.optional(),
     expiresAt: z.string().optional(),
+    supersedes: z.array(Name).max(100).optional(),
 });
 export const Decision = z.strictObject({
     name: Name,

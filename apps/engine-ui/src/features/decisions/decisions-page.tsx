@@ -265,6 +265,11 @@ function DecisionCard({ item, canWrite }: { item: Decision; canWrite: boolean })
                                 </div>
                                 <div>{event.comment}</div>
                                 <div>{event.rule}</div>
+                                {event.supersedes?.map((name) => (
+                                    <Link key={name} to="/decisions" search={{ name }}>
+                                        {name}
+                                    </Link>
+                                ))}
                                 {event.chat ? (
                                     <div>
                                         {m.nav_chats()}: {event.chat}

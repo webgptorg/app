@@ -677,6 +677,22 @@ export const HANDLERS: Handlers = {
                 choices.some((key) => !current.options.some((option) => option.key === key)))
         )
             return fail('validation-failed');
+        if (
+            body.supersedes?.length &&
+            (body.kind !== 'answer' ||
+                body.future === false ||
+                !current.topic ||
+                body.supersedes.some((name) => {
+                    const previous = ctx.state.decisions.get(name);
+                    return (
+                        !previous ||
+                        previous.name === current.name ||
+                        previous.status !== 'answered' ||
+                        previous.topic !== current.topic
+                    );
+                }))
+        )
+            return fail('validation-failed');
         const input: Partial<typeof body> = { ...body };
         delete input.name;
         delete input.revision;

@@ -26781,7 +26781,7 @@
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 2048,
-                                "pattern": "^actions\\/(?:\\.engine\\/(?!\\.\\.?\\/)[^/\\\\]+|(?!\\.(?:engine|methodology)\\/|\\.\\.?\\/)[^/\\\\]+)\\/[^/\\\\]+\\.md$"
+                                "pattern": "^actions\\/(?:\\.engine\\/(?!\\.\\.?\\/)[^/\\\\]+|(?!\\.(?:engine|methodology)\\/|\\.\\.?\\/)[^/\\\\]+)\\/[^/\\\\]+\\.(?:book|md)$"
                               },
                               "task": {
                                 "type": "string",
@@ -27113,7 +27113,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 2048,
-              "pattern": "^actions\\/(?:\\.engine\\/(?!\\.\\.?\\/)[^/\\\\]+|(?!\\.(?:engine|methodology)\\/|\\.\\.?\\/)[^/\\\\]+)\\/[^/\\\\]+\\.md$"
+              "pattern": "^actions\\/(?:\\.engine\\/(?!\\.\\.?\\/)[^/\\\\]+|(?!\\.(?:engine|methodology)\\/|\\.\\.?\\/)[^/\\\\]+)\\/[^/\\\\]+\\.(?:book|md)$"
             }
           }
         ],
@@ -27132,7 +27132,7 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 2048,
-                          "pattern": "^actions\\/(?:\\.engine\\/(?!\\.\\.?\\/)[^/\\\\]+|(?!\\.(?:engine|methodology)\\/|\\.\\.?\\/)[^/\\\\]+)\\/[^/\\\\]+\\.md$"
+                          "pattern": "^actions\\/(?:\\.engine\\/(?!\\.\\.?\\/)[^/\\\\]+|(?!\\.(?:engine|methodology)\\/|\\.\\.?\\/)[^/\\\\]+)\\/[^/\\\\]+\\.(?:book|md)$"
                         },
                         "task": {
                           "type": "string",
@@ -27831,6 +27831,15 @@
                                 },
                                 "expiresAt": {
                                   "type": "string"
+                                },
+                                "supersedes": {
+                                  "maxItems": 100,
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 500
+                                  }
                                 }
                               },
                               "required": ["kind", "at", "actor"],
@@ -27897,6 +27906,15 @@
                               },
                               "expiresAt": {
                                 "type": "string"
+                              },
+                              "supersedes": {
+                                "maxItems": 100,
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 500
+                                }
                               }
                             },
                             "required": ["kind", "at", "actor"],
@@ -28091,6 +28109,15 @@
                   },
                   "expiresAt": {
                     "type": "string"
+                  },
+                  "supersedes": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 500
+                    }
                   }
                 },
                 "required": ["name", "revision", "kind"],
@@ -28279,6 +28306,15 @@
                           },
                           "expiresAt": {
                             "type": "string"
+                          },
+                          "supersedes": {
+                            "maxItems": 100,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 500
+                            }
                           }
                         },
                         "required": ["kind", "at", "actor"],
@@ -28345,6 +28381,15 @@
                         },
                         "expiresAt": {
                           "type": "string"
+                        },
+                        "supersedes": {
+                          "maxItems": 100,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500
+                          }
                         }
                       },
                       "required": ["kind", "at", "actor"],

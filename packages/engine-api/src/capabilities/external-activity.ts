@@ -25,7 +25,7 @@ const Count = z.int().nonnegative();
 const At = z.string().max(128);
 /** Only a record identifier, not a general file reader. The engine resolves it against its saved action inventory. */
 export const ExternalActivityPath = Key.regex(
-    /^actions\/(?:\.engine\/(?!\.\.?\/)[^/\\]+|(?!\.(?:engine|methodology)\/|\.\.?\/)[^/\\]+)\/[^/\\]+\.md$/u,
+    /^actions\/(?:\.engine\/(?!\.\.?\/)[^/\\]+|(?!\.(?:engine|methodology)\/|\.\.?\/)[^/\\]+)\/[^/\\]+\.(?:book|md)$/u,
 );
 export const ExternalActivityQuery = z.strictObject({
     grouping: ExternalActivityGrouping.default('default'),
