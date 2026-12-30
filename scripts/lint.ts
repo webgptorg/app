@@ -21,7 +21,7 @@ const batches = [
 ];
 
 for (const batch of batches) {
-    console.log(`Linting ${batch[0]}`);
+    console.log(`Linting ${batch[0] ?? 'workspace'}`);
     const result = spawnSync(process.execPath, ['--max-old-space-size=6144', eslint, ...batch], {
         cwd: root,
         stdio: 'inherit',
