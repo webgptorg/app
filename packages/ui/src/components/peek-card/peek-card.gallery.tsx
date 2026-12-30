@@ -138,6 +138,25 @@ export const peekCardGallery: GalleryEntry = {
                         </button>
                     )}
                 </Hovercard>
+                {' · '}
+                <Hovercard
+                    label="Long entity names"
+                    content={
+                        <PeekCard
+                            kind="Task"
+                            title={'TaskWithoutSpaces'.repeat(12)}
+                            description={'DescriptionWithoutSpaces'.repeat(12)}
+                            facts={[{ label: 'Reference', value: 'ReferenceWithoutSpaces'.repeat(12) }]}
+                            action={{ label: 'Open task', onSelect: () => undefined }}
+                        />
+                    }
+                >
+                    {(props) => (
+                        <button type="button" {...props} className="cursor-pointer font-medium underline">
+                            {'Long entity names'}
+                        </button>
+                    )}
+                </Hovercard>
             </p>
         </div>
     ),
