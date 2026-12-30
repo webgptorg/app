@@ -104,6 +104,7 @@ export const KNOWN_CAPABILITIES = {
     /** Chatter's project-wide status, shared by the Console and Home. */
     schedulerStatus: { id: 'scheduler-status', version: 1 },
     projectBrief: { id: 'project-brief', version: 1 },
+    decisionAutonomy: { id: 'decision-autonomy', version: 1 },
     decisions: { id: 'decisions', version: 1 },
     externalActivity: { id: 'external-activity', version: 1 },
     /** Planned cards and separate immutable brief / execution history on the existing routes. */
