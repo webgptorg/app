@@ -653,6 +653,11 @@ export const HANDLERS: Handlers = {
     ...PROJECT_BRIEF_HANDLERS,
     ...PROJECT_INTEGRATION_HANDLERS,
     ...EXTERNAL_ACTIVITY_HANDLERS,
+    getDecisionPolicy: (_, ctx) => ok(ctx.state.decisionPolicy),
+    setDecisionPolicy: ({ body }, ctx) => {
+        ctx.state.decisionPolicy = body;
+        return ok(body);
+    },
     listDecisions: (_, ctx) => {
         const items = [...ctx.state.decisions.values()].sort(
             (a, b) => (b.impact ?? Infinity) - (a.impact ?? Infinity) || a.createdAt.localeCompare(b.createdAt),

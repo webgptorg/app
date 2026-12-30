@@ -98,6 +98,7 @@ bun run plan --check  # validates statuses and dependencies (part of bun run che
 | [U-10](tasks/U-10-files-and-knowledge.md)                | Files and knowledge                                                                          | U    | M2        |
 | [U-11](tasks/U-11-triggers-and-schedules.md)             | Triggers and schedules                                                                       | U    | M2        |
 | [U-12](tasks/U-12-integrations-and-tools.md)             | Integrations and tools                                                                       | U    | M2        |
+| [U-39](tasks/U-39-project-autonomy.md)                   | Project autonomy and decision lifecycle                                                      | U    | M2        |
 | [U-13](tasks/U-13-ux-findings.md)                        | Fix the UX findings from the screenshot pass                                                 | U    | M2        |
 | [U-14](tasks/U-14-book-editor-test-chat.md)              | Book editor live test chat                                                                   | U    | M2        |
 | [X-03](tasks/X-03-ui-bundle-release.md)                  | UI bundle build, manifest, signing and publishing                                            | X    | M2        |

@@ -2910,5 +2910,20 @@
   "manual_browser_decline": "Not now",
   "manual_browser_hint": "Click inside the browser to type or use keyboard shortcuts. Tabs close when you leave this page; profile sign-ins are retained.",
   "manual_browser_fill_done": "Login filled. Review it and submit manually.",
-  "manual_browser_wallet_done": "Wallet choice recorded."
+  "manual_browser_wallet_done": "Wallet choice recorded.",
+  "decision_autonomy_title": "Decision autonomy",
+  "decision_autonomy_hint": "Control when the project can reuse human decisions and when it must ask again. Unknown and high impact always require review.",
+  "decision_autonomy_cautious": "Cautious",
+  "decision_autonomy_balanced": "Balanced",
+  "decision_autonomy_autonomous": "Autonomous",
+  "decision_autonomy_advanced": "Advanced thresholds",
+  "decision_autonomy_low": "Low impact (exclusive)",
+  "decision_autonomy_high": "Mandatory review at impact",
+  "decision_autonomy_samples": "Minimum consistent decisions",
+  "decision_autonomy_error": "Could not save or load policy. Check the thresholds and try again.",
+  "decision_autonomy_loading": "Loading policy…",
+  "decision_autonomy_save": "Save autonomy",
+  "decision_autonomy_suspended": "Future use suspended; original human answer retained.",
+  "decision_autonomy_expiry": "Expires",
+  "decision_autonomy_agent_review": "Agent review (not human approval)"
 }

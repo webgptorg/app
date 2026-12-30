@@ -470,6 +470,8 @@ export interface EngineApiClient {
         manage(body: Body<'manageProjectIntegrations'>, signal: AbortSignal): Result<'manageProjectIntegrations'>;
     };
     readonly decisions: {
+        getPolicy(signal: AbortSignal): Result<'getDecisionPolicy'>;
+        setPolicy(body: Body<'setDecisionPolicy'>, signal: AbortSignal): Result<'setDecisionPolicy'>;
         list(signal: AbortSignal): Result<'listDecisions'>;
         mutate(body: Body<'mutateDecision'>, signal: AbortSignal): Result<'mutateDecision'>;
     };
@@ -728,6 +730,8 @@ export function createEngineApiClient(transport: EngineApiTransport): EngineApiC
             manage: (body, signal) => call(R.manageProjectIntegrations, { body }, signal),
         },
         decisions: {
+            getPolicy: (signal) => call(R.getDecisionPolicy, {}, signal),
+            setPolicy: (body, signal) => call(R.setDecisionPolicy, { body }, signal),
             list: (signal) => call(R.listDecisions, {}, signal),
             mutate: (body, signal) => call(R.mutateDecision, { body }, signal),
         },

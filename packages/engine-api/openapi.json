@@ -27371,6 +27371,270 @@
         }
       }
     },
+    "/decisions/policy": {
+      "get": {
+        "operationId": "getDecisionPolicy",
+        "summary": "Read project decision autonomy",
+        "tags": ["decisions"],
+        "x-required-permission": "settings.manage",
+        "x-capability": {
+          "id": "decision-autonomy",
+          "version": 1,
+          "label": "decision-autonomy@1"
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": ["cautious", "balanced", "autonomous"]
+                    },
+                    "lowImpact": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "highImpact": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "sampleSize": {
+                      "type": "integer",
+                      "minimum": 2,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": ["mode", "lowImpact", "highImpact", "sampleSize"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem: `unauthenticated`.",
+            "x-problem-codes": ["unauthenticated"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Problem: `forbidden`.",
+            "x-problem-codes": ["forbidden"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Problem: `capability-not-supported`.",
+            "x-problem-codes": ["capability-not-supported"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Problem: `rate-limited`.",
+            "x-problem-codes": ["rate-limited"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Problem: `internal-error`.",
+            "x-problem-codes": ["internal-error"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Problem: `unavailable`.",
+            "x-problem-codes": ["unavailable"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "setDecisionPolicy",
+        "summary": "Save project decision autonomy",
+        "tags": ["decisions"],
+        "x-required-permission": "settings.manage",
+        "x-capability": {
+          "id": "decision-autonomy",
+          "version": 1,
+          "label": "decision-autonomy@1"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": ["cautious", "balanced", "autonomous"]
+                  },
+                  "lowImpact": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "highImpact": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "sampleSize": {
+                    "type": "integer",
+                    "minimum": 2,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": ["mode", "lowImpact", "highImpact", "sampleSize"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mode": {
+                      "type": "string",
+                      "enum": ["cautious", "balanced", "autonomous"]
+                    },
+                    "lowImpact": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "highImpact": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "sampleSize": {
+                      "type": "integer",
+                      "minimum": 2,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": ["mode", "lowImpact", "highImpact", "sampleSize"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Problem: `validation-failed`.",
+            "x-problem-codes": ["validation-failed"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Problem: `unauthenticated`.",
+            "x-problem-codes": ["unauthenticated"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Problem: `forbidden`.",
+            "x-problem-codes": ["forbidden"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Problem: `capability-not-supported`.",
+            "x-problem-codes": ["capability-not-supported"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Problem: `rate-limited`.",
+            "x-problem-codes": ["rate-limited"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Problem: `internal-error`.",
+            "x-problem-codes": ["internal-error"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Problem: `unavailable`.",
+            "x-problem-codes": ["unavailable"],
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/decisions": {
       "get": {
         "operationId": "listDecisions",
@@ -27510,6 +27774,11 @@
                             "items": {
                               "type": "object",
                               "properties": {
+                                "chat": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 500
+                                },
                                 "kind": {
                                   "type": "string",
                                   "enum": ["answer", "comment", "defer", "revoke", "archive", "reopen"]
@@ -27559,6 +27828,9 @@
                                 "rule": {
                                   "type": "string",
                                   "maxLength": 1000000
+                                },
+                                "expiresAt": {
+                                  "type": "string"
                                 }
                               },
                               "required": ["kind", "at", "actor"],
@@ -27568,6 +27840,11 @@
                           "resolution": {
                             "type": "object",
                             "properties": {
+                              "chat": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 500
+                              },
                               "kind": {
                                 "type": "string",
                                 "enum": ["answer", "comment", "defer", "revoke", "archive", "reopen"]
@@ -27617,10 +27894,42 @@
                               "rule": {
                                 "type": "string",
                                 "maxLength": 1000000
+                              },
+                              "expiresAt": {
+                                "type": "string"
                               }
                             },
                             "required": ["kind", "at", "actor"],
                             "additionalProperties": false
+                          },
+                          "reviews": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": ["suspend", "withdraw"]
+                                },
+                                "at": {
+                                  "type": "string"
+                                },
+                                "agent": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 500
+                                },
+                                "reason": {
+                                  "type": "string",
+                                  "maxLength": 1000000
+                                }
+                              },
+                              "required": ["kind", "at", "agent", "reason"],
+                              "additionalProperties": false
+                            }
+                          },
+                          "suspended": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -27779,6 +28088,9 @@
                   "rule": {
                     "type": "string",
                     "maxLength": 1000000
+                  },
+                  "expiresAt": {
+                    "type": "string"
                   }
                 },
                 "required": ["name", "revision", "kind"],
@@ -27910,6 +28222,11 @@
                       "items": {
                         "type": "object",
                         "properties": {
+                          "chat": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500
+                          },
                           "kind": {
                             "type": "string",
                             "enum": ["answer", "comment", "defer", "revoke", "archive", "reopen"]
@@ -27959,6 +28276,9 @@
                           "rule": {
                             "type": "string",
                             "maxLength": 1000000
+                          },
+                          "expiresAt": {
+                            "type": "string"
                           }
                         },
                         "required": ["kind", "at", "actor"],
@@ -27968,6 +28288,11 @@
                     "resolution": {
                       "type": "object",
                       "properties": {
+                        "chat": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500
+                        },
                         "kind": {
                           "type": "string",
                           "enum": ["answer", "comment", "defer", "revoke", "archive", "reopen"]
@@ -28017,10 +28342,42 @@
                         "rule": {
                           "type": "string",
                           "maxLength": 1000000
+                        },
+                        "expiresAt": {
+                          "type": "string"
                         }
                       },
                       "required": ["kind", "at", "actor"],
                       "additionalProperties": false
+                    },
+                    "reviews": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "enum": ["suspend", "withdraw"]
+                          },
+                          "at": {
+                            "type": "string"
+                          },
+                          "agent": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500
+                          },
+                          "reason": {
+                            "type": "string",
+                            "maxLength": 1000000
+                          }
+                        },
+                        "required": ["kind", "at", "agent", "reason"],
+                        "additionalProperties": false
+                      }
+                    },
+                    "suspended": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
