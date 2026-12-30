@@ -203,6 +203,28 @@ describe('capabilities through the mock HTTP server (contract)', () => {
         const login = { origin: 'https://contract.example.com', username: 'contract', password: 'contract-password' };
         const { record } = await okFrom('addWalletRecord', owner.wallet.add(login, signal()));
         await okFrom('updateWalletRecord', owner.wallet.update(record.id, { ...login, label: 'Contract' }, signal()));
+        const tools = await okFrom('listManualBrowserTools', owner.browser.manualTools(signal()));
+        expect(tools.items).toContain('default');
+        const manual = await okFrom(
+            'openManualBrowser',
+            owner.browser.openManual({ browser: 'default', origin: login.origin }, signal()),
+        );
+        expect(manual.kind).toBe('manual');
+        const manualWallet = await okFrom('getManualBrowserWallet', owner.browser.manualWallet(manual.id, signal()));
+        expect(manualWallet).toMatchObject({
+            origin: login.origin,
+            accounts: [{ id: record.id, account: login.username }],
+        });
+        expect(manualWallet).not.toHaveProperty('password');
+        await okFrom(
+            'actManualBrowserWallet',
+            owner.browser.actManualWallet(
+                manual.id,
+                { kind: 'fill', origin: login.origin, recordId: record.id },
+                signal(),
+            ),
+        );
+        await owner.browser.end(manual.id, signal());
         await okFrom('deleteWalletRecord', owner.wallet.delete(record.id, signal()));
 
         const signIn = await okFrom(

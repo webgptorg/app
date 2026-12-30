@@ -94,6 +94,10 @@ function validBody(route: RouteDefinition): unknown {
             return { ids: ['matrix-notification'] };
         case 'answerOnboarding':
             return { promptId: 'matrix-prompt', action: 'back' };
+        case 'openManualBrowser':
+            return { browser: 'default', origin: 'https://matrix.example.com' };
+        case 'actManualBrowserWallet':
+            return { kind: 'answer', offerId: 'unknown-id', answer: 'no' };
         case 'openBrowserSignIn':
             return { browser: null, origin: 'https://accounts.example' };
         case 'speakChatMessage':
