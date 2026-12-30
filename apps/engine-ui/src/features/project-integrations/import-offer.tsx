@@ -1,6 +1,8 @@
-import { Button } from '@ptbk/ui';
+import { Button, STATUS_TINT_CLASSES } from '@ptbk/ui';
 import { useQuery } from '@tanstack/react-query';
+import { Info } from 'lucide-react';
 
+import { cx } from '../../app/cx';
 import { useEngineApi } from '../../app/engine-api-context';
 import { ButtonLink } from '../../app/link';
 import { useAllows } from '../../app/registry/use-visible-features';
@@ -22,15 +24,21 @@ export function ImportOffer() {
     const action = useProjectAction();
     if (!visible || !imports?.length) return null;
     return (
-        <aside className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-4">
-            <div>
-                <h2 className="text-sm font-semibold">
-                    {m.sources_import_offer({ sources: imports.map((source) => HOST_LABELS[source]).join(', ') })}
-                </h2>
-                <p className="text-sm text-text-muted">{m.sources_offer_detail()}</p>
+        <div
+            role="status"
+            className={cx('soft-surface flex flex-wrap items-center gap-3 px-4 py-2.5', STATUS_TINT_CLASSES.info)}
+        >
+            <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
+                <Info aria-hidden className="size-4 shrink-0 text-info" />
+                <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                    <h2 className="text-sm font-medium">
+                        {m.sources_import_offer({ sources: imports.map((source) => HOST_LABELS[source]).join(', ') })}
+                    </h2>
+                    <p className="text-xs text-text-muted">{m.sources_offer_detail()}</p>
+                </div>
             </div>
-            <div className="flex gap-2">
-                <ButtonLink to="/settings/project-integrations" search={{ view: 'import' }} size="sm">
+            <div className="ms-auto flex flex-wrap items-center gap-2">
+                <ButtonLink to="/settings/project-integrations" search={{ view: 'import' }} size="sm" variant="ghost">
                     {m.sources_review()}
                 </ButtonLink>
                 <Button
@@ -44,6 +52,6 @@ export function ImportOffer() {
                     {m.sources_offer_hide()}
                 </Button>
             </div>
-        </aside>
+        </div>
     );
 }
