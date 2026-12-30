@@ -2,7 +2,7 @@
 
 - **Lane:** U · **Module:** `apps/engine-ui`, `packages/engine-api` · **Milestone:** M2
 - **Depends on:** U-38
-- **Status:** in progress (feat/project-autonomy)
+- **Status:** done (#526)
 
 ## Goal
 
