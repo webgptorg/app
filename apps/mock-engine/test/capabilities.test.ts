@@ -38,6 +38,7 @@ describe('capabilities through the mock HTTP server (contract)', () => {
             capabilities: [
                 ...FULL_CAPABILITY_NAMES,
                 'decisions',
+                'decision-autonomy',
                 'project-integrations',
                 'external-activity',
                 'external-activity-cards',
@@ -153,6 +154,16 @@ describe('capabilities through the mock HTTP server (contract)', () => {
         );
         expect(absentDecision.kind === 'problem' && absentDecision.problem.code).toBe('not-found');
         answered.add('mutateDecision');
+
+        expect(await okFrom('getDecisionPolicy', owner.decisions.getPolicy(signal()))).toEqual({
+            mode: 'balanced',
+            lowImpact: 2,
+            highImpact: 3,
+            sampleSize: 3,
+        });
+        const policy = { mode: 'cautious', lowImpact: 1, highImpact: 2, sampleSize: 5 } as const;
+        expect(await okFrom('setDecisionPolicy', owner.decisions.setPolicy(policy, signal()))).toEqual(policy);
+        expect(await owner.decisions.getPolicy(signal())).toEqual({ kind: 'ok', data: policy });
 
         const draftReply = await okFrom(
             'testAgentDraft',

@@ -372,6 +372,8 @@ describe('every response of that run', () => {
             'getExternalAction',
             'listDecisions',
             'mutateDecision',
+            'getDecisionPolicy',
+            'setDecisionPolicy',
             'listManualBrowserTools',
             'openManualBrowser',
             'getManualBrowserWallet',
