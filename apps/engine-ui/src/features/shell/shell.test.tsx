@@ -306,7 +306,7 @@ describe('app shell', () => {
         const links = within(drawer)
             .getAllByRole('link')
             .map((link) => link.textContent);
-        const activity = links.indexOf('Activity');
+        const activity = links.indexOf('External Activity');
         expect(activity).toBeGreaterThan(links.indexOf('Decisions'));
         expect(links[activity + 1]).toBe('Browser');
         await user.click(within(drawer).getByRole('link', { name: 'Browser' }));
