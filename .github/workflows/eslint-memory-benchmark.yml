@@ -1,0 +1,36 @@
+name: ESLint memory benchmark 531
+on:
+  push:
+    branches: [bench/531-eslint-memory]
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .nvmrc
+      - run: bun install --frozen-lockfile
+      - run: bun run generate
+      # This benchmark is intentionally not a required check: it measures the old
+      # failing command and the new required lint on the exact same checkout/runner.
+      - name: Measure old whole-repository ESLint
+        run: |
+          ulimit -c 0
+          status=0
+          /usr/bin/time -f 'baseline elapsed_seconds=%e max_rss_kib=%M' -o "$RUNNER_TEMP/old-lint.txt" \
+            node --max-old-space-size=6144 node_modules/eslint/bin/eslint.js . || status=$?
+          cat "$RUNNER_TEMP/old-lint.txt"
+          echo "baseline exit=$status"
+      - name: Measure new workspace-isolated ESLint
+        run: |
+          /usr/bin/time -f 'optimized elapsed_seconds=%e max_rss_kib=%M' bun run lint
