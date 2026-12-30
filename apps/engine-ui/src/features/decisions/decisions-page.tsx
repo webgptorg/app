@@ -283,7 +283,7 @@ function DecisionCard({ item, canWrite }: { item: Decision; canWrite: boolean })
                             </li>
                         ))}
                         {item.reviews?.map((review, index) => (
-                            <li key={`review-${index}`} className="rounded border p-2 text-sm">
+                            <li key={`review-${String(index)}`} className="rounded border p-2 text-sm">
                                 <strong>{review.agent}</strong> · {m.decision_autonomy_agent_review()} ·{' '}
                                 {new Date(review.at).toLocaleString()} · {review.kind}
                                 <div>{review.reason}</div>
