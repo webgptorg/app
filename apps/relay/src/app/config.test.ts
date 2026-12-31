@@ -250,7 +250,8 @@ describe('parseRelayConfig', () => {
         if (config.registry.kind !== 'http') throw new Error('expected the http registry');
         expect(config.registry.url).toBe('https://app.ptbk.test');
         expect(config.registry.token.reveal()).toBe(TOKEN);
-        expect(String(config.registry.token as unknown)).toBe('[redacted]');
+        const token: unknown = config.registry.token;
+        expect(String(token)).toBe('[redacted]');
         expect(JSON.stringify(config)).not.toContain(TOKEN);
         expect(inspect(config, { depth: 10 })).not.toContain(TOKEN);
         expect(inspect(config, { depth: 10 })).toContain('[redacted]');
