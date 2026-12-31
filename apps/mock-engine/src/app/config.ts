@@ -97,7 +97,7 @@ export interface MockEngineConfig {
      */
     readonly onboarding: OnboardingSeed | null;
     /**
-     * `MOCK_LIVE_BROWSER=enabled`: advertises `browser-tab@1` with a fake browser, whatever the capability list says.
+     * `MOCK_LIVE_BROWSER=enabled`: advertises `browser-tab@1` and `manual-browser@1` with a fake browser, whatever the capability list says.
      * A draft no environment advertises by accident, so it is off by default and refused with `NODE_ENV=production`.
      */
     readonly liveBrowser: boolean;

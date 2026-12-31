@@ -57,7 +57,7 @@ export function createLicenseService(deps: {
         const usage: OrgLicenseUsage = {
             engines: facts.projects.length,
             people: people.length,
-            specialistsByProject: facts.projects.map((project) => project.heartbeat?.specialists ?? null),
+            billableAgentsByProject: facts.projects.map((project) => project.heartbeat?.specialists ?? null),
         };
         // Linked means the website can be asked: a linked subject, or an owner's verified address.
         const known: LicenseRead = read ?? { kind: 'unknown' };

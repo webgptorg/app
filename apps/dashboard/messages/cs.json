@@ -295,7 +295,7 @@
   "engine_fingerprint_body": "Přihlašovací a bezpečnostní stránka projektu ukazují stejný vzor a kód. Pokud se liší, nejste na tomto projektu, proto tam nic nezadávejte.",
   "engine_fingerprint_title": "Otisk",
   "engine_heartbeat_agents": "Agenti celkem",
-  "engine_heartbeat_specialists": "Vlastní agenti (licence)",
+  "engine_heartbeat_specialists": "Licencovaní agenti",
   "engine_heartbeat_specialists_unknown": "Nehlášeno",
   "engine_heartbeat_body": "Přesně to, co projekt naposledy nahlásil Promptbooku: jen čísla a pevné hodnoty, nikdy nic z obsahu projektu.",
   "engine_heartbeat_cpu": "Zátěž CPU",
@@ -767,7 +767,7 @@
   "team_state_removing": "Odebírá se…",
   "team_state_waiting": "Čeká na schválení",
   "team_summary": "Projekty: {projects} · Lidé: {people}",
-  "team_usage_agents": "Vlastní agenti",
+  "team_usage_agents": "Licencovaní agenti",
   "team_usage_error": "Využití se nepodařilo načíst.",
   "team_usage_note": "Vestavění agenti se do licence nepočítají. Jen pro informaci.",
   "team_usage_of_org": "z {total} v organizaci",
@@ -933,7 +933,7 @@
   "engines_new_download_windows": "Stáhnout Windows EXE · {version}",
   "engines_new_tab_ai": "Instalace pomocí AI",
   "engines_new_windows_handoff": "V instalátoru přeskočte vytvoření projektu a pak ho připojte v novém PowerShellu.",
-  "engines_new_install_intro": "Vyberte způsob instalace. Projekt se nejdřív připojí a potom na jeho stránce nastavíte agendu a AI nástroje.",
+  "engines_new_install_intro": "Vyberte způsob instalace. Projekt se nejdřív připojí a potom na jeho stránce nastavíte agendu a harnessy.",
   "nav_license": "Licence",
   "license_title": "Licence",
   "license_intro": "Licence se kupují a spravují na ptbk.io. Tady vidíte, co pokrývají. Projekt nikdy nezastaví.",
@@ -956,7 +956,7 @@
   "license_coverage_people_unlimited": "{used} · bez omezení",
   "license_covered": "Pokryto",
   "license_not_covered": "Nepokryto",
-  "license_unknown_usage": "Projekty zatím nehlásí specialisty, instance AI nástrojů ani profily prohlížeče, proto se nepočítají.",
+  "license_unknown_usage": "Projekty zatím nehlásí licencované agenty, instance harnessů ani profily prohlížeče, proto se nepočítají.",
   "license_grants_title": "Licence",
   "license_grants_empty": "Na ptbk.io nemáte aktivní licenci.",
   "license_grant_active": "Aktivní",
@@ -966,9 +966,9 @@
   "license_grant_validity_open": "Od {from}, bez konce",
   "license_grant_label": "Licence platná {validity}",
   "license_cap_engine_projects": "Projekty",
-  "license_cap_specialists": "Specialisté",
+  "license_cap_specialists": "Licencovaní agenti",
   "license_cap_controlling_users": "Lidé na projekt",
-  "license_cap_harness_instances": "Instance AI nástrojů",
+  "license_cap_harness_instances": "Instance harnessů",
   "license_cap_browser_profiles": "Profily prohlížeče",
   "license_cap_remote_control": "Vzdálené ovládání",
   "license_cap_unlimited": "Bez omezení",
@@ -1145,16 +1145,16 @@
       }
     }
   ],
-  "notification_tool_sign_in_label": "AI nástroj potřebuje znovu přihlásit",
+  "notification_tool_sign_in_label": "Harness potřebuje znovu přihlásit",
   "notification_tool_sign_in_line": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "V projektu {project} je potřeba znovu přihlásit AI nástroj",
-        "countPlural=few": "V projektu {project} je potřeba znovu přihlásit {count} AI nástroje",
-        "countPlural=many": "V projektu {project} je potřeba znovu přihlásit {count} AI nástrojů",
-        "countPlural=other": "V projektu {project} je potřeba znovu přihlásit {count} AI nástrojů"
+        "countPlural=one": "V projektu {project} je potřeba znovu přihlásit harness",
+        "countPlural=few": "V projektu {project} je potřeba znovu přihlásit {count} harnessy",
+        "countPlural=many": "V projektu {project} je potřeba znovu přihlásit {count} harnessů",
+        "countPlural=other": "V projektu {project} je potřeba znovu přihlásit {count} harnessů"
       }
     }
   ],
@@ -1251,7 +1251,7 @@
   "notification_project_removed_description": "Projekt byl odebrán, z dashboardu nebo ze svého serveru.",
   "notification_agent_waiting_description": "Agent potřebuje vaši odpověď, aby mohl pokračovat.",
   "notification_task_failed_description": "Úkol, který jste spustili, nedoběhl.",
-  "notification_tool_sign_in_description": "Připojený AI nástroj je potřeba znovu přihlásit.",
+  "notification_tool_sign_in_description": "Připojený harness je potřeba znovu přihlásit.",
   "notification_settings_account_body": "Vyberte, o čem se chcete dozvídat v aplikaci a e-mailem.",
   "notification_settings_manage": "Spravovat",
   "notification_channel_default_caption": "Výchozí: {channel}"

@@ -98,6 +98,7 @@ bun run plan --check  # validates statuses and dependencies (part of bun run che
 | [U-10](tasks/U-10-files-and-knowledge.md)                | Files and knowledge                                                                          | U    | M2        |
 | [U-11](tasks/U-11-triggers-and-schedules.md)             | Triggers and schedules                                                                       | U    | M2        |
 | [U-12](tasks/U-12-integrations-and-tools.md)             | Integrations and tools                                                                       | U    | M2        |
+| [U-39](tasks/U-39-project-autonomy.md)                   | Project autonomy and decision lifecycle                                                      | U    | M2        |
 | [U-13](tasks/U-13-ux-findings.md)                        | Fix the UX findings from the screenshot pass                                                 | U    | M2        |
 | [U-14](tasks/U-14-book-editor-test-chat.md)              | Book editor live test chat                                                                   | U    | M2        |
 | [X-03](tasks/X-03-ui-bundle-release.md)                  | UI bundle build, manifest, signing and publishing                                            | X    | M2        |
@@ -130,6 +131,7 @@ bun run plan --check  # validates statuses and dependencies (part of bun run che
 | [D-40](tasks/D-40-metering-core.md)                      | Metering and subscription core: meters, daily history, plan limits                           | D    | M5        |
 | [U-15](tasks/U-15-access-requests.md)                    | Engine UI: access requests and dashboard removals                                            | U    | M3        |
 | [X-09](tasks/X-09-e2e-teams.md)                          | E2E: invite, approve, remove                                                                 | X    | M3        |
+| [X-10](tasks/X-10-terminology-glossary.md)               | Align product terminology with the Promptbook glossary                                       | X    | M5        |
 | [I-01](tasks/I-01-relay-hosts.md)                        | Relay hosts: provisioning and hardening                                                      | I    | M4        |
 | [I-02](tasks/I-02-dns-cloudflare.md)                     | DNS and Cloudflare environments                                                              | I    | M4        |
 | [I-03](tasks/I-03-deploy-pipelines.md)                   | Deploy and release pipelines                                                                 | I    | M4        |

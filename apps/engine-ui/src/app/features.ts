@@ -1,9 +1,10 @@
+import { decisionsFeature } from '../features/decisions/decisions-feature';
 import { agentWizardFeature } from '../features/agent-wizard/agent-wizard-feature';
 import { aiToolsFeature } from '../features/ai-tools/ai-tools-feature';
 import { agentsFeature } from '../features/agents/agents-feature';
 import { auditFeature } from '../features/audit/audit-feature';
 import { bookFeature } from '../features/book/book-feature';
-import { browserFeature } from '../features/browser/browser-feature';
+import { browserFeature, manualBrowserFeature } from '../features/browser/browser-feature';
 import { chatFeature } from '../features/chat/chat-feature';
 import { filesFeature } from '../features/files/files-feature';
 import { externalActivityFeature } from '../features/external-activity/external-activity-feature';
@@ -32,6 +33,7 @@ export const FEATURES: readonly FeatureDefinition[] = [
     agentWizardFeature,
     chatFeature,
     tasksFeature,
+    decisionsFeature,
     externalActivityFeature,
     runsFeature,
     triggersFeature,
@@ -42,6 +44,7 @@ export const FEATURES: readonly FeatureDefinition[] = [
     securityFeature,
     walletFeature,
     browserFeature,
+    manualBrowserFeature,
     auditFeature,
     settingsFeature,
     aiToolsFeature,

@@ -127,12 +127,12 @@ export function AgentDetailFrame() {
                             size={compact ? 'sm' : 'lg'}
                         />
                         <div className="flex min-w-0 flex-col gap-1">
-                            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 max-[420px]:flex-col max-[420px]:items-start">
                                 <h1
                                     id="page-title"
                                     className={cx(
                                         'min-w-0 font-semibold tracking-display',
-                                        compact ? 'truncate text-base' : 'text-2xl [overflow-wrap:anywhere]',
+                                        compact ? 'max-w-full truncate text-base' : 'text-2xl [overflow-wrap:anywhere]',
                                     )}
                                 >
                                     {/* The list row's name morphs into this title. */}
