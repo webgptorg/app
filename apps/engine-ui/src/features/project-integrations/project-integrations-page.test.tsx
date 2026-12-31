@@ -238,7 +238,10 @@ describe('project-managed MCP servers and skills', { timeout: 30_000 }, () => {
             attention: [{ name: 'crm', id: 'setup:123', message: 'Connect access' }],
         });
         const write = vi.spyOn(api, 'manage');
-        await screen.findByText('Import connections from Claude, Codex?');
+        const heading = await screen.findByRole('heading', { name: 'Import connections from Claude, Codex?' });
+        const offer = heading.closest('[role="status"]');
+        expect(offer?.classList.contains('soft-surface')).toBe(true);
+        expect(offer?.classList.contains('[--tint:var(--status-info)]')).toBe(true);
         expect(write).not.toHaveBeenCalled();
         await user.click(screen.getByRole('button', { name: 'Hide this offer' }));
         await waitFor(() => {

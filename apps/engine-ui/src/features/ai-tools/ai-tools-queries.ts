@@ -7,37 +7,39 @@ import { useEngineApi } from '../../app/engine-api-context';
 import type { FeatureRequirement } from '../../app/registry/feature';
 
 /** Seeing the tools and checking them; who oversees the project. */
-export const AI_TOOLS_READ: FeatureRequirement = {
+export const HARNESS_TOOLS_READ: FeatureRequirement = {
     capability: KNOWN_CAPABILITIES.aiTools,
     permission: 'ai-tools.read',
 };
 /** Signing a tool in, giving it a key, signing it out: the owner's, behind a fresh passkey. */
-export const AI_TOOLS_MANAGE: FeatureRequirement = {
+export const HARNESS_TOOLS_MANAGE: FeatureRequirement = {
     capability: KNOWN_CAPABILITIES.aiTools,
     permission: 'ai-tools.manage',
 };
 
 /** While a check or a sign-in runs on the engine, and as a fallback when the event stream is down. */
-export const AI_TOOLS_POLL_MS = 2_000;
-const AI_TOOLS_STATUS_REFRESH_MS = 30_000;
+export const HARNESS_TOOLS_POLL_MS = 2_000;
+const HARNESS_TOOLS_STATUS_REFRESH_MS = 30_000;
 
-export const aiToolKeys = {
+export const harnessToolKeys = {
     all: ['ai-tools'] as const,
-    list: () => [...aiToolKeys.all, 'list'] as const,
-    signIn: (signInId: string) => [...aiToolKeys.all, 'sign-in', signInId] as const,
+    list: () => [...harnessToolKeys.all, 'list'] as const,
+    signIn: (signInId: string) => [...harnessToolKeys.all, 'sign-in', signInId] as const,
 };
 
-export function aiToolsQueryOptions(engineApi: EngineApiClient) {
+export function harnessToolsQueryOptions(engineApi: EngineApiClient) {
     return queryOptions({
-        queryKey: aiToolKeys.list(),
+        queryKey: harnessToolKeys.list(),
         queryFn: async ({ signal }) => unwrap(await engineApi.aiTools.list(signal)),
         refetchInterval: (query) =>
-            query.state.data?.items.some(({ checking }) => checking) ? AI_TOOLS_POLL_MS : AI_TOOLS_STATUS_REFRESH_MS,
+            query.state.data?.items.some(({ checking }) => checking)
+                ? HARNESS_TOOLS_POLL_MS
+                : HARNESS_TOOLS_STATUS_REFRESH_MS,
     });
 }
 
-export function useAiTools(enabled = true) {
-    return useQuery({ ...aiToolsQueryOptions(useEngineApi()), enabled });
+export function useHarnessTools(enabled = true) {
+    return useQuery({ ...harnessToolsQueryOptions(useEngineApi()), enabled });
 }
 
 /** A tool that cannot work until the owner signs it in again: what Home and the chat error point to. */

@@ -653,6 +653,84 @@ export const HANDLERS: Handlers = {
     ...PROJECT_BRIEF_HANDLERS,
     ...PROJECT_INTEGRATION_HANDLERS,
     ...EXTERNAL_ACTIVITY_HANDLERS,
+    getDecisionPolicy: (_, ctx) => ok(ctx.state.decisionPolicy),
+    setDecisionPolicy: ({ body }, ctx) => {
+        ctx.state.decisionPolicy = body;
+        return ok(body);
+    },
+    listDecisions: (_, ctx) => {
+        const items = [...ctx.state.decisions.values()].sort(
+            (a, b) => (b.impact ?? Infinity) - (a.impact ?? Infinity) || a.createdAt.localeCompare(b.createdAt),
+        );
+        return ok({ items, pending: items.filter((item) => item.status === 'pending').length });
+    },
+    mutateDecision: ({ body }, ctx) => {
+        const current = ctx.state.decisions.get(body.name);
+        if (!current) return notFound('decision');
+        if (current.revision !== body.revision) return fail('revision-conflict');
+        const choices = body.choices ?? [];
+        if (
+            body.kind === 'answer' &&
+            ((!choices.length && !body.answer?.trim()) ||
+                (choices.length > 0 && Boolean(body.answer)) ||
+                (!current.multiple && choices.length > 1) ||
+                choices.some((key) => !current.options.some((option) => option.key === key)))
+        )
+            return fail('validation-failed');
+        if (
+            body.supersedes?.length &&
+            (body.kind !== 'answer' ||
+                body.future === false ||
+                !current.topic ||
+                body.supersedes.some((name) => {
+                    const previous = ctx.state.decisions.get(name);
+                    return (
+                        !previous ||
+                        previous.name === current.name ||
+                        previous.status !== 'answered' ||
+                        previous.topic !== current.topic
+                    );
+                }))
+        )
+            return fail('validation-failed');
+        const input: Partial<typeof body> = { ...body };
+        delete input.name;
+        delete input.revision;
+        const event = {
+            ...input,
+            kind: body.kind,
+            at: ctx.now(),
+            actor: { id: ctx.member.id, name: ctx.member.displayName, via: 'app' as const },
+            ...(body.kind === 'answer' ? { future: body.future !== false } : {}),
+        };
+        const status =
+            body.kind === 'answer'
+                ? 'answered'
+                : body.kind === 'reopen'
+                  ? 'pending'
+                  : body.kind === 'revoke'
+                    ? 'revoked'
+                    : body.kind === 'archive'
+                      ? 'archived'
+                      : current.status;
+        const resolution =
+            body.kind === 'answer'
+                ? event
+                : body.kind === 'comment' || body.kind === 'defer'
+                  ? current.resolution
+                  : undefined;
+        const rest = { ...current };
+        delete rest.resolution;
+        const result = {
+            ...rest,
+            revision: String(current.history.length + 1).padStart(64, '0'),
+            status,
+            history: [...current.history, event],
+            ...(resolution ? { resolution } : {}),
+        };
+        ctx.state.decisions.set(current.name, result);
+        return ok(result);
+    },
     getSchedulerStatus: (_, ctx) => ok(ctx.state.schedulerStatus),
     ...RUN_HANDLERS,
     ...TASK_HANDLERS,

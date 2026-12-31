@@ -30,9 +30,9 @@ import { m } from '../../paraglide/messages';
 import { getLocale } from '../../paraglide/runtime';
 import { MetaDot } from '../security/security-parts';
 import { Crumb, Page } from '../shell/page';
-import { AiToolSignInDialog } from './ai-tool-sign-in-dialog';
+import { HarnessToolSignInDialog } from './ai-tool-sign-in-dialog';
 import { authLabel, problemLabel, statusLabel, statusTone } from './ai-tool-labels';
-import { AI_TOOLS_MANAGE, aiToolKeys, useAiTools } from './ai-tools-queries';
+import { HARNESS_TOOLS_MANAGE, harnessToolKeys, useHarnessTools } from './ai-tools-queries';
 import { HarnessUsagePanel } from './harness-usage';
 
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -268,12 +268,12 @@ function CatalogToolRow({
  * The AI tools the project's agents work with: whether each one can work right now, how it signs in, and the owner's
  * way to sign it in again from the browser. `?signIn=<tool>` opens that tool's sign-in, e.g. from a failed chat reply.
  */
-function LegacyAiToolsPage() {
+function LegacyHarnessesPage() {
     const engineApi = useEngineApi();
     const queryClient = useQueryClient();
     const toast = useToast();
-    const tools = useAiTools();
-    const manages = useAllows(AI_TOOLS_MANAGE);
+    const tools = useHarnessTools();
+    const manages = useAllows(HARNESS_TOOLS_MANAGE);
     const search = useSearch({ from: '/settings_/ai-tools' });
     const navigate = useNavigate({ from: '/settings/ai-tools' });
     const [signingIn, setSigningIn] = useState<SigningIn | null>(null);
@@ -301,7 +301,7 @@ function LegacyAiToolsPage() {
     const check = useStepUpAwareMutation({
         mutationFn: async (tool: ReadAiTool) =>
             unwrap(await engineApi.aiTools.check(tool.id, AbortSignal.timeout(REQUEST_TIMEOUT_MS))),
-        invalidates: [aiToolKeys.list()],
+        invalidates: [harnessToolKeys.list()],
         errorMessage: (_, tool) => m.ai_tools_check_failed({ name: tool.name }),
         // A check still running reports through the list; one that finds a problem is a warning, never a success.
         onSuccess: (checked) => {
@@ -316,7 +316,7 @@ function LegacyAiToolsPage() {
     const signOut = useStepUpAwareMutation({
         mutationFn: async (tool: ReadAiTool) =>
             unwrap(await engineApi.aiTools.signOut(tool.id, AbortSignal.timeout(REQUEST_TIMEOUT_MS))),
-        invalidates: [aiToolKeys.list()],
+        invalidates: [harnessToolKeys.list()],
         successMessage: (_, tool) => m.ai_tools_signed_out({ name: tool.name }),
         errorMessage: (_, tool) => m.ai_tools_sign_out_failed({ name: tool.name }),
         onSuccess: () => {
@@ -397,12 +397,12 @@ function LegacyAiToolsPage() {
             ) : null}
             <p className="text-xs text-text-muted">{m.ai_tools_trust()}</p>
             {signingIn === null ? null : (
-                <AiToolSignInDialog
+                <HarnessToolSignInDialog
                     tool={signingIn.tool}
                     method={signingIn.method}
                     onClose={() => {
                         setSigningIn(null);
-                        void queryClient.invalidateQueries({ queryKey: aiToolKeys.list() });
+                        void queryClient.invalidateQueries({ queryKey: harnessToolKeys.list() });
                     }}
                 />
             )}
@@ -425,21 +425,21 @@ function LegacyAiToolsPage() {
 }
 
 /** Owners of newer engines edit the named instances; older engines keep the original screen and sign-in paths. */
-export function AiToolsPage() {
+export function HarnessesPage() {
     const management = useAllows({ capability: KNOWN_CAPABILITIES.aiToolManagement, permission: 'ai-tools.read' });
-    return management ? <ManagedAiToolsPage /> : <LegacyAiToolsPage />;
+    return management ? <ManagedHarnessesPage /> : <LegacyHarnessesPage />;
 }
 
 type ExistingManagement = Exclude<ManageAiToolBody, { action: 'add' }>;
 
-function ManagedAiToolsPage() {
+function ManagedHarnessesPage() {
     const engineApi = useEngineApi();
     const client = useQueryClient();
-    const manages = useAllows(AI_TOOLS_MANAGE);
+    const manages = useAllows(HARNESS_TOOLS_MANAGE);
     const search = useSearch({ from: '/settings_/ai-tools' });
     const navigate = useNavigate({ from: '/settings/ai-tools' });
     const inventory = useQuery({
-        queryKey: [...aiToolKeys.all, 'inventory'],
+        queryKey: [...harnessToolKeys.all, 'inventory'],
         queryFn: async ({ signal }) => unwrap(await engineApi.aiTools.inventory(signal)),
         refetchInterval: (query) => (query.state.data?.items.some(({ tool }) => tool.checking) ? 2000 : false),
     });
@@ -477,7 +477,7 @@ function ManagedAiToolsPage() {
     const mutation = useStepUpAwareMutation({
         mutationFn: async (body: ManageAiToolBody) =>
             unwrap(await engineApi.aiTools.manage(body, AbortSignal.timeout(660000))),
-        invalidates: [aiToolKeys.all],
+        invalidates: [harnessToolKeys.all],
         errorMessage: () => m.ai_tools_management_failed(),
         onSuccess: (result, body) => {
             if (result.status === 'needs-confirmation' && body.action !== 'add') {
@@ -496,7 +496,7 @@ function ManagedAiToolsPage() {
                 return;
             }
             if (result.status !== 'applied') return;
-            client.setQueryData([...aiToolKeys.all, 'inventory'], result.inventory);
+            client.setQueryData([...harnessToolKeys.all, 'inventory'], result.inventory);
             setEditor(null);
             setConfirmation(null);
             if (body.action === 'add') {
@@ -509,13 +509,13 @@ function ManagedAiToolsPage() {
     const check = useStepUpAwareMutation({
         mutationFn: async (tool: ReadAiTool) =>
             unwrap(await engineApi.aiTools.check(tool.id, AbortSignal.timeout(REQUEST_TIMEOUT_MS))),
-        invalidates: [aiToolKeys.all],
+        invalidates: [harnessToolKeys.all],
         errorMessage: (_, tool) => m.ai_tools_check_failed({ name: tool.name }),
     });
     const signOut = useStepUpAwareMutation({
         mutationFn: async (tool: ReadAiTool) =>
             unwrap(await engineApi.aiTools.signOut(tool.id, AbortSignal.timeout(REQUEST_TIMEOUT_MS))),
-        invalidates: [aiToolKeys.all],
+        invalidates: [harnessToolKeys.all],
         errorMessage: (_, tool) => m.ai_tools_sign_out_failed({ name: tool.name }),
         onSuccess: () => {
             setSigningOut(null);
@@ -747,12 +747,12 @@ function ManagedAiToolsPage() {
                 />
             ) : null}
             {signingIn !== null ? (
-                <AiToolSignInDialog
+                <HarnessToolSignInDialog
                     tool={signingIn.tool}
                     method={signingIn.method}
                     onClose={() => {
                         setSigningIn(null);
-                        void client.invalidateQueries({ queryKey: aiToolKeys.all });
+                        void client.invalidateQueries({ queryKey: harnessToolKeys.all });
                     }}
                 />
             ) : null}

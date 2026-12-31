@@ -68,9 +68,10 @@ async function start(options: { readonly liveBrowser?: boolean; readonly dashboa
 }
 
 describe('engine runtime with the live browser', () => {
-    it('advertises browser-tab@1 and starts each core with a fake agent tab in a seeded chat', async () => {
+    it('advertises both browser capabilities and starts each core with a fake agent tab in a seeded chat', async () => {
         const { runtime, client } = await start({ liveBrowser: true });
         expect(ok(await client().engine.get(signal())).capabilities).toContainEqual(KNOWN_CAPABILITIES.browserTab);
+        expect(ok(await client().engine.get(signal())).capabilities).toContainEqual(KNOWN_CAPABILITIES.manualBrowser);
         const first = runtime.liveBrowserTab();
         const tab = runtime.controller().getBrowserTab(first ?? '');
         expect(tab).toMatchObject({ origin: 'https://shop.example', agentState: 'working' });
@@ -80,15 +81,24 @@ describe('engine runtime with the live browser', () => {
 
         // A reset that names capabilities still keeps the flag's: the flag, not the list, decides.
         await runtime.reset({ seed: 7, scenario: 'empty', capabilities: [KNOWN_CAPABILITIES.tasks] });
-        expect(runtime.current().capabilities).toEqual([KNOWN_CAPABILITIES.tasks, KNOWN_CAPABILITIES.browserTab]);
+        expect(runtime.current().capabilities).toEqual([
+            KNOWN_CAPABILITIES.tasks,
+            KNOWN_CAPABILITIES.browserTab,
+            KNOWN_CAPABILITIES.manualBrowser,
+        ]);
         expect(ok(await client().engine.get(signal())).capabilities).toEqual([
             KNOWN_CAPABILITIES.tasks,
             KNOWN_CAPABILITIES.browserTab,
+            KNOWN_CAPABILITIES.manualBrowser,
         ]);
         const empty = runtime.controller().getBrowserTab(runtime.liveBrowserTab() ?? '');
         expect(empty).toMatchObject({ origin: 'https://shop.example', chatId: null, agentId: null });
         await runtime.reset({ seed: 7, scenario: 'empty' });
-        expect(runtime.current().capabilities).toEqual([KNOWN_CAPABILITIES.tasks, KNOWN_CAPABILITIES.browserTab]);
+        expect(runtime.current().capabilities).toEqual([
+            KNOWN_CAPABILITIES.tasks,
+            KNOWN_CAPABILITIES.browserTab,
+            KNOWN_CAPABILITIES.manualBrowser,
+        ]);
     });
 
     it('allows the sign-in origins and nothing else', async () => {

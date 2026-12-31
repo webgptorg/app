@@ -538,7 +538,7 @@ export function createLiveSession(deps: LiveSessionDeps, opened: ReadBrowserSess
                 // The engine still enforces the lease limits if the request could not be delivered.
             }
             // Giving up manual control takes an explicit, acknowledged action. Keep the viewer available to retry.
-            if (opened.kind === 'sign-in' || view.mode !== 'controlling') finish('ended');
+            if (opened.kind === 'sign-in' || opened.kind === 'manual' || view.mode !== 'controlling') finish('ended');
             return false;
         },
         dispose: () => {
