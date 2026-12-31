@@ -276,7 +276,7 @@ Capabilities `voice-input@1` and `voice-output@1` (2026-11-20, [voice.ts](../../
 
 ## AI tools
 
-Capability `ai-tools@1` (2026-11-24, [ai-tools.ts](../../packages/engine-api/src/capabilities/ai-tools.ts), design and reasons in [ai-tools.md](ai-tools.md)): the project's AI tools (the engine's harnesses), their status, Check now, and signing one in again or with an API key from the browser.
+Capability `ai-tools@1` (2026-11-24, [ai-tools.ts](../../packages/engine-api/src/capabilities/ai-tools.ts), design and reasons in [ai-tools.md](ai-tools.md)): the project's Harnesses (legacy API capability name: AI tools), their status, Check now, and signing one in again or with an API key from the browser.
 
 - `GET /ai-tools` and `GET /ai-tools/{aiToolId}` (`ai-tools.read`): `AiTool { id, name, version, status, auth, signInMethods, checkedAt, checking, problem }`. `status` is `signed-in`, `needs-sign-in`, `error` or `not-installed`; `problem { code, message }` is set exactly when the tool is not `signed-in`, with `code` from `AI_TOOL_PROBLEM_CODES`. `auth` names the method (`account` with the provider's account name, or `api-key`), never the key.
 - `POST /ai-tools/{aiToolId}/check` (`ai-tools.read`): 202 with the tool, `checking` until the real call ends; `ai-tool.changed` follows.

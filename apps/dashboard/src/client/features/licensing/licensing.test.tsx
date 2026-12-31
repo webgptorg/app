@@ -100,7 +100,7 @@ describe('license page', () => {
         expect(grants).toHaveLength(2);
         expect(within(grants[1] as HTMLElement).getAllByText('Unlimited')).toHaveLength(5);
         expect(within(grants[1] as HTMLElement).getByText('Not included')).toBeTruthy();
-        expect(screen.getByText(/don’t report specialists/)).toBeTruthy();
+        expect(screen.getByText(/don’t report billable agents/)).toBeTruthy();
         expect(screen.queryByRole('link', { name: 'Billing' })).toBeNull();
         expect(screen.getByRole('link', { name: 'License' })).toBeTruthy();
         await expectNoAxeViolations(app.container);

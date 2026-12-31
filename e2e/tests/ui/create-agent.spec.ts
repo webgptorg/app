@@ -47,6 +47,6 @@ test('creates an agent through every wizard step', async ({ page, signIn, appUrl
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Agents', exact: true }).click();
     // The grid, the default view: the new agent is a card among the member's own.
     await expect(
-        page.getByRole('list', { name: 'Your agents' }).getByRole('button', { name, exact: true }),
+        page.getByRole('list', { name: 'Specialist Agents' }).getByRole('button', { name, exact: true }),
     ).toBeVisible();
 });

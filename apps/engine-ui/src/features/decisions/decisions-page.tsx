@@ -245,9 +245,10 @@ function DecisionCard({ item, canWrite }: { item: Decision; canWrite: boolean })
                 <p className="mt-2 whitespace-pre-wrap">{item.context}</p>
                 <p className="mt-2 whitespace-pre-wrap text-sm">{item.impactReason}</p>
             </details>
-            {item.history.length > 0 && (
+            {(item.history.length > 0 || !!item.reviews?.length) && (
                 <details open={item.status !== 'pending'}>
                     <summary className="cursor-pointer font-medium">{m.decision_history()}</summary>
+                    {item.suspended ? <p className="text-sm">{m.decision_autonomy_suspended()}</p> : null}
                     <ol className="space-y-2 pt-2">
                         {item.history.map((event, index) => (
                             <li key={index} className="rounded border p-2 text-sm">
@@ -264,6 +265,28 @@ function DecisionCard({ item, canWrite }: { item: Decision; canWrite: boolean })
                                 </div>
                                 <div>{event.comment}</div>
                                 <div>{event.rule}</div>
+                                {event.supersedes?.map((name) => (
+                                    <Link key={name} to="/decisions" search={{ name }}>
+                                        {name}
+                                    </Link>
+                                ))}
+                                {event.chat ? (
+                                    <div>
+                                        {m.nav_chats()}: {event.chat}
+                                    </div>
+                                ) : null}
+                                {event.expiresAt ? (
+                                    <div>
+                                        {m.decision_autonomy_expiry()}: {new Date(event.expiresAt).toLocaleString()}
+                                    </div>
+                                ) : null}
+                            </li>
+                        ))}
+                        {item.reviews?.map((review, index) => (
+                            <li key={`review-${String(index)}`} className="rounded border p-2 text-sm">
+                                <strong>{review.agent}</strong> · {m.decision_autonomy_agent_review()} ·{' '}
+                                {new Date(review.at).toLocaleString()} · {review.kind}
+                                <div>{review.reason}</div>
                             </li>
                         ))}
                     </ol>

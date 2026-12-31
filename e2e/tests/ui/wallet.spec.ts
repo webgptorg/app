@@ -42,9 +42,18 @@ test('a Bitwarden export imports only selected new logins without exposing any e
     const fileStatus = dialog.getByRole('status').filter({ hasText: 'No file selected' });
     await expect(chooseFile).toBeVisible();
     await expect(fileStatus).toBeVisible();
-    const [buttonBox, statusBox] = await Promise.all([chooseFile.boundingBox(), fileStatus.boundingBox()]);
-    if (buttonBox === null || statusBox === null) throw new Error('Missing file picker geometry');
-    expect(Math.abs(buttonBox.y + buttonBox.height / 2 - (statusBox.y + statusBox.height / 2))).toBeLessThan(1);
+    // Read both boxes in the same browser frame: the dialog translates during its entrance animation.
+    await expect
+        .poll(() =>
+            chooseFile.evaluate((button) => {
+                const status = button.parentElement?.querySelector('[role="status"]');
+                if (status === null || status === undefined) throw new Error('Missing file picker status');
+                const buttonBox = button.getBoundingClientRect();
+                const statusBox = status.getBoundingClientRect();
+                return Math.abs(buttonBox.y + buttonBox.height / 2 - (statusBox.y + statusBox.height / 2));
+            }),
+        )
+        .toBeLessThan(1);
     const details = dialog.getByText('Security and import details', { exact: true });
     const plaintextWarning = dialog.getByText(/Use a plaintext export/);
     await expect(plaintextWarning).not.toBeVisible();

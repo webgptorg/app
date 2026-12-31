@@ -2,7 +2,7 @@
 
 - **Lane:** U · **Module:** `apps/engine-ui`, `packages/engine-api`, `apps/mock-engine` · **Milestone:** M2
 - **Depends on:** U-36
-- **Status:** in progress (feat/project-decisions)
+- **Status:** done (#516)
 
 ## Goal
 

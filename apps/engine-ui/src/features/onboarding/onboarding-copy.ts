@@ -8,6 +8,8 @@ import { getLocale } from '../../paraglide/runtime';
 const exact = new Map<string, () => string>([
     ['Harnesses', m.ai_tools_title],
     ['AI tools', m.ai_tools_title],
+    ['Which AI tools should your agents use?', m.onboarding_tools_question],
+    ['Which AI tools should run this project?', m.onboarding_tools_question],
     ['Which harnesses should run this project?', m.onboarding_tools_question],
     [
         'Choosing a harness authorizes installation for the engine user if needed. The engine checks sign-in and tests the selected tools.',
@@ -17,14 +19,33 @@ const exact = new Map<string, () => string>([
     ['What should this project be called?', m.onboarding_name_question],
     ['Project folder', m.onboarding_project_folder],
     ['Choose a new folder name in your Promptbook projects home.', m.onboarding_folder_question],
+    ['Decision autonomy', m.decision_autonomy_title],
+    ['How independently should agents make decisions?', m.decision_autonomy_setup_question],
+    [
+        'High or unknown impact always requires human judgment. You can change autonomy later in Settings.',
+        m.decision_autonomy_hint,
+    ],
+    ['Cautious', m.decision_autonomy_cautious],
+    ['cautious', m.decision_autonomy_cautious],
+    ['balanced', m.decision_autonomy_balanced],
+    ['autonomous', m.decision_autonomy_autonomous],
+    ['Balanced (recommended)', m.decision_autonomy_setup_balanced],
+    ['Autonomous', m.decision_autonomy_autonomous],
+    ['Ask more often; require five consistent precedents.', m.decision_autonomy_setup_cautious],
+    ['Require three consistent precedents.', m.decision_autonomy_setup_medium],
+    ['Learn from two consistent precedents.', m.decision_autonomy_setup_auto],
+    ['Choose an autonomy mode.', m.decision_autonomy_setup_question],
     ['Project', m.onboarding_summary_project],
     ['Folder', m.onboarding_summary_folder],
     ['AI tools needing setup', m.onboarding_tools_needing_setup],
+    ['Harnesses needing setup', m.onboarding_tools_needing_setup],
     ['Skipped AI tools', m.onboarding_summary_skipped_tools],
+    ['Skipped harnesses', m.onboarding_summary_skipped_tools],
     ['Wallet', m.wallet_title],
     ['Finish setup', m.onboarding_finish_title],
     ['Retry finishing the project setup?', m.onboarding_finish_question],
     ['Choose AI tools', m.onboarding_choose_tools],
+    ['Choose Harnesses', m.onboarding_choose_tools],
     ['Later', m.onboarding_later],
     ['Retry', m.ui_retry],
     ['Local models', m.onboarding_local_models],
@@ -99,7 +120,23 @@ const patterns: readonly PatternCopy[] = [
     ],
 ];
 
+const harnessCopy = new Set([
+    'AI tools',
+    'Harnesses',
+    'Which AI tools should your agents use?',
+    'Which AI tools should run this project?',
+    'Which harnesses should run this project?',
+    'AI tools needing setup',
+    'Harnesses needing setup',
+    'Skipped AI tools',
+    'Skipped harnesses',
+    'Choose AI tools',
+    'Choose Harnesses',
+]);
+
 export function onboardingCopy(text: string): string {
+    // Only the known harness labels change in English; all other engine copy keeps its existing behavior.
+    if (getLocale() !== 'cs') return harnessCopy.has(text) ? (exact.get(text)?.() ?? text) : text;
     return legacyEngineCopy(text, exact, patterns);
 }
 
@@ -109,7 +146,7 @@ function nullableCopy(text: string | null): string | null {
 
 function detailCopy(detail: OnboardingDetail): OnboardingDetail {
     let text = detail.text;
-    if (detail.label === 'AI tools') {
+    if (detail.label === 'AI tools' || detail.label === 'Harnesses') {
         text = text === 'None' ? m.onboarding_summary_no_tools() : text.split(', ').map(onboardingCopy).join(', ');
     } else if (detail.label === 'Wallet') {
         text = onboardingCopy(text);
@@ -166,7 +203,24 @@ export function onboardingPromptCopy(prompt: ReadOnboardingPrompt): OnboardingPr
         introTitles.has(prompt.title) &&
         introQuestions.has(prompt.question);
     const isReview = prompt.kind === 'confirm' && isProjectReview(prompt);
-    if (getLocale() !== 'cs' && !isIntro && !isReview) return prompt;
+    if (getLocale() !== 'cs' && !isIntro && !isReview) {
+        return {
+            ...prompt,
+            title: onboardingCopy(prompt.title),
+            question: onboardingCopy(prompt.question),
+            details: prompt.details.map((detail) => ({ ...detail, label: onboardingCopy(detail.label) })),
+            alternatives: prompt.alternatives.map((alternative) => ({
+                ...alternative,
+                label: onboardingCopy(alternative.label),
+            })),
+            ...(prompt.kind === 'confirm'
+                ? {
+                      confirmLabel: onboardingCopy(prompt.confirmLabel),
+                      declineLabel: onboardingCopy(prompt.declineLabel),
+                  }
+                : {}),
+        };
+    }
     const copy = {
         title: onboardingCopy(prompt.title),
         question: onboardingCopy(prompt.question),

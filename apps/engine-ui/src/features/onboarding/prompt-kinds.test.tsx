@@ -486,7 +486,7 @@ describe('onboarding input kinds after pairing', { timeout: TIMEOUT_MS }, () => 
         ]);
         const { user } = renderWithProviders({ path: '/onboarding', engineApi: client });
         expect(await screen.findByText('Create the project and start?')).toBeDefined();
-        expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual(['Project', 'Folder', 'AI tools']);
+        expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual(['Project', 'Folder', 'Harnesses']);
         expect(screen.getAllByRole('definition').map((value) => value.textContent)).toEqual([
             'Bakery',
             '~/projects/bakery',
