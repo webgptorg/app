@@ -54,6 +54,6 @@
     "jsdom": "catalog:",
     "tailwindcss": "catalog:",
     "vite": "catalog:",
-    "wrangler": "4.171.1"
+    "wrangler": "4.177.0"
   }
 }

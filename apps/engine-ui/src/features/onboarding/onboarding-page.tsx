@@ -29,6 +29,12 @@ type Submit =
     | { readonly action: 'back' }
     | { readonly action: 'alternative'; readonly alternativeId: string };
 
+interface AnswerVariables {
+    readonly promptId: string;
+    readonly submit: Submit;
+    readonly finishing: boolean;
+}
+
 /** The request for one submit. A secret is taken out of its one-time holder here, so nothing retains it afterwards. */
 function answerBody(promptId: string, submit: Submit): AnswerOnboardingBody {
     switch (submit.action) {
@@ -107,14 +113,7 @@ export function OnboardingPage() {
     const focus = useFocusAfterAnswer();
 
     const answer = useMutation({
-        mutationFn: async ({
-            promptId,
-            submit,
-        }: {
-            readonly promptId: string;
-            readonly submit: Submit;
-            readonly finishing: boolean;
-        }) => {
+        mutationFn: async ({ promptId, submit }: AnswerVariables) => {
             const next = unwrap(
                 await engineApi.onboarding.answer(answerBody(promptId, submit), AbortSignal.timeout(30_000)),
             );

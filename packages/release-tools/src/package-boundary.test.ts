@@ -10,7 +10,7 @@ describe('package boundary', () => {
     it('never imports sigstore, whose verify() matches identities by unanchored pattern and compares raw DER', () => {
         const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as Record<string, unknown>;
         for (const field of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
-            expect(Object.keys((manifest[field] ?? {}) as Record<string, string>)).not.toContain('sigstore');
+            expect(Object.keys(manifest[field] ?? {})).not.toContain('sigstore');
         }
         const sources = readdirSync(import.meta.dirname).filter((name) => name.endsWith('.ts'));
         expect(sources.length).toBeGreaterThan(0);
