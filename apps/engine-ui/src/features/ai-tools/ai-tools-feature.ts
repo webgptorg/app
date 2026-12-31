@@ -6,11 +6,11 @@ import { defineFeature } from '../../app/registry/feature';
 import type { Attention } from '../../app/registry/feature';
 import { m } from '../../paraglide/messages';
 import { problemLabel, statusLabel } from './ai-tool-labels';
-import { AI_TOOLS_READ, aiToolKeys, needsSignIn, useAiTools } from './ai-tools-queries';
+import { HARNESS_TOOLS_READ, harnessToolKeys, needsSignIn, useHarnessTools } from './ai-tools-queries';
 
 /** Surface operational errors as well as sign-in problems using the same evidence as Settings. */
-function useAiToolsAttention(): Attention {
-    const tools = useAiTools().data?.items;
+function useHarnessToolsAttention(): Attention {
+    const tools = useHarnessTools().data?.items;
     const affected = (tools ?? []).filter(
         (tool) =>
             tool.status !== 'disabled' &&
@@ -40,10 +40,10 @@ function useAiToolsAttention(): Attention {
 }
 
 /** `ai-tool.changed` carries only the tool's ID; the list is short, so it is read again whole. */
-function useAiToolsEventSync(): void {
+function useHarnessToolsEventSync(): void {
     const queryClient = useQueryClient();
     const refresh = () => {
-        void queryClient.invalidateQueries({ queryKey: aiToolKeys.all });
+        void queryClient.invalidateQueries({ queryKey: harnessToolKeys.all });
     };
     useEngineEvents({
         onEvent: (event) => {
@@ -60,7 +60,7 @@ function useAiToolsEventSync(): void {
  */
 export const aiToolsFeature = defineFeature({
     id: 'ai-tools',
-    requires: AI_TOOLS_READ,
+    requires: HARNESS_TOOLS_READ,
     commands: [
         {
             id: 'ai-tools.open',
@@ -71,8 +71,8 @@ export const aiToolsFeature = defineFeature({
     ],
     attention: {
         id: 'ai-tools.attention',
-        useAttention: useAiToolsAttention,
+        useAttention: useHarnessToolsAttention,
         label: (count) => m.ai_tools_attention({ count }),
     },
-    eventSync: { useEventSync: useAiToolsEventSync },
+    eventSync: { useEventSync: useHarnessToolsEventSync },
 });

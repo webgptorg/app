@@ -7,7 +7,7 @@ import { ButtonLink } from '../../app/link';
 import { availabilityLabel, AvailabilityRecheckTime } from '../../app/harness-availability';
 import { useAllows } from '../../app/registry/use-visible-features';
 import { useNow } from '../../app/ticker';
-import { AI_TOOLS_MANAGE } from '../ai-tools/ai-tools-queries';
+import { HARNESS_TOOLS_MANAGE } from '../ai-tools/ai-tools-queries';
 import { m } from '../../paraglide/messages';
 import { chatSystemCopy } from './chat-system-copy';
 import type { RecheckView, WaitingView } from './message-views';
@@ -168,7 +168,7 @@ export function WaitingCard({ view }: { readonly view: WaitingView }) {
  * fix it. Retrying before that would only fail the same way.
  */
 function SignInAgain({ aiToolId }: { readonly aiToolId: string }) {
-    const manages = useAllows(AI_TOOLS_MANAGE);
+    const manages = useAllows(HARNESS_TOOLS_MANAGE);
     if (!manages) return <p className="text-sm text-text-muted">{m.chat_recheck_sign_in_owner()}</p>;
     return (
         <ButtonLink to="/settings/ai-tools" search={{ signIn: aiToolId }} size="sm" variant="primary" className="w-fit">

@@ -9,6 +9,7 @@ import { MessagesSquare, SquarePen } from 'lucide-react';
 import { useEngineApi } from '../../app/engine-api-context';
 import { useAllows } from '../../app/registry/use-visible-features';
 import { m } from '../../paraglide/messages';
+import { LinkedDecisions } from '../decisions/linked-decisions';
 import { EntityChip } from '../entities/entity-chip';
 import { useDocumentTitle } from '../shell/document-title';
 import { Breadcrumbs, Crumb } from '../shell/page';
@@ -163,6 +164,7 @@ export function ThreadPage() {
                     <ThreadMenu main={agents[0]} />
                 </div>
             </header>
+            <LinkedDecisions chat={chat.id} />
             {/* Keyed: the stream, the draft and the scroll position belong to one thread, not to the route. */}
             <ChatPanel
                 key={chat.id}

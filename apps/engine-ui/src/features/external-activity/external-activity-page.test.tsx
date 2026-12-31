@@ -30,18 +30,18 @@ describe('external activity page', () => {
         const recent = await screen.findByRole('region', { name: 'Nedávná aktivita' });
         await within(recent).findByText('Zatím žádná zaznamenaná externí aktivita');
         await user.click(within(recent).getByRole('link', { name: 'Veškerá aktivita' }));
-        expect(await screen.findByRole('heading', { level: 1, name: 'Aktivita' })).toBeDefined();
+        expect(await screen.findByRole('heading', { level: 1, name: 'Externí aktivita' })).toBeDefined();
     });
     it('drills into groups, renders details as text and returns to the selected scope', async () => {
         const { client } = createInMemoryEngine({ capabilities, seed: { externalActions: [record] } });
         const { user, router } = renderWithProviders({ path: '/activity', engineApi: client });
-        await screen.findByRole('heading', { level: 1, name: 'Activity' });
+        await screen.findByRole('heading', { level: 1, name: 'External Activity' });
         await user.selectOptions(screen.getByLabelText('View'), 'task');
         await user.click(await screen.findByRole('link', { name: /letter/ }));
         await user.click(await screen.findByRole('link', { name: /Send email/ }));
         expect(await screen.findByText(record.content)).toBeDefined();
         expect(document.querySelector('img[src="x"]')).toBeNull();
-        await user.click(screen.getByRole('link', { name: 'Back to activity' }));
+        await user.click(screen.getByRole('link', { name: 'Back to external activity' }));
         expect(await screen.findByRole('link', { name: /Send email/ })).toBeDefined();
         expect(router.state.location.search).toMatchObject({ grouping: 'task', task: 'letter' });
     });
@@ -52,7 +52,7 @@ describe('external activity page', () => {
         });
         renderWithProviders({ path: '/activity', engineApi: client });
         expect(await screen.findByRole('heading', { level: 1, name: /access/i })).toBeDefined();
-        expect(screen.queryByRole('link', { name: 'Activity' })).toBeNull();
+        expect(screen.queryByRole('link', { name: 'External Activity' })).toBeNull();
     });
 });
 

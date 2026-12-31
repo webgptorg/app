@@ -10,6 +10,7 @@ import {
     MAX_BROWSER_TAB_SESSION_MS,
     MAX_BROWSER_TABS,
     toBrowserHelpMessage,
+    isManualBrowserOrigin,
 } from '../capabilities/live';
 import type {
     BrowserHelpOutcome,
@@ -104,7 +105,7 @@ interface FakeViewport {
 
 interface TabRecord {
     readonly id: BrowserTabId;
-    readonly kind: 'sign-in' | 'agent-tab';
+    readonly kind: 'sign-in' | 'agent-tab' | 'manual';
     readonly walletOrigin?: string;
     readonly browser: string;
     readonly agentId: AgentId | null;
@@ -192,14 +193,20 @@ function newTabDisplay(origin: string) {
 }
 
 function allowedNavigationPage(tab: TabRecord, page: FakePage | undefined): boolean {
-    return page?.kind === 'web' && page.origin.startsWith('https://') && tab.allowed.has(page.origin);
+    return (
+        page?.kind === 'web' &&
+        page.origin.startsWith('https://') &&
+        (tab.kind === 'manual' ? isManualBrowserOrigin(page.origin) : tab.allowed.has(page.origin))
+    );
 }
 
 /** The origin a session may show now, or `null` while frames must stop. */
 function visibleOrigin(tab: TabRecord): string | null {
     if (tab.page.kind !== 'web') return null;
     if (tab.kind === 'agent-tab' && tab.controller === null) return tab.page.origin;
-    return tab.allowed.has(tab.page.origin) ? tab.page.origin : null;
+    return (tab.kind === 'manual' ? isManualBrowserOrigin(tab.page.origin) : tab.allowed.has(tab.page.origin))
+        ? tab.page.origin
+        : null;
 }
 
 function blockedMessage(tab: TabRecord): LiveEngineMessage {
@@ -402,7 +409,7 @@ function endSession(ctx: EngineContext, session: SessionRecord, reason: LiveEndR
     }
     const tab = browser.tabs.get(session.tabId);
     if (!tab) return;
-    if (tab.kind === 'sign-in') {
+    if (tab.kind !== 'agent-tab') {
         // The sign-in tab lives exactly as long as its session; the login it produced stays in the profile.
         browser.tabs.delete(tab.id);
         return;
@@ -427,7 +434,11 @@ function stillPermitted(browser: InMemoryBrowser, session: SessionRecord): boole
     const tab = browser.tabs.get(session.tabId);
     /* v8 ignore next -- a tab's sessions end before it is forgotten */
     if (!tab) return true;
-    return canSee(held, tab) && (session.mode === 'watching' || held.has('browser.control'));
+    return (
+        (session.kind !== 'manual' || held.has('wallet.manage')) &&
+        canSee(held, tab) &&
+        (session.mode === 'watching' || held.has('browser.control'))
+    );
 }
 
 /** Ends what ran out of time, or lost its member, its gateway session or the permission it needs. */
@@ -445,7 +456,11 @@ export function sweepBrowser(ctx: EngineContext): void {
             endSession(ctx, session, 'not-attached', null);
         } else if (now >= time(session.endsAt)) {
             endSession(ctx, session, 'expired', null);
-        } else if (session.mode === 'controlling' && now - session.lastInputAt >= BROWSER_IDLE_MS) {
+        } else if (
+            session.kind !== 'manual' &&
+            session.mode === 'controlling' &&
+            now - session.lastInputAt >= BROWSER_IDLE_MS
+        ) {
             endSession(ctx, session, 'idle', null);
         }
     }
@@ -516,7 +531,7 @@ function openSession(ctx: HandlerContext, tab: TabRecord, mode: BrowserSessionMo
         helpRequestId: null,
         openedAt: at(now),
         attachBy: at(now + LIVE_SESSION_ATTACH_MS),
-        endsAt: at(now + MAX_BROWSER_TAB_SESSION_MS),
+        endsAt: at(now + (tab.kind === 'manual' ? 24 * 60 * 60_000 : MAX_BROWSER_TAB_SESSION_MS)),
         lastInputAt: now,
         attached: false,
         channel: null,
@@ -539,6 +554,10 @@ const full = (): HandlerResult<never> =>
     fail('browser-tab-full', { detail: 'Too many sessions are open on this tab.' });
 
 type LiveRoute =
+    | 'listManualBrowserTools'
+    | 'openManualBrowser'
+    | 'getManualBrowserWallet'
+    | 'actManualBrowserWallet'
     | 'openLiveAudioSession'
     | 'openBrowserSignIn'
     | 'listBrowserTabs'
@@ -563,6 +582,78 @@ function swept<Request, Result>(
 }
 
 export const LIVE_HANDLERS: Pick<Handlers, LiveRoute> = {
+    listManualBrowserTools: swept((_request, ctx) =>
+        ctx.member.role === 'owner' && ctx.permissions.has('browser.watch')
+            ? ok({ items: [DEFAULT_BROWSER] })
+            : fail('forbidden'),
+    ),
+    openManualBrowser: swept(({ body }, ctx) => {
+        if (
+            ctx.member.role !== 'owner' ||
+            !ctx.permissions.has('wallet.manage') ||
+            !ctx.permissions.has('browser.watch')
+        )
+            return fail('forbidden');
+        if (body.browser !== DEFAULT_BROWSER) return notFound('browser tool');
+        if ([...ctx.state.browser.tabs.values()].filter((tab) => tab.kind === 'manual').length >= 8)
+            return fail('browser-busy');
+        const tab: TabRecord = {
+            id: ctx.newId(BrowserTabId, 'tab'),
+            kind: 'manual',
+            browser: body.browser,
+            agentId: null,
+            chatId: null,
+            taskId: null,
+            runId: null,
+            ...newTabDisplay(body.origin),
+            agentState: 'none',
+            controller: null,
+            allowed: new Set(),
+            helpRequestId: null,
+            openedAt: ctx.now(),
+            tick: 0,
+            pointer: null,
+            typed: 0,
+        };
+        ctx.state.browser.tabs.set(tab.id, tab);
+        return openSession(ctx, tab, 'controlling');
+    }),
+    getManualBrowserWallet: swept(({ params }, ctx) => {
+        const session = ownSession(ctx, params.sessionId);
+        if (!session || session.kind !== 'manual') return notFound('browser session');
+        const tab = ctx.state.browser.tabs.get(session.tabId);
+        if (session.status === 'ended' || !tab) return fail('browser-session-ended');
+        const origin = visibleOrigin(tab);
+        return ok({
+            origin,
+            accounts: [...ctx.state.wallet.records.values()]
+                .filter((record) => record.origin === origin)
+                .slice(0, 100)
+                .map((record) => ({ id: record.id, account: record.username ?? record.label })),
+            offer: null,
+        });
+    }),
+    actManualBrowserWallet: swept(({ params, body }, ctx) => {
+        const session = ownSession(ctx, params.sessionId);
+        if (!session || session.kind !== 'manual') return notFound('browser session');
+        const tab = ctx.state.browser.tabs.get(session.tabId);
+        if (session.status === 'ended' || !tab) return fail('browser-session-ended');
+        const origin = visibleOrigin(tab);
+        if (
+            body.kind !== 'fill' ||
+            body.origin !== origin ||
+            ctx.state.wallet.records.get(body.recordId)?.origin !== origin
+        )
+            return fail('browser-origin-refused');
+        return ok({
+            origin,
+            accounts: [...ctx.state.wallet.records.values()]
+                .filter((record) => record.origin === origin)
+                .slice(0, 100)
+                .map((record) => ({ id: record.id, account: record.username ?? record.label })),
+            offer: null,
+        });
+    }),
     // Live audio stays reserved: even a core told to advertise it has nothing to open.
     openLiveAudioSession: () => fail('capability-not-supported'),
     openBrowserSignIn: swept(({ body }, ctx) => {
@@ -646,6 +737,8 @@ export const LIVE_HANDLERS: Pick<Handlers, LiveRoute> = {
     }),
     getBrowserSession: swept(({ params }, ctx) => {
         const session = ownSession(ctx, params.sessionId);
+        if (session?.kind === 'manual' && !session.attached && session.status === 'open')
+            session.attachBy = at(time(ctx.now()) + LIVE_SESSION_ATTACH_MS);
         return session ? viewOwn(ctx, session) : notFound('browser session');
     }),
     takeBrowserControl: swept(({ params }, ctx) => {
@@ -666,7 +759,7 @@ export const LIVE_HANDLERS: Pick<Handlers, LiveRoute> = {
         const tab = ctx.state.browser.tabs.get(session.tabId);
         if (session.status === 'ended' || !tab) return fail('browser-session-ended');
         if (tab.controller !== session.id) return viewOwn(ctx, session);
-        if (tab.kind === 'sign-in') {
+        if (tab.kind !== 'agent-tab') {
             if (tab.walletOrigin && visibleOrigin(tab) !== tab.walletOrigin) return fail('wallet-sign-in-incomplete');
             endSession(ctx, session, 'ended', ctx.member.id);
             return viewOwn(ctx, session);

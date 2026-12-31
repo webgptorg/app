@@ -147,9 +147,9 @@ describe('agents list', { timeout: TIMEOUT_MS }, () => {
         const { user, router } = await renderList('/agents', engine);
         await user.click(screen.getByRole('button', { name: 'Filter' }));
         await user.click(within(screen.getByRole('dialog')).getByRole('option', { name: 'Origin' }));
-        await user.click(within(screen.getByRole('dialog')).getByRole('option', { name: 'Built-in' }));
+        await user.click(within(screen.getByRole('dialog')).getByRole('option', { name: 'Core Agents' }));
         await waitFor(() => {
-            expect(router.state.location.search).toEqual({ origin: 'built-in' });
+            expect(router.state.location.search).toEqual({ origin: 'core' });
         });
         await waitFor(() => {
             expect(within(table()).queryByRole('link', { name: 'Agent 001' })).toBeNull();
@@ -345,7 +345,8 @@ describe('agents list permissions', { timeout: TIMEOUT_MS }, () => {
             .getAllByRole('rowheader')
             .concat(within(table()).queryAllByRole('cell'))
             .map((cell) => cell.textContent);
-        expect(groups.some((text) => text.startsWith('Built-in'))).toBe(true);
+        expect(groups.some((text) => text.startsWith('Built-in Agents'))).toBe(true);
+        expect(groups.some((text) => text.startsWith('Core Agents'))).toBe(true);
         expect(within(table()).getByText('Knows Promptbook and this engine, and sets up new projects.')).toBeDefined();
         // Creation is core; visibility still requires agent-management@1.
         expect(screen.queryByRole('columnheader', { name: 'Visibility' })).toBeNull();

@@ -6,9 +6,11 @@ import { AGENT_VIEWS } from './agent-view';
 
 export const DEFAULT_AGENT_SORT = '-updatedAt';
 
-/** The member's own agents, or the engine's (core and system), which the list groups as "Built-in". */
-export const AGENT_LIST_ORIGINS = ['own', 'built-in'] as const;
+/** The three domain types; translate to the versioned origin values at the API boundary. */
+export const AGENT_LIST_ORIGINS = ['specialist', 'core', 'built-in-agent'] as const;
 export type AgentListOrigin = (typeof AGENT_LIST_ORIGINS)[number];
+/** Legacy shared links used built-in to mean both core and built-in agents. */
+export type AgentOriginFilter = AgentListOrigin | 'built-in';
 
 /** Seven today (six core roles and Expert); room for a few more before the group would need paging. */
 const BUILT_IN_LIMIT = DEFAULT_PAGE_LIMIT;
@@ -21,7 +23,13 @@ export const AgentListSearch = z.object({
     q: z.string().trim().min(1).max(256).optional().catch(undefined),
     status: AgentRunState.optional().catch(undefined),
     visibility: AgentVisibility.optional().catch(undefined),
-    origin: z.enum(AGENT_LIST_ORIGINS).optional().catch(undefined),
+    origin: z.preprocess(
+        (value) => (value === 'own' ? 'specialist' : value),
+        z
+            .enum([...AGENT_LIST_ORIGINS, 'built-in'])
+            .optional()
+            .catch(undefined),
+    ),
     folderId: FolderId.optional().catch(undefined),
     sort: z.enum(AGENT_SORTS).default(DEFAULT_AGENT_SORT).catch(DEFAULT_AGENT_SORT),
     cursor: z
@@ -67,14 +75,18 @@ export function agentListParams(search: AgentListSearch): AgentListParams {
 
 /** The built-in group under them: the same filters and order, one short page. */
 export function builtInAgentParams(search: AgentListSearch): AgentListParams {
-    return { origin: 'core,system', ...filterParams(search), limit: BUILT_IN_LIMIT };
+    return {
+        origin: search.origin === 'core' ? 'core' : search.origin === 'built-in-agent' ? 'system' : 'core,system',
+        ...filterParams(search),
+        limit: BUILT_IN_LIMIT,
+    };
 }
 
 /** Which groups the table shows: built-in agents ride along on the first page only, since they are never paged. */
 export function agentListGroups(search: AgentListSearch): { readonly own: boolean; readonly builtIn: boolean } {
     return {
-        own: search.origin !== 'built-in',
-        builtIn: search.origin !== 'own' && search.cursor === undefined,
+        own: search.origin === undefined || search.origin === 'specialist',
+        builtIn: search.origin !== 'specialist' && search.cursor === undefined,
     };
 }
 

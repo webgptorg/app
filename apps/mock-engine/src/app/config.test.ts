@@ -672,6 +672,9 @@ describe('parseIdentityConfig', () => {
                 }),
             ).toMatchObject({ capabilities: ['runs', 'files'], simulation: { mode: 'paused', speed: 60.5 } });
             expect(parseMockEngineConfig({ ...BASE, MOCK_CAPABILITIES: 'none' }).capabilities).toEqual([]);
+            expect(parseMockEngineConfig({ ...BASE, MOCK_CAPABILITIES: 'decision-autonomy' }).capabilities).toEqual([
+                'decision-autonomy',
+            ]);
         });
 
         it.each([

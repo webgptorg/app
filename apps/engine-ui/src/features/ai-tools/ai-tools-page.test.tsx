@@ -17,7 +17,7 @@ function renderPage(options: Parameters<typeof createSecurityEngine>[0] = {}, pa
 
 const row = async (name: string) => (await screen.findByText(name, { selector: 'span' })).closest('li') as HTMLElement;
 
-describe('AI tools', { timeout: TIMEOUT_MS }, () => {
+describe('Harnesses', { timeout: TIMEOUT_MS }, () => {
     it('lists each tool with its status, how it signs in and when it was checked', async () => {
         const { container } = renderPage();
         const claude = await row('Claude Code');
@@ -55,7 +55,7 @@ describe('AI tools', { timeout: TIMEOUT_MS }, () => {
         const { user, container } = renderPage();
         expect(await row('Claude Code')).toBeDefined();
         expect(screen.queryByText('OpenCode')).toBeNull();
-        await user.click(screen.getByRole('button', { name: 'Add AI tool' }));
+        await user.click(screen.getByRole('button', { name: 'Add harness' }));
         const opencode = await row('OpenCode');
         expect(within(opencode).getByText('Not configured')).toBeDefined();
         expect(within(opencode).queryByRole('button', { name: 'Check now' })).toBeNull();
@@ -82,7 +82,7 @@ describe('AI tools', { timeout: TIMEOUT_MS }, () => {
         first.unmount();
         renderPage({ permissions: OWNER_PERMISSIONS.filter((p) => p !== 'ai-tools.manage') });
         expect(await row('Claude Code')).toBeDefined();
-        expect(screen.queryByRole('button', { name: 'Add AI tool' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Add harness' })).toBeNull();
         expect(screen.queryByText('OpenCode')).toBeNull();
     });
 
@@ -210,9 +210,9 @@ describe('AI tools', { timeout: TIMEOUT_MS }, () => {
         const engine = createSecurityEngine();
         engine.controller.expireAiToolSignIn('claude-code');
         const { user } = renderWithProviders({ path: '/', engineApi: engine.client });
-        expect(await screen.findByText('1 AI tool needs signing in')).toBeDefined();
+        expect(await screen.findByText('1 harness needs signing in')).toBeDefined();
         await user.click(screen.getByRole('link', { name: 'Review' }));
-        expect(await screen.findByRole('heading', { level: 1, name: 'AI tools' })).toBeDefined();
+        expect(await screen.findByRole('heading', { level: 1, name: 'Harnesses' })).toBeDefined();
     });
 
     it('shows operational failures on Home, updates the reason, then clears a recovered tool', async () => {
@@ -221,7 +221,7 @@ describe('AI tools', { timeout: TIMEOUT_MS }, () => {
         engine.controller.failAiToolCheck(codex, { code: 'check-failed', message: 'A check failed.' });
         await engine.client.aiTools.check(codex, AbortSignal.timeout(1000));
         renderWithProviders({ path: '/', engineApi: engine.client });
-        expect(await screen.findByText('1 AI tool needs attention')).toBeDefined();
+        expect(await screen.findByText('1 harness needs attention')).toBeDefined();
         expect(await screen.findByText(/OpenAI Codex:.*check failed/i)).toBeDefined();
         engine.controller.failAiToolCheck(codex, { code: 'quota-exceeded', message: 'Quota.' });
         await engine.client.aiTools.check(codex, AbortSignal.timeout(1000));
@@ -229,7 +229,7 @@ describe('AI tools', { timeout: TIMEOUT_MS }, () => {
         engine.controller.failAiToolCheck(codex, null);
         await engine.client.aiTools.check(codex, AbortSignal.timeout(1000));
         await waitFor(() => {
-            expect(screen.queryByText('1 AI tool needs attention')).toBeNull();
+            expect(screen.queryByText('1 harness needs attention')).toBeNull();
         });
     });
 
@@ -273,18 +273,18 @@ describe('AI tools', { timeout: TIMEOUT_MS }, () => {
     });
 });
 
-describe('named AI tools', { timeout: TIMEOUT_MS }, () => {
+describe('named Harnesses', { timeout: TIMEOUT_MS }, () => {
     it('can add a separate connection for an existing provider without reopening onboarding', async () => {
         const { user, engine } = renderPage({
             capabilities: [...DEFAULT_CAPABILITIES, KNOWN_CAPABILITIES.aiToolManagement],
         });
         await screen.findByText('claude-code');
-        await user.click(screen.getByRole('button', { name: 'Add AI tool' }));
-        const add = await screen.findByRole('dialog', { name: 'Add AI tool' });
+        await user.click(screen.getByRole('button', { name: 'Add harness' }));
+        const add = await screen.findByRole('dialog', { name: 'Add harness' });
         await user.selectOptions(within(add).getByRole('combobox'), 'claude-code');
         await user.clear(within(add).getByRole('textbox'));
         await user.type(within(add).getByRole('textbox'), 'backup-claude');
-        await user.click(within(add).getByRole('button', { name: 'Add AI tool' }));
+        await user.click(within(add).getByRole('button', { name: 'Add harness' }));
         await screen.findByRole('dialog', { name: 'Sign in to Claude Code' });
         const result = await engine.client.aiTools.inventory(new AbortController().signal);
         expect(result.kind).toBe('ok');
@@ -295,7 +295,7 @@ describe('named AI tools', { timeout: TIMEOUT_MS }, () => {
     });
 });
 
-describe('managing named AI tools', { timeout: TIMEOUT_MS }, () => {
+describe('managing named Harnesses', { timeout: TIMEOUT_MS }, () => {
     const MANAGED = { capabilities: [...DEFAULT_CAPABILITIES, KNOWN_CAPABILITIES.aiToolManagement] };
 
     const names = async (engine: ReturnType<typeof createSecurityEngine>) => {
@@ -410,13 +410,13 @@ describe('managing named AI tools', { timeout: TIMEOUT_MS }, () => {
         await waitFor(async () => {
             expect(within(await row('OpenAI Codex')).getByText('Needs sign-in')).toBeDefined();
         });
-        await user.click(screen.getByRole('button', { name: 'Add AI tool' }));
-        const add = await screen.findByRole('dialog', { name: 'Add AI tool' });
+        await user.click(screen.getByRole('button', { name: 'Add harness' }));
+        const add = await screen.findByRole('dialog', { name: 'Add harness' });
         await user.selectOptions(within(add).getByRole('combobox'), 'codex');
         expect(within(add).getByRole('textbox')).toHaveProperty('value', 'codex-2');
         await user.keyboard('{Escape}');
         await waitFor(() => {
-            expect(screen.queryByRole('dialog', { name: 'Add AI tool' })).toBeNull();
+            expect(screen.queryByRole('dialog', { name: 'Add harness' })).toBeNull();
         });
     });
 
@@ -424,7 +424,7 @@ describe('managing named AI tools', { timeout: TIMEOUT_MS }, () => {
         renderPage({ ...MANAGED, permissions: OWNER_PERMISSIONS.filter((p) => p !== 'ai-tools.manage') });
         expect(await row('Claude Code')).toBeDefined();
         expect(screen.getByText('claude-code')).toBeDefined();
-        expect(screen.queryByRole('button', { name: 'Add AI tool' })).toBeNull();
+        expect(screen.queryByRole('button', { name: 'Add harness' })).toBeNull();
         expect(screen.queryByRole('button', { name: 'More actions for Claude Code' })).toBeNull();
     });
 });

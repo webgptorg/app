@@ -160,7 +160,7 @@ export function WalletImportDialog({
             {editable ? (
                 <Field label={m.wallet_import_file()} labelHidden error={error} hint={m.wallet_import_formats()}>
                     {(control) => (
-                        <div className="flex flex-wrap items-center gap-2 rounded-control border border-(--input-border) px-2 py-1">
+                        <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2 rounded-control border border-(--input-border) px-2 py-1">
                             <input
                                 {...control}
                                 ref={fileInput}
@@ -186,7 +186,7 @@ export function WalletImportDialog({
                                 <Upload aria-hidden className="size-4" />
                                 {m.wallet_import_choose_file()}
                             </Button>
-                            <span role="status" className="min-w-0 text-sm text-text-muted">
+                            <span role="status" className="min-w-0 text-sm wrap-anywhere text-text-muted">
                                 {reading
                                     ? m.wallet_import_reading()
                                     : preview === null

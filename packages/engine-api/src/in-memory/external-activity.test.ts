@@ -45,12 +45,16 @@ const capabilities = [...DEFAULT_CAPABILITIES, KNOWN_CAPABILITIES.externalActivi
 describe('external-activity@1', () => {
     it('validates bounded requests and both kinds of record paths', () => {
         expect(ExternalActivityPath.safeParse(path).success).toBe(true);
+        expect(ExternalActivityPath.safeParse('actions/task/01.book').success).toBe(true);
+        expect(ExternalActivityPath.safeParse('actions/.engine/setup/01.book').success).toBe(true);
         expect(ExternalActivityPath.safeParse('actions/.engine/setup/01.md').success).toBe(true);
         for (const invalid of [
             '../secret.md',
             'actions/../secret.md',
             'actions/.methodology/secret.md',
             'actions/task/../secret.md',
+            'actions/task/../secret.book',
+            'actions/.methodology/secret.book',
             'actions/task\\secret.md',
         ])
             expect(ExternalActivityPath.safeParse(invalid).success).toBe(false);

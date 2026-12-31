@@ -276,7 +276,7 @@ Capabilities `voice-input@1` and `voice-output@1` (2026-11-20, [voice.ts](../../
 
 ## AI tools
 
-Capability `ai-tools@1` (2026-11-24, [ai-tools.ts](../../packages/engine-api/src/capabilities/ai-tools.ts), design and reasons in [ai-tools.md](ai-tools.md)): the project's AI tools (the engine's harnesses), their status, Check now, and signing one in again or with an API key from the browser.
+Capability `ai-tools@1` (2026-11-24, [ai-tools.ts](../../packages/engine-api/src/capabilities/ai-tools.ts), design and reasons in [ai-tools.md](ai-tools.md)): the project's Harnesses (legacy API capability name: AI tools), their status, Check now, and signing one in again or with an API key from the browser.
 
 - `GET /ai-tools` and `GET /ai-tools/{aiToolId}` (`ai-tools.read`): `AiTool { id, name, version, status, auth, signInMethods, checkedAt, checking, problem }`. `status` is `signed-in`, `needs-sign-in`, `error` or `not-installed`; `problem { code, message }` is set exactly when the tool is not `signed-in`, with `code` from `AI_TOOL_PROBLEM_CODES`. `auth` names the method (`account` with the provider's account name, or `api-key`), never the key.
 - `POST /ai-tools/{aiToolId}/check` (`ai-tools.read`): 202 with the tool, `checking` until the real call ends; `ai-tool.changed` follows.
@@ -382,6 +382,13 @@ optional `ownerDisplayNameSuggestion` derived from the verified App account that
 hint for the first owner, not a credential, and carries no email or dashboard user ID. Re-linking never supplies a hint.
 A member can save a display name or dismiss the first-run suggestion. Both operations are scoped to that member in that
 engine and leave roles, permissions, sessions and passkeys untouched.
+
+### Project decisions
+
+`decisions@1` exposes the project's human decisions to its signed engine UI. The platform dashboard and heartbeat do not receive them.
+
+- `GET /api/v1/decisions` needs `chats.read` and returns `{ items, pending }` in the engine's priority order, history included.
+- `POST /api/v1/decisions/mutate` needs `chats.write` and takes the decision's `name`, its current `revision` and a `kind` (`answer`, `comment`, `defer`, `revoke`, `archive`, `reopen`). It returns the updated decision, or `revision-conflict` when the revision is stale.
 
 ### External activity log
 
