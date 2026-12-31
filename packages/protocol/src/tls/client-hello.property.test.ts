@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { parseClientHello } from './client-hello';
 import type { ClientHelloParse } from './client-hello';
@@ -98,16 +98,16 @@ const generatedHello = fc
     });
 
 describe('parseClientHello properties', () => {
-    it('gives the same result fed chunk by chunk as in one go, for every split of every fixture', () => {
-        fc.assert(
+    it('gives the same result fed chunk by chunk as in one go, for every split of every fixture', async () => {
+        await fc.assert(
             fc.property(fixture, fc.array(fc.nat(), { maxLength: 12 }), ({ bytes, expected }, cuts) => {
                 expect(feed(bytes, cuts, limits.maxBytes)).toEqual(expected);
             }),
         );
     });
 
-    it('gives the same verdict for random bytes split into random chunks as in one go', () => {
-        fc.assert(
+    it('gives the same verdict for random bytes split into random chunks as in one go', async () => {
+        await fc.assert(
             fc.property(
                 fc.oneof(
                     fc.uint8Array({ maxLength: 4096 }),
@@ -126,8 +126,8 @@ describe('parseClientHello properties', () => {
         );
     });
 
-    it('reaches the one-shot verdict on a generated multi-record ClientHello within maxChunks, and too-fragmented beyond', () => {
-        fc.assert(
+    it('reaches the one-shot verdict on a generated multi-record ClientHello within maxChunks, and too-fragmented beyond', async () => {
+        await fc.assert(
             fc.property(
                 generatedHello,
                 fc.array(fc.nat(), { maxLength: 24 }),
@@ -147,11 +147,11 @@ describe('parseClientHello properties', () => {
         );
     });
 
-    it('applies maxHelloBytes to the handshake across records, fed in any chunks', () => {
+    it('applies maxHelloBytes to the handshake across records, fed in any chunks', async () => {
         const maxHelloBytes = 32 * 1024;
         // Room for every record header, so only maxHelloBytes decides.
         const roomy = { maxBytes: 64 * 1024, maxHelloBytes };
-        fc.assert(
+        await fc.assert(
             fc.property(
                 fc.integer({ min: 30_000, max: 34_000 }),
                 fc.array(fc.integer({ min: 1, max: 4096 }), { maxLength: 4 }),
@@ -179,16 +179,16 @@ describe('parseClientHello properties', () => {
         }
     });
 
-    it('never throws on arbitrary bytes up to 20 KiB', () => {
-        fc.assert(
+    it('never throws on arbitrary bytes up to 20 KiB', async () => {
+        await fc.assert(
             fc.property(fc.uint8Array({ maxLength: 20 * 1024 }), (bytes) => {
                 expectWellFormed(parseClientHello(bytes, limits));
             }),
         );
     });
 
-    it('never throws on arbitrary bytes behind a valid record and handshake header', () => {
-        fc.assert(
+    it('never throws on arbitrary bytes behind a valid record and handshake header', async () => {
+        await fc.assert(
             fc.property(fc.uint8Array({ maxLength: 4096 }), fc.nat({ max: 8192 }), (body, declared) => {
                 const bytes = record(concat(u8(1), u24(declared), body));
                 expectWellFormed(parseClientHello(bytes, limits));
@@ -196,8 +196,8 @@ describe('parseClientHello properties', () => {
         );
     });
 
-    it('never throws on random byte flips of valid fixtures, in one go or chunk by chunk', () => {
-        fc.assert(
+    it('never throws on random byte flips of valid fixtures, in one go or chunk by chunk', async () => {
+        await fc.assert(
             fc.property(fixture, byteFlips, fc.array(fc.nat(), { maxLength: 6 }), ({ bytes }, flips, cuts) => {
                 const mutated = withFlips(bytes, flips);
                 const whole = parseClientHello(mutated, limits);
@@ -207,8 +207,8 @@ describe('parseClientHello properties', () => {
         );
     });
 
-    it('returns sni with the hostname of a generated valid ClientHello', () => {
-        fc.assert(
+    it('returns sni with the hostname of a generated valid ClientHello', async () => {
+        await fc.assert(
             fc.property(generatedHello, ({ spec, bytes }) => {
                 expect(parseClientHello(bytes, limits)).toEqual({
                     kind: 'sni',
@@ -219,8 +219,8 @@ describe('parseClientHello properties', () => {
         );
     });
 
-    it('parses a ClientHello of exactly maxBytes and returns too-large for any smaller limit', () => {
-        fc.assert(
+    it('parses a ClientHello of exactly maxBytes and returns too-large for any smaller limit', async () => {
+        await fc.assert(
             fc.property(generatedHello, fc.nat(), fc.array(fc.nat(), { maxLength: 6 }), ({ bytes }, shrink, cuts) => {
                 expect(parseClientHello(bytes, { maxBytes: bytes.length }).kind).toBe('sni');
                 const maxBytes = bytes.length - 1 - (shrink % (bytes.length - 1));
@@ -230,8 +230,8 @@ describe('parseClientHello properties', () => {
         );
     });
 
-    it('never returns need-more once maxBytes bytes are present', () => {
-        fc.assert(
+    it('never returns need-more once maxBytes bytes are present', async () => {
+        await fc.assert(
             fc.property(fixture, fc.nat(), byteFlips, ({ bytes }, limit, flips) => {
                 const maxBytes = 1 + (limit % bytes.length);
                 expect(parseClientHello(withFlips(bytes, flips), { maxBytes }).kind).not.toBe('need-more');

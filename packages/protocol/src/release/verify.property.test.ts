@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { encodeBase64Std } from '../base64std';
 import { utf8Encode } from '../bytes';
@@ -75,8 +75,8 @@ const envelopeLike = fc.record({
 });
 
 describe('parsing never throws (property)', () => {
-    it('on arbitrary JSON values', () => {
-        fc.assert(
+    it('on arbitrary JSON values', async () => {
+        await fc.assert(
             fc.property(fc.jsonValue(), (value) => {
                 for (const schema of [DsseEnvelope, SignedRelease, RevocationList, UiBundleManifest]) {
                     expect(() => schema.safeParse(value)).not.toThrow();
@@ -88,8 +88,8 @@ describe('parsing never throws (property)', () => {
         );
     });
 
-    it('on arbitrary payload bytes', () => {
-        fc.assert(
+    it('on arbitrary payload bytes', async () => {
+        await fc.assert(
             fc.property(fc.uint8Array({ maxLength: 512 }), (bytes) => {
                 expect(parseReleaseEntry(Uint8Array.from(bytes))).toBeUndefined();
                 expect(parseRevocationList(Uint8Array.from(bytes))).toBeUndefined();
@@ -101,7 +101,7 @@ describe('parsing never throws (property)', () => {
 describe('verifyRelease never throws (property)', () => {
     it('on arbitrary JSON as release and revocation list', async () => {
         await fc.assert(
-            fc.asyncProperty(fc.jsonValue(), fc.jsonValue(), async (release, list) => {
+            fc.property(fc.jsonValue(), fc.jsonValue(), async (release, list) => {
                 expect(OUTCOMES).toContain((await verify(release, list)).kind);
             }),
             { numRuns: 200 },
@@ -110,7 +110,7 @@ describe('verifyRelease never throws (property)', () => {
 
     it('on envelope-shaped values with arbitrary payloads, key IDs and signatures', async () => {
         await fc.assert(
-            fc.asyncProperty(envelopeLike, envelopeLike, fc.string(), async (envelope, list, provenance) => {
+            fc.property(envelopeLike, envelopeLike, fc.string(), async (envelope, list, provenance) => {
                 const result = await verify({ v: 1, envelope, provenance }, list);
                 expect(OUTCOMES).toContain(result.kind);
                 expect(result.kind).not.toBe('ok');
@@ -121,7 +121,7 @@ describe('verifyRelease never throws (property)', () => {
 
     it('on arbitrary JSON payloads signed by the release key', async () => {
         await fc.assert(
-            fc.asyncProperty(fc.jsonValue(), async (value) => {
+            fc.property(fc.jsonValue(), async (value) => {
                 const payload = utf8Encode(JSON.stringify(value));
                 const envelope = await signDsse(keys.release, RELEASE_PAYLOAD_TYPE, payload);
                 expect(await verify({ v: 1, envelope, provenance: '{}' })).toEqual({ kind: 'invalid-entry' });
@@ -133,7 +133,7 @@ describe('verifyRelease never throws (property)', () => {
     it('on entries with arbitrary field values signed by the release key', async () => {
         const field = fc.oneof(fc.jsonValue(), fc.string(), fc.constant(null));
         await fc.assert(
-            fc.asyncProperty(
+            fc.property(
                 fc.constantFrom('version', 'gitTag', 'commit', 'artifacts', 'kind', 'advisory', 'publishedAt'),
                 field,
                 async (name, value) => {

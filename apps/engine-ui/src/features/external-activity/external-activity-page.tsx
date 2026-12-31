@@ -14,6 +14,7 @@ import { ButtonLink, Link } from '../../app/link';
 import { useAllows } from '../../app/registry/use-visible-features';
 import { m } from '../../paraglide/messages';
 import { Page } from '../shell/page';
+import { LinkedDecisions } from '../decisions/linked-decisions';
 import { externalActionDetailQueryOptions, externalActivityQueryOptions } from './external-activity-queries';
 import { ExternalActivityRows, impactLabel, outcomeLabel, outcomeTone } from './external-activity-rows';
 import { EXTERNAL_ACTIVITY_PAGE_SIZE, externalActivityParams } from './external-activity-search';
@@ -300,6 +301,7 @@ function ActionDetail({ search, path }: { readonly search: ExternalActivitySearc
                             {data.summary.taskName ?? m.external_open_task()}
                         </Link>
                     ) : null}
+                    {data.summary.id ? <LinkedDecisions activity={data.summary.id} /> : null}
                     {data.links.receipt === undefined ? null : (
                         <a
                             className="break-all text-sm underline"

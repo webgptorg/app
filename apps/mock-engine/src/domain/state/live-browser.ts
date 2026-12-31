@@ -5,18 +5,19 @@ import type { InMemoryEngineController } from '@ptbk/engine-api/in-memory';
 import type { Clock } from '../clock';
 
 /**
- * The fake live browser behind `MOCK_LIVE_BROWSER=enabled` (`browser-tab@1`): one agent tab from startup, a sign-in
- * allowlist, and a tick that paces frames and ends sessions on time. Reserved `.example` origins only, so nothing the
- * mock shows can be mistaken for a real site.
+ * The fake live browser behind `MOCK_LIVE_BROWSER=enabled` (`browser-tab@1` and `manual-browser@1`): one agent
+ * tab from startup, a sign-in allowlist, and a tick that paces frames and ends sessions on time. The seeded tab
+ * and sign-in use reserved `.example` origins; manual tabs can model public HTTPS origins but never visit them.
  */
 export const LIVE_BROWSER_TICK_MS = 500;
 export const FAKE_AGENT_TAB_ORIGIN = 'https://shop.example';
 export const LIVE_BROWSER_SIGN_IN_ORIGINS: readonly string[] = ['https://accounts.example'];
 
 export function withLiveBrowser(capabilities: readonly CapabilityRef[]): readonly CapabilityRef[] {
-    const live = capabilities.includes(KNOWN_CAPABILITIES.browserTab)
-        ? capabilities
-        : [...capabilities, KNOWN_CAPABILITIES.browserTab];
+    const live = [KNOWN_CAPABILITIES.browserTab, KNOWN_CAPABILITIES.manualBrowser].reduce<readonly CapabilityRef[]>(
+        (refs, capability) => (refs.includes(capability) ? refs : [...refs, capability]),
+        capabilities,
+    );
     return live.includes(KNOWN_CAPABILITIES.wallet) && !live.includes(KNOWN_CAPABILITIES.walletSignIn)
         ? [...live, KNOWN_CAPABILITIES.walletSignIn]
         : live;

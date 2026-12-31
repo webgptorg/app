@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { EngineVersion } from '../ids';
 import { compareEngineVersions, versionPrecedenceKey } from './version';
@@ -74,8 +74,8 @@ const version = fc
     );
 
 describe('compareEngineVersions (property)', () => {
-    it('is antisymmetric and agrees with versionPrecedenceKey', () => {
-        fc.assert(
+    it('is antisymmetric and agrees with versionPrecedenceKey', async () => {
+        await fc.assert(
             fc.property(version, version, (a, b) => {
                 const order = compareEngineVersions(a, b);
                 expect(compareEngineVersions(b, a)).toBe(-order || 0);
@@ -85,8 +85,8 @@ describe('compareEngineVersions (property)', () => {
         );
     });
 
-    it('is transitive', () => {
-        fc.assert(
+    it('is transitive', async () => {
+        await fc.assert(
             fc.property(version, version, version, (a, b, c) => {
                 if (compareEngineVersions(a, b) <= 0 && compareEngineVersions(b, c) <= 0) {
                     expect(compareEngineVersions(a, c)).toBeLessThanOrEqual(0);

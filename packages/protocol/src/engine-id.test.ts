@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { defaultHostname, deriveEngineId, engineIdFromDefaultHostname } from './engine-id';
 import { EngineId, Hostname } from './ids';
@@ -21,7 +21,7 @@ describe('deriveEngineId', () => {
 
     it('always matches the schema', async () => {
         await fc.assert(
-            fc.asyncProperty(fc.uint8Array({ minLength: 32, maxLength: 32 }), async (key) => {
+            fc.property(fc.uint8Array({ minLength: 32, maxLength: 32 }), async (key) => {
                 expect(EngineId.safeParse(await deriveEngineId(key)).success).toBe(true);
             }),
         );

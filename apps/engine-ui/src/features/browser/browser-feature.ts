@@ -1,3 +1,7 @@
+import { KNOWN_CAPABILITIES } from '@ptbk/engine-api';
+import { Globe } from 'lucide-react';
+
+import { m } from '../../paraglide/messages';
 import { defineFeature } from '../../app/registry/feature';
 import { WATCH_REQUIREMENT } from './browser-queries';
 import { useBrowserEventSync } from './use-browser-event-sync';
@@ -11,4 +15,15 @@ export const browserFeature = defineFeature({
     id: 'browser',
     requires: WATCH_REQUIREMENT,
     eventSync: { useEventSync: useBrowserEventSync },
+});
+
+/** Project browser, independent of any chat or task. Older engines keep their existing viewers only. */
+export const manualBrowserFeature = defineFeature({
+    id: 'manual-browser',
+    requires: {
+        capability: KNOWN_CAPABILITIES.manualBrowser,
+        permission: 'wallet.manage',
+        anyPermission: ['browser.control'],
+    },
+    nav: { group: 'work', order: 45, label: m.nav_browser, icon: Globe, to: '/browser' },
 });

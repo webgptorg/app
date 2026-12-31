@@ -5,13 +5,18 @@ import { createFakeClock } from '../../testing/fake-clock';
 import { LIVE_BROWSER_TICK_MS, startLiveBrowserTicks, withLiveBrowser } from './live-browser';
 
 describe('withLiveBrowser', () => {
-    it('adds browser-tab@1 once', () => {
-        const { tasks, browserTab } = KNOWN_CAPABILITIES;
-        expect(withLiveBrowser([tasks])).toEqual([tasks, browserTab]);
-        expect(withLiveBrowser([tasks, browserTab])).toEqual([tasks, browserTab]);
+    it('adds both browser capabilities once', () => {
+        const { tasks, browserTab, manualBrowser } = KNOWN_CAPABILITIES;
+        expect(withLiveBrowser([tasks])).toEqual([tasks, browserTab, manualBrowser]);
+        expect(withLiveBrowser([tasks, browserTab])).toEqual([tasks, browserTab, manualBrowser]);
         const { wallet, walletSignIn } = KNOWN_CAPABILITIES;
-        expect(withLiveBrowser([wallet])).toEqual([wallet, browserTab, walletSignIn]);
-        expect(withLiveBrowser([wallet, browserTab, walletSignIn])).toEqual([wallet, browserTab, walletSignIn]);
+        expect(withLiveBrowser([wallet])).toEqual([wallet, browserTab, manualBrowser, walletSignIn]);
+        expect(withLiveBrowser([wallet, browserTab, manualBrowser, walletSignIn])).toEqual([
+            wallet,
+            browserTab,
+            manualBrowser,
+            walletSignIn,
+        ]);
     });
 });
 

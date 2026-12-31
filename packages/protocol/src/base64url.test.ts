@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { decodeBase64Url, encodeBase64Url } from './base64url';
 import { utf8Encode } from './bytes';
@@ -49,8 +49,8 @@ describe('base64url', () => {
         expect(decodeBase64Url(text)).toEqual({ kind: 'invalid' });
     });
 
-    it('round-trips arbitrary bytes', () => {
-        fc.assert(
+    it('round-trips arbitrary bytes', async () => {
+        await fc.assert(
             fc.property(fc.uint8Array({ maxLength: 256 }), (bytes) => {
                 const result = decodeBase64Url(encodeBase64Url(bytes));
                 expect(result.kind === 'ok' && [...result.bytes]).toEqual([...bytes]);
@@ -58,20 +58,20 @@ describe('base64url', () => {
         );
     });
 
-    it('never throws on arbitrary strings', () => {
-        fc.assert(
+    it('never throws on arbitrary strings', async () => {
+        await fc.assert(
             fc.property(fc.string({ unit: 'binary', maxLength: 64 }), (text) => {
                 expect(['ok', 'invalid']).toContain(decodeBase64Url(text).kind);
             }),
         );
     });
 
-    it('accepts exactly one encoding per byte string', () => {
+    it('accepts exactly one encoding per byte string', async () => {
         const nearlyBase64 = fc.string({
             unit: fc.constantFrom(...Array.from(ALPHABET), '=', '+', '/', ' ', '\n'),
             maxLength: 24,
         });
-        fc.assert(
+        await fc.assert(
             fc.property(nearlyBase64, (text) => {
                 const result = decodeBase64Url(text);
                 if (result.kind === 'ok') expect(encodeBase64Url(result.bytes)).toBe(text);
@@ -80,7 +80,7 @@ describe('base64url', () => {
         );
     });
 
-    it('rejects every non-canonical variant of a valid encoding', () => {
+    it('rejects every non-canonical variant of a valid encoding', async () => {
         const variants = (encoded: string): string[] => {
             const result = [`${encoded}=`, `${encoded}==`, ` ${encoded}`, `${encoded}\n`];
             for (let index = 0; index < encoded.length; index++) {
@@ -97,7 +97,7 @@ describe('base64url', () => {
             }
             return result;
         };
-        fc.assert(
+        await fc.assert(
             fc.property(fc.uint8Array({ maxLength: 64 }), (bytes) => {
                 const encoded = encodeBase64Url(bytes);
                 for (const variant of variants(encoded)) {

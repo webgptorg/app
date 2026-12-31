@@ -16,7 +16,7 @@ import { m } from '../../paraglide/messages';
 import { OnboardingActivityList } from '../onboarding/onboarding-activity';
 import { PromptForm } from '../onboarding/prompt-form';
 import type { PromptAnswer } from '../onboarding/prompt-form';
-import { AI_TOOLS_POLL_MS, aiToolKeys, isSignInSettling } from './ai-tools-queries';
+import { HARNESS_TOOLS_POLL_MS, harnessToolKeys, isSignInSettling } from './ai-tools-queries';
 
 const REQUEST_TIMEOUT_MS = 30_000;
 
@@ -51,7 +51,7 @@ function problemCode(error: unknown): string | null {
  * Signs one tool in again, in the engine's own steps: the provider's sign-in or an API key, with onboarding's forms, so
  * the owner sees exactly what setup showed. Closing an unfinished sign-in abandons it; the tool keeps what it had.
  */
-export function AiToolSignInDialog({
+export function HarnessToolSignInDialog({
     tool,
     method,
     onClose,
@@ -72,7 +72,7 @@ export function AiToolSignInDialog({
         mutationFn: async () =>
             unwrap(await engineApi.aiTools.startSignIn(tool.id, { method }, AbortSignal.timeout(REQUEST_TIMEOUT_MS))),
         onSuccess: (started) => {
-            queryClient.setQueryData(aiToolKeys.signIn(started.id), started);
+            queryClient.setQueryData(harnessToolKeys.signIn(started.id), started);
             setGone(false);
             setSignInId(started.id);
         },
@@ -88,13 +88,13 @@ export function AiToolSignInDialog({
     }, [begin]);
 
     const current = useQuery({
-        queryKey: aiToolKeys.signIn(signInId ?? 'none'),
+        queryKey: harnessToolKeys.signIn(signInId ?? 'none'),
         queryFn: async ({ signal }) => {
             if (signInId === null) throw new Error('no sign-in yet');
             return unwrap(await engineApi.aiTools.getSignIn(tool.id, signInId, signal));
         },
         enabled: signInId !== null && !gone,
-        refetchInterval: (query) => (isSignInSettling(query.state.data) ? AI_TOOLS_POLL_MS : false),
+        refetchInterval: (query) => (isSignInSettling(query.state.data) ? HARNESS_TOOLS_POLL_MS : false),
         retry: false,
     });
     const signIn: ReadAiToolSignIn | undefined = current.data;
@@ -117,7 +117,7 @@ export function AiToolSignInDialog({
             setFailed(false);
         },
         onSuccess: (next) => {
-            queryClient.setQueryData(aiToolKeys.signIn(next.id), next);
+            queryClient.setQueryData(harnessToolKeys.signIn(next.id), next);
         },
         onError: (error) => {
             const code = problemCode(error);
@@ -131,7 +131,7 @@ export function AiToolSignInDialog({
     useEffect(() => {
         if (signIn?.status !== 'completed' || finished.current) return;
         finished.current = true;
-        void queryClient.invalidateQueries({ queryKey: aiToolKeys.list() });
+        void queryClient.invalidateQueries({ queryKey: harnessToolKeys.list() });
         toast.show({ tone: 'success', title: m.ai_tools_signed_in({ name: tool.name }) });
         onClose();
     }, [signIn?.status, queryClient, toast, tool.name, onClose]);

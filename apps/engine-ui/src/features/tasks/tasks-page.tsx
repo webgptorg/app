@@ -123,7 +123,9 @@ function TaskTitle({ task }: { readonly task: ReadTask }) {
                     </span>
                 ) : null}
                 {task.kind === 'engine' ? <Badge>{m.task_kind_engine()}</Badge> : null}
-                {task.kind !== 'engine' && task.purpose === 'system' ? <Badge>{m.task_purpose_system()}</Badge> : null}
+                {task.kind !== 'engine' && task.purpose === 'system' ? (
+                    <Badge>{m.task_purpose_operational()}</Badge>
+                ) : null}
             </span>
             {reason === null ? null : (
                 <span title={reason} className="line-clamp-1 text-xs break-words text-text-muted">

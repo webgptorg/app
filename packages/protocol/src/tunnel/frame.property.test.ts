@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { MAX_FRAME_PAYLOAD_BYTES } from './constants';
 import { CLOSE_CODE, FrameType, MAX_WINDOW_INCREMENT, StreamId, decodeFrame, encodeFrame } from './frame';
@@ -74,8 +74,8 @@ function expectWellFormed(result: FrameDecode): void {
 }
 
 describe('frame codec properties', () => {
-    it('decodeFrame(encodeFrame(f)) equals f', () => {
-        fc.assert(
+    it('decodeFrame(encodeFrame(f)) equals f', async () => {
+        await fc.assert(
             fc.property(frame, (f) => {
                 expect(decodeFrame(encodeFrame(f))).toEqual({ kind: 'frame', frame: f });
             }),
@@ -83,8 +83,8 @@ describe('frame codec properties', () => {
         );
     });
 
-    it('never throws on arbitrary bytes up to 128 KiB', () => {
-        fc.assert(
+    it('never throws on arbitrary bytes up to 128 KiB', async () => {
+        await fc.assert(
             fc.property(fc.oneof(bytes(0, 64), bytes(0, 128 * 1024)), (input) => {
                 expectWellFormed(decodeFrame(input));
             }),
@@ -92,8 +92,8 @@ describe('frame codec properties', () => {
         );
     });
 
-    it('never throws on mutations of valid frames', () => {
-        fc.assert(
+    it('never throws on mutations of valid frames', async () => {
+        await fc.assert(
             fc.property(frame, fc.array(fc.tuple(fc.nat(), fc.integer({ min: 0, max: 255 }))), (f, edits) => {
                 const encoded = encodeFrame(f);
                 for (const [at, value] of edits) encoded[at % encoded.length] = value;
@@ -103,8 +103,8 @@ describe('frame codec properties', () => {
         );
     });
 
-    it('rejects every frame whose payload exceeds MAX_FRAME_PAYLOAD_BYTES, whatever its header', () => {
-        fc.assert(
+    it('rejects every frame whose payload exceeds MAX_FRAME_PAYLOAD_BYTES, whatever its header', async () => {
+        await fc.assert(
             fc.property(
                 fc.integer({ min: 0, max: 255 }),
                 fc.integer({ min: 0, max: 0xffff_ffff }),
@@ -122,14 +122,14 @@ describe('frame codec properties', () => {
 
     // One frame per WebSocket message, so the message length is the frame length: a DATA frame cut by a byte is a
     // shorter DATA frame (decided 2026-10-20); everything else becomes invalid.
-    it('cutting the last byte off a header, OPEN, CLOSE, WINDOW or 1-byte DATA frame gives invalid', () => {
+    it('cutting the last byte off a header, OPEN, CLOSE, WINDOW or 1-byte DATA frame gives invalid', async () => {
         const fixedLength = fc.oneof(
             openFrame,
             closeFrame,
             windowFrame,
             fc.record({ type: fc.constant(FrameType.DATA), streamId, payload: bytes(1, 1) }),
         );
-        fc.assert(
+        await fc.assert(
             fc.property(fixedLength, (f) => {
                 const encoded = encodeFrame(f);
                 expect(decodeFrame(encoded.subarray(0, encoded.length - 1)).kind).toBe('invalid');
@@ -141,8 +141,8 @@ describe('frame codec properties', () => {
         );
     });
 
-    it('cutting the last byte off a DATA frame with 2 or more payload bytes gives the shorter DATA frame', () => {
-        fc.assert(
+    it('cutting the last byte off a DATA frame with 2 or more payload bytes gives the shorter DATA frame', async () => {
+        await fc.assert(
             fc.property(streamId, bytes(2, 512), (id, payload) => {
                 const encoded = encodeFrame({ type: FrameType.DATA, streamId: id, payload });
                 expect(decodeFrame(encoded.subarray(0, encoded.length - 1))).toEqual({

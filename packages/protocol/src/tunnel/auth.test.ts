@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { decodeBase64Url, encodeBase64Url } from '../base64url';
 import type { Bytes } from '../bytes';
@@ -255,10 +255,10 @@ describe('tunnelAuthInput list encoding', () => {
         expect(input.subarray(offset + 4, offset + 36)).toEqual(nonce);
     });
 
-    it('is identical for lists given in any order', () => {
+    it('is identical for lists given in any order', async () => {
         const versions = fc.uniqueArray(fc.integer({ min: 1, max: 65_535 }), { minLength: 1, maxLength: 8 });
         const names = fc.uniqueArray(fc.stringMatching(/^[a-z0-9-]{1,32}$/), { maxLength: 32 });
-        fc.assert(
+        await fc.assert(
             fc.property(versions, names, versions, names, fc.nat(), (rv, rf, ev, ef, seed) => {
                 const shuffle = <T>(list: readonly T[]): T[] =>
                     list

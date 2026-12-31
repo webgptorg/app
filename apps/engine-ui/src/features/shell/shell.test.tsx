@@ -2,7 +2,7 @@ import { KNOWN_CAPABILITIES, SIGN_IN_PATH, SIGN_OUT_PATH } from '@ptbk/engine-ap
 import type { Permission } from '@ptbk/engine-api';
 import { deriveEngineFingerprint } from '@ptbk/protocol';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { FEATURES } from '../../app/features';
 import { defineFeature } from '../../app/registry/feature';
@@ -287,6 +287,32 @@ describe('app shell', () => {
 
         expect(await screen.findByText('Could not sign out. Check your connection and try again.')).toBeDefined();
         expect(location.assign).not.toHaveBeenCalled();
+    });
+
+    it('shows the project Browser in the mobile Work navigation even without enabled browser profiles', async () => {
+        const media = createFakeMatchMedia({ [NARROW_QUERY]: true });
+        const engineApi = createTestEngineApi({
+            capabilities: [
+                KNOWN_CAPABILITIES.tasks,
+                KNOWN_CAPABILITIES.decisions,
+                KNOWN_CAPABILITIES.externalActivity,
+                KNOWN_CAPABILITIES.manualBrowser,
+            ],
+        });
+        vi.spyOn(engineApi.browser, 'manualTools').mockResolvedValue({ kind: 'ok', data: { items: [] } });
+        const { user } = renderWithProviders({ path: '/settings', media, engineApi });
+        await user.click(await screen.findByRole('button', { name: 'Open navigation' }));
+        const drawer = await screen.findByRole('dialog', { name: 'Menu' });
+        const links = within(drawer)
+            .getAllByRole('link')
+            .map((link) => link.textContent);
+        const activity = links.indexOf('External Activity');
+        expect(activity).toBeGreaterThan(links.indexOf('Decisions'));
+        expect(links[activity + 1]).toBe('Browser');
+        await user.click(within(drawer).getByRole('link', { name: 'Browser' }));
+        expect(await screen.findByRole('heading', { level: 1, name: 'Browser' })).toBeDefined();
+        expect(await screen.findByText('No enabled browser profiles are available.')).toBeDefined();
+        expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Open tab' }).disabled).toBe(true);
     });
 
     it('opens the navigation as a drawer below 768 px and returns focus on close', async () => {

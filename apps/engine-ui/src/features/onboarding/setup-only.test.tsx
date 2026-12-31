@@ -125,7 +125,7 @@ describe('an engine that is only being set up', { timeout: TIMEOUT_MS }, () => {
         );
         expect(screen.getByText(/Můžete pokračovat i bez popisu a příloh/)).toBeDefined();
         await user.click(screen.getByRole('button', { name: 'Pokračovat' }));
-        expect(await screen.findByRole('heading', { level: 1, name: 'AI nástroje' })).toBeDefined();
+        expect(await screen.findByRole('heading', { level: 1, name: 'Harnessy' })).toBeDefined();
     });
 
     it('keeps the whole app around a setup the owner may skip', async () => {

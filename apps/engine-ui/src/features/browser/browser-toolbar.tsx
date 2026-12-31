@@ -1,4 +1,8 @@
-import { LIVE_NAVIGATION_CHANNEL_VERSION, MAX_LIVE_NAVIGATION_URL_LENGTH } from '@ptbk/engine-api';
+import {
+    isManualBrowserOrigin,
+    LIVE_NAVIGATION_CHANNEL_VERSION,
+    MAX_LIVE_NAVIGATION_URL_LENGTH,
+} from '@ptbk/engine-api';
 import type { LiveNavigationCommand } from '@ptbk/engine-api';
 import { IconButton } from '@ptbk/ui';
 import { ArrowLeft, ArrowRight, Globe, RefreshCw } from 'lucide-react';
@@ -98,7 +102,7 @@ export function BrowserToolbar({ session, view }: { readonly session: LiveSessio
                     event.preventDefault();
                     if (!editable) return;
                     const url = browserAddress(displayed);
-                    if (url === null) {
+                    if (url === null || (view.session.kind === 'manual' && !isManualBrowserOrigin(url.origin))) {
                         setDraft({ origin: actualOrigin, value: displayed, invalid: true });
                         return;
                     }

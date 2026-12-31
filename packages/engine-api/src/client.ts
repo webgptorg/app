@@ -258,6 +258,17 @@ export interface EngineApiClient {
      * input flow over the session's channel (`LIVE_CHANNEL_PATH`), a WebSocket the client opens itself.
      */
     readonly browser: {
+        manualTools(signal: AbortSignal): Result<'listManualBrowserTools'>;
+        openManual(body: Body<'openManualBrowser'>, signal: AbortSignal): Result<'openManualBrowser'>;
+        manualWallet(
+            sessionId: Param<'getManualBrowserWallet', 'sessionId'>,
+            signal: AbortSignal,
+        ): Result<'getManualBrowserWallet'>;
+        actManualWallet(
+            sessionId: Param<'actManualBrowserWallet', 'sessionId'>,
+            body: Body<'actManualBrowserWallet'>,
+            signal: AbortSignal,
+        ): Result<'actManualBrowserWallet'>;
         openSignIn(body: Body<'openBrowserSignIn'>, signal: AbortSignal): Result<'openBrowserSignIn'>;
         listTabs(query: Query<'listBrowserTabs'>, signal: AbortSignal): Result<'listBrowserTabs'>;
         watch(tabId: Param<'watchBrowserTab', 'tabId'>, signal: AbortSignal): Result<'watchBrowserTab'>;
@@ -459,6 +470,8 @@ export interface EngineApiClient {
         manage(body: Body<'manageProjectIntegrations'>, signal: AbortSignal): Result<'manageProjectIntegrations'>;
     };
     readonly decisions: {
+        getPolicy(signal: AbortSignal): Result<'getDecisionPolicy'>;
+        setPolicy(body: Body<'setDecisionPolicy'>, signal: AbortSignal): Result<'setDecisionPolicy'>;
         list(signal: AbortSignal): Result<'listDecisions'>;
         mutate(body: Body<'mutateDecision'>, signal: AbortSignal): Result<'mutateDecision'>;
     };
@@ -612,6 +625,11 @@ export function createEngineApiClient(transport: EngineApiTransport): EngineApiC
             reject: (requestId, body, signal) => call(R.rejectWalletRequest, { params: { requestId }, body }, signal),
         },
         browser: {
+            manualTools: (signal) => call(R.listManualBrowserTools, {}, signal),
+            openManual: (body, signal) => call(R.openManualBrowser, { body }, signal),
+            manualWallet: (sessionId, signal) => call(R.getManualBrowserWallet, { params: { sessionId } }, signal),
+            actManualWallet: (sessionId, body, signal) =>
+                call(R.actManualBrowserWallet, { params: { sessionId }, body }, signal),
             openSignIn: (body, signal) => call(R.openBrowserSignIn, { body }, signal),
             listTabs: (query, signal) => call(R.listBrowserTabs, { query }, signal),
             watch: (tabId, signal) => call(R.watchBrowserTab, { params: { tabId } }, signal),
@@ -712,6 +730,8 @@ export function createEngineApiClient(transport: EngineApiTransport): EngineApiC
             manage: (body, signal) => call(R.manageProjectIntegrations, { body }, signal),
         },
         decisions: {
+            getPolicy: (signal) => call(R.getDecisionPolicy, {}, signal),
+            setPolicy: (body, signal) => call(R.setDecisionPolicy, { body }, signal),
             list: (signal) => call(R.listDecisions, {}, signal),
             mutate: (body, signal) => call(R.mutateDecision, { body }, signal),
         },

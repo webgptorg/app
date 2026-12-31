@@ -295,7 +295,7 @@
   "engine_fingerprint_body": "The project's sign-in page and its Security page show the same pattern and code. If they differ, you are not on this project, so enter nothing there.",
   "engine_fingerprint_title": "Fingerprint",
   "engine_heartbeat_agents": "Agents (total)",
-  "engine_heartbeat_specialists": "Project agents (licence)",
+  "engine_heartbeat_specialists": "Billable Agents",
   "engine_heartbeat_specialists_unknown": "Not reported",
   "engine_heartbeat_body": "Exactly what the project last reported to Promptbook: numbers and fixed values only, never anything from inside the project.",
   "engine_heartbeat_cpu": "CPU load",
@@ -765,7 +765,7 @@
   "team_state_removing": "Removing…",
   "team_state_waiting": "Waiting for approval",
   "team_summary": "Projects: {projects} · People: {people}",
-  "team_usage_agents": "Project agents",
+  "team_usage_agents": "Billable Agents",
   "team_usage_error": "Usage could not be loaded.",
   "team_usage_note": "Built-in agents do not count towards the licence. For information only.",
   "team_usage_of_org": "of {total} in the organization",
@@ -927,7 +927,7 @@
   "engines_new_download_windows": "Download Windows EXE · {version}",
   "engines_new_tab_ai": "Install with AI",
   "engines_new_windows_handoff": "Skip project creation in the installer, then pair the project in a new PowerShell window.",
-  "engines_new_install_intro": "Choose an installation method. The project connects first; then you set up the agenda and AI tools on its page.",
+  "engines_new_install_intro": "Choose an installation method. The project connects first; then you set up the agenda and harnesses on its page.",
   "nav_license": "License",
   "license_title": "License",
   "license_intro": "Licenses are bought and managed on ptbk.io. Here you see what they cover. They never stop a project.",
@@ -950,7 +950,7 @@
   "license_coverage_people_unlimited": "{used} · unlimited",
   "license_covered": "Covered",
   "license_not_covered": "Not covered",
-  "license_unknown_usage": "Projects don’t report specialists, harness instances or browser profiles yet, so those aren’t counted.",
+  "license_unknown_usage": "Projects don’t report billable agents, harness instances or browser profiles yet, so those aren’t counted.",
   "license_grants_title": "Licenses",
   "license_grants_empty": "No active license on ptbk.io.",
   "license_grant_active": "Active",
@@ -960,7 +960,7 @@
   "license_grant_validity_open": "From {from}, no end date",
   "license_grant_label": "License valid {validity}",
   "license_cap_engine_projects": "Projects",
-  "license_cap_specialists": "Specialists",
+  "license_cap_specialists": "Billable Agents",
   "license_cap_controlling_users": "People per project",
   "license_cap_harness_instances": "Harness instances",
   "license_cap_browser_profiles": "Browser profiles",
@@ -1125,14 +1125,14 @@
       }
     }
   ],
-  "notification_tool_sign_in_label": "An AI tool needs signing in again",
+  "notification_tool_sign_in_label": "A harness needs signing in again",
   "notification_tool_sign_in_line": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
       "selectors": ["countPlural"],
       "match": {
-        "countPlural=one": "An AI tool needs signing in again in {project}",
-        "countPlural=other": "{count} AI tools need signing in again in {project}"
+        "countPlural=one": "A harness needs signing in again in {project}",
+        "countPlural=other": "{count} harnesses need signing in again in {project}"
       }
     }
   ],
@@ -1225,7 +1225,7 @@
   "notification_project_removed_description": "A project was removed, from the dashboard or from its server.",
   "notification_agent_waiting_description": "An agent needs your answer to go on.",
   "notification_task_failed_description": "A task you started did not finish.",
-  "notification_tool_sign_in_description": "A connected AI tool asks to be signed in again.",
+  "notification_tool_sign_in_description": "A connected harness asks to be signed in again.",
   "notification_settings_account_body": "Choose what you hear about, in the app and by email.",
   "notification_settings_manage": "Manage",
   "notification_channel_default_caption": "Default: {channel}"

@@ -785,12 +785,14 @@ export const DEFAULT_CAPABILITIES: readonly CapabilityRef[] = Object.values(KNOW
     (ref) =>
         ref !== KNOWN_CAPABILITIES.projectIntegrations &&
         ref !== KNOWN_CAPABILITIES.decisions &&
+        ref !== KNOWN_CAPABILITIES.decisionAutonomy &&
         ref !== KNOWN_CAPABILITIES.externalActivity &&
         ref !== KNOWN_CAPABILITIES.externalActivityCards &&
         ref !== KNOWN_CAPABILITIES.aiToolManagement &&
         ref !== KNOWN_CAPABILITIES.aiToolUsage &&
         ref !== KNOWN_CAPABILITIES.fileScanning &&
         ref !== KNOWN_CAPABILITIES.browserTab &&
+        ref !== KNOWN_CAPABILITIES.manualBrowser &&
         ref !== KNOWN_CAPABILITIES.walletSignIn &&
         ref !== KNOWN_CAPABILITIES.voiceInput &&
         ref !== KNOWN_CAPABILITIES.voiceOutput,
@@ -1492,6 +1494,7 @@ const AUDITED: Partial<Record<EngineApiRouteId, AuditRule>> = {
     createApiToken: { action: 'api-token.create', kind: 'api-token' },
     revokeApiToken: { action: 'api-token.revoke', kind: 'api-token', param: 'apiTokenId' },
     updateSettings: { action: 'settings.update', kind: null },
+    setDecisionPolicy: { action: 'settings.update', kind: null },
     setUpdatePolicy: { action: 'settings.update-policy', kind: null },
     checkForUiUpdate: { action: 'updates.ui-check', kind: null },
     prioritizeEngineUpdate: { action: 'updates.engine-prioritize', kind: null },
@@ -1740,6 +1743,7 @@ function createState(
         projectIntegrations: ProjectIntegrations.parse(
             seed.projectIntegrations ?? { items: [], credentials: [], attention: [], imports: [] },
         ),
+        decisionPolicy: { mode: 'balanced', lowImpact: 2, highImpact: 3, sampleSize: 3 },
         decisions: new Map((seed.decisions ?? []).map((item) => [item.name, Decision.parse(item)])),
         externalActions: (seed.externalActions ?? []).map((action) => ExternalActionDetail.parse(action)),
         projectBriefHistory: new Map(projectBrief.brief === null ? [] : [[projectBrief.brief.at, projectBrief.brief]]),
