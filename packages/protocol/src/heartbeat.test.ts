@@ -525,6 +525,71 @@ describe('heartbeat v2 (ADR 0018)', () => {
     });
 });
 
+describe('advisory licence in heartbeat reply (D-42)', () => {
+    const reply = { v: 1, revocations: [] };
+    const license = {
+        status: 'active',
+        label: { en: 'Business', cs: 'Firemní' },
+        manageUrl: 'https://ptbk.io/license',
+    };
+
+    it('distinguishes a missing licence from null and accepts all allowed states', () => {
+        expect(TolerantHeartbeatReply.parse(reply)).not.toHaveProperty('license');
+        expect(TolerantHeartbeatReply.parse({ ...reply, license: null }).license).toBeNull();
+        for (const status of ['active', 'trial', 'scheduled', 'expired']) {
+            const value = { ...license, status };
+            expect(HeartbeatReply.parse({ ...reply, license: value }).license).toEqual(value);
+            expect(TolerantHeartbeatReply.parse({ ...reply, license: value }).license).toEqual(value);
+        }
+        expect(
+            HeartbeatReply.safeParse({ ...reply, license: { ...license, label: { en: null, cs: null } } }).success,
+        ).toBe(true);
+    });
+
+    it('strips unknown fields on the engine, but not on the dashboard', () => {
+        const expanded = { ...reply, license: { ...license, extra: true, label: { ...license.label, de: 'Firma' } } };
+        expect(HeartbeatReply.safeParse(expanded).success).toBe(false);
+        expect(TolerantHeartbeatReply.parse(expanded).license).toEqual(license);
+    });
+
+    it.each([
+        { status: 'none' },
+        { label: { en: '<b>Business</b>', cs: null } },
+        { label: { en: 'a'.repeat(65), cs: null } },
+        { label: { en: 'bad\u0000label', cs: null } },
+        { manageUrl: 'http://ptbk.io/license' },
+        { manageUrl: 'https://user:password@ptbk.io/license' },
+        { manageUrl: 'https://ptbk.io/' + 'a'.repeat(2048) },
+        { manageUrl: 'https://ptbk.io/\nlicense' },
+        { manageUrl: 'https://ptbk.\tio/license' },
+        { manageUrl: 'https://ptbk.io/license\r' },
+        { manageUrl: ' https://ptbk.io/license' },
+        { manageUrl: 'https:///ptbk.io/license' },
+        { manageUrl: 'https://[' },
+        { manageUrl: 'not a URL' },
+    ])('refuses malformed licence metadata: %j', (change) => {
+        const value = { ...reply, license: { ...license, ...change } };
+        expect(HeartbeatReply.safeParse(value).success).toBe(false);
+        expect(TolerantHeartbeatReply.safeParse(value).success).toBe(false);
+    });
+
+    it('fits a maximum-sized Unicode licence beside the maximum revocations in the reply cap', () => {
+        const prefix = 'https://ptbk.io/';
+        const largest = HeartbeatReply.parse({
+            v: 1,
+            revocations: Array.from({ length: MAX_HEARTBEAT_REVOCATIONS }, () =>
+                'r'.repeat(SIGNED_MEMBER_MESSAGE_MAX_LENGTH),
+            ),
+            license: {
+                ...license,
+                label: { en: '界'.repeat(64), cs: '界'.repeat(64) },
+                manageUrl: prefix + '界'.repeat(2048 - prefix.length),
+            },
+        });
+        expect(utf8Encode(JSON.stringify(largest)).length).toBeLessThan(HEARTBEAT_REPLY_MAX_BYTES);
+    });
+});
+
 describe('attention in heartbeat v2 (ADR 0027)', () => {
     const KINDS = ['agent-waiting', 'task-failed', 'tool-sign-in'] as const;
     const longestAttention: HeartbeatAttention[] = Array.from({ length: MAX_HEARTBEAT_ATTENTION }, (_, index) => ({

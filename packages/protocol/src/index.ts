@@ -37,6 +37,7 @@ export {
     Heartbeat,
     HeartbeatAck,
     HeartbeatAttention,
+    HeartbeatLicense,
     HeartbeatReply,
     HeartbeatV2,
     MAX_HEARTBEAT_ACKS,
