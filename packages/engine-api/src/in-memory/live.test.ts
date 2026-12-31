@@ -8,6 +8,7 @@ import {
     LIVE_SESSION_ATTACH_MS,
     MAX_BROWSER_PARTICIPANTS,
     MAX_BROWSER_TAB_SESSION_MS,
+    ManualBrowserOrigin,
 } from '../capabilities/live';
 import {
     LiveEngineMessage,
@@ -1123,5 +1124,65 @@ describe('the audit log', () => {
             actor: { kind: 'member', memberId: 'member-watcher' },
             details: { reason: 'ended', seconds: 3 },
         });
+    });
+});
+
+describe('project manual-browser capability', () => {
+    it.each([
+        'https://localhost',
+        'https://127.0.0.1',
+        'https://[::1]',
+        'https://router.local',
+        'https://intranet',
+        'https://office.internal',
+        'http://github.com',
+        'https://github.com.',
+        'https://github.com/path',
+    ])('rejects non-public HTTPS origins: %s', (origin) => {
+        expect(ManualBrowserOrigin.safeParse(origin).success).toBe(false);
+    });
+
+    it('opens private independent tabs, keeps a detached lease and denies other sessions', async () => {
+        const world = setup({
+            capabilities: [...DEFAULT_CAPABILITIES, KNOWN_CAPABILITIES.browserTab, KNOWN_CAPABILITIES.manualBrowser],
+        });
+        const { call, owner, ownerLaptop, watcher } = world;
+        expect(ok(await call(owner, R.listManualBrowserTools))).toEqual({ items: ['default'] });
+        const body = { browser: 'default', origin: 'https://github.com', url: 'https://github.com/login' };
+        expect(code(await call(watcher, R.openManualBrowser, { body }))).toBe('forbidden');
+        expect(
+            code(
+                await call(
+                    world.actor('member-owner', 'session-current', OWNER_PERMISSIONS, false),
+                    R.openManualBrowser,
+                    { body },
+                ),
+            ),
+        ).toBe('step-up-required');
+        expect(code(await call(owner, R.openManualBrowser, { body: { ...body, origin: 'https://localhost' } }))).toBe(
+            'validation-failed',
+        );
+        const first = BrowserSession.parse(ok(await call(owner, R.openManualBrowser, { body })));
+        const second = BrowserSession.parse(ok(await call(owner, R.openManualBrowser, { body })));
+        expect(first.kind).toBe('manual');
+        expect(second.id).not.toBe(first.id);
+        const params = { sessionId: first.id };
+        expect(code(await call(ownerLaptop, R.getManualBrowserWallet, { params }))).toBe('not-found');
+        expect(code(await call(ownerLaptop, R.endBrowserSession, { params }))).toBe('not-found');
+        expect(ok(await call(owner, R.listBrowserTabs, { query: {} }))).toEqual({ items: [] });
+        const viewer = world.join(owner, first.id, [3, 2, 1]);
+        world.advance(BROWSER_IDLE_MS + 1000);
+        expect(ok(await call(owner, R.getBrowserSession, { params }))).toMatchObject({ status: 'open' });
+        viewer.peer.closed();
+        for (let i = 0; i < 4; i++) {
+            world.advance(10_000);
+            expect(ok(await call(owner, R.getBrowserSession, { params }))).toMatchObject({ status: 'open' });
+        }
+        expect(ok(await call(owner, R.getManualBrowserWallet, { params }))).toMatchObject({
+            origin: body.origin,
+            accounts: [],
+            offer: null,
+        });
+        expect(ok(await call(owner, R.endBrowserSession, { params }))).toMatchObject({ status: 'ended' });
     });
 });

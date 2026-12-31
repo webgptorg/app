@@ -115,7 +115,7 @@ describe('inbox: the list', { timeout: TIMEOUT_MS }, () => {
         expect(items).toHaveLength(5);
         const tool = items.find((item) => item.textContent.includes('Claude Code needs signing in again'));
         expect(tool === undefined ? null : within(tool).getByText('For the project')).not.toBeNull();
-        expect(tool === undefined ? null : within(tool).getByText('AI tool needs signing in')).not.toBeNull();
+        expect(tool === undefined ? null : within(tool).getByText('Harness needs signing in')).not.toBeNull();
         expect(within(items[0] as HTMLElement).getByText('New')).toBeDefined();
         expect(items.every((item) => item.querySelector('time') !== null)).toBe(true);
         const personal = items.filter((item) => !item.textContent.includes('For the project'));

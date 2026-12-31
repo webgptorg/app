@@ -760,3 +760,34 @@ describe('the live browser', () => {
         expect(engine.channels()).toBe(2);
     });
 });
+
+describe('the standalone project browser', () => {
+    it('opens the project profile, keeps agent tabs separate and closes only manual tabs on exit', async () => {
+        const engine = createLiveBrowserTestEngine({
+            capabilities: [...DEFAULT_CAPABILITIES, KNOWN_CAPABILITIES.browserTab, KNOWN_CAPABILITIES.manualBrowser],
+            channelVersion: 3,
+        });
+        engine.controller.openAgentTab({ agentId: 'ada', origin: SITE });
+        const open = vi.spyOn(engine.client.browser, 'openManual');
+        const end = vi.spyOn(engine.client.browser, 'end');
+        const { user, router } = render(engine, { path: '/browser' });
+        await screen.findByRole('heading', { name: 'My tabs' });
+        await screen.findByRole('heading', { name: 'Agent tabs' });
+        const address = screen.getByRole('textbox', { name: 'Website (HTTPS)' });
+        await user.type(address, 'https://localhost');
+        await user.click(screen.getByRole('button', { name: 'Open tab' }));
+        expect(open).not.toHaveBeenCalled();
+        await user.clear(address);
+        await user.type(address, 'https://github.com/login');
+        await user.click(screen.getByRole('button', { name: 'Open tab' }));
+        await screen.findByRole('button', { name: 'https://github.com · default' });
+        expect(open).toHaveBeenCalledWith(
+            { browser: 'default', origin: 'https://github.com', url: 'https://github.com/login' },
+            expect.anything(),
+        );
+        await router.navigate({ to: '/' });
+        await waitFor(() => {
+            expect(end).toHaveBeenCalledTimes(1);
+        });
+    });
+});

@@ -56,7 +56,7 @@ export interface PeekCardProps {
 }
 
 const ACTION_CLASS =
-    'inline-flex min-h-7 items-center gap-1 rounded-control px-2 -ms-2 text-xs font-medium text-(--peek-card-title) no-underline hover:bg-(--peek-card-action-hover) motion-safe:transition-colors motion-safe:duration-(--motion-state)';
+    'inline-flex min-h-7 min-w-0 items-center gap-1 rounded-control px-2 -ms-2 text-xs font-medium text-(--peek-card-title) no-underline hover:bg-(--peek-card-action-hover) motion-safe:transition-colors motion-safe:duration-(--motion-state)';
 
 const CONTROLS = 'a[href], button, input, select, textarea, [role="button"], [role="link"]';
 
@@ -88,10 +88,11 @@ export function PeekCard({
         // The card is a group of text and controls; Enter is a shortcut for its main action, which stays reachable.
         // eslint-disable-next-line jsx-a11y/no-static-element-interactions
         <span
+            data-hovercard-flush=""
             onKeyDown={onKeyDown}
             style={tintStyle(tint) ?? TINT_TEXT_RESET}
             className={cx(
-                '-m-3 flex w-80 max-w-[calc(100vw-1rem)] flex-col rounded-(--hovercard-radius) text-sm',
+                'flex w-full min-w-0 flex-col rounded-(--hovercard-radius) text-sm [overflow-wrap:anywhere]',
                 tintClassName === undefined
                     ? '[--tint:var(--peek-card-fallback-tint)] bg-[color-mix(in_oklab,var(--tint)_var(--peek-card-wash),transparent)]'
                     : cx(
@@ -126,7 +127,7 @@ export function PeekCard({
                 )}
                 {facts === undefined || facts.length === 0 ? null : (
                     // Spans, not a <dl>: the hovercard renders right after its trigger, often inside a paragraph.
-                    <span className="mt-1 grid grid-cols-[minmax(4.5rem,auto)_1fr] items-center gap-x-4 gap-y-1.5 text-xs">
+                    <span className="mt-1 grid grid-cols-[minmax(4.5rem,auto)_minmax(0,1fr)] items-center gap-x-4 gap-y-1.5 text-xs">
                         {facts.map((fact) => (
                             <span key={fact.label} className="contents">
                                 <span className="text-(--peek-card-muted)">{fact.label}</span>
@@ -138,7 +139,7 @@ export function PeekCard({
                 {children}
             </span>
             {action === undefined && secondary === undefined ? null : (
-                <span className="flex min-h-10 items-center gap-1 border-t border-(--peek-card-hairline) px-3.5 py-1.5">
+                <span className="flex min-h-10 flex-wrap items-center gap-1 border-t border-(--peek-card-hairline) px-3.5 py-1.5">
                     {action === undefined ? null : action.render !== undefined ? (
                         action.render({
                             'data-peek-card-action': '',
@@ -161,7 +162,7 @@ export function PeekCard({
                     {action === undefined ? null : (
                         <kbd
                             aria-hidden="true"
-                            className="ms-auto inline-flex size-5 items-center justify-center rounded-small bg-(--peek-card-key-bg) text-(--peek-card-muted)"
+                            className="ms-auto inline-flex size-5 shrink-0 items-center justify-center rounded-small bg-(--peek-card-key-bg) text-(--peek-card-muted)"
                         >
                             <CornerDownLeft className="size-3" />
                         </kbd>

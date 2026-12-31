@@ -32,6 +32,7 @@ const MOCK_CAPABILITIES = {
     'scheduler-status': KNOWN_CAPABILITIES.schedulerStatus,
     'project-brief': KNOWN_CAPABILITIES.projectBrief,
     decisions: KNOWN_CAPABILITIES.decisions,
+    'decision-autonomy': KNOWN_CAPABILITIES.decisionAutonomy,
     'project-integrations': KNOWN_CAPABILITIES.projectIntegrations,
     'external-activity': KNOWN_CAPABILITIES.externalActivity,
     'external-activity-cards': KNOWN_CAPABILITIES.externalActivityCards,
@@ -49,6 +50,7 @@ export const FULL_CAPABILITY_NAMES: readonly MockCapabilityName[] = ALL_CAPABILI
     (name) =>
         name !== 'file-scanning' &&
         name !== 'decisions' &&
+        name !== 'decision-autonomy' &&
         name !== 'external-activity' &&
         name !== 'external-activity-cards' &&
         name !== 'project-integrations',

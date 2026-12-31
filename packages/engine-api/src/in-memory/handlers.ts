@@ -653,6 +653,11 @@ export const HANDLERS: Handlers = {
     ...PROJECT_BRIEF_HANDLERS,
     ...PROJECT_INTEGRATION_HANDLERS,
     ...EXTERNAL_ACTIVITY_HANDLERS,
+    getDecisionPolicy: (_, ctx) => ok(ctx.state.decisionPolicy),
+    setDecisionPolicy: ({ body }, ctx) => {
+        ctx.state.decisionPolicy = body;
+        return ok(body);
+    },
     listDecisions: (_, ctx) => {
         const items = [...ctx.state.decisions.values()].sort(
             (a, b) => (b.impact ?? Infinity) - (a.impact ?? Infinity) || a.createdAt.localeCompare(b.createdAt),
@@ -670,6 +675,22 @@ export const HANDLERS: Handlers = {
                 (choices.length > 0 && Boolean(body.answer)) ||
                 (!current.multiple && choices.length > 1) ||
                 choices.some((key) => !current.options.some((option) => option.key === key)))
+        )
+            return fail('validation-failed');
+        if (
+            body.supersedes?.length &&
+            (body.kind !== 'answer' ||
+                body.future === false ||
+                !current.topic ||
+                body.supersedes.some((name) => {
+                    const previous = ctx.state.decisions.get(name);
+                    return (
+                        !previous ||
+                        previous.name === current.name ||
+                        previous.status !== 'answered' ||
+                        previous.topic !== current.topic
+                    );
+                }))
         )
             return fail('validation-failed');
         const input: Partial<typeof body> = { ...body };

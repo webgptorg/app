@@ -90,3 +90,44 @@ describe('decisions@1', () => {
         });
     });
 });
+
+describe('decision-autonomy@1', () => {
+    it('saves project policy, rejects invalid thresholds, and enforces capability', async () => {
+        const { client } = createInMemoryEngine({
+            capabilities: [...DEFAULT_CAPABILITIES, KNOWN_CAPABILITIES.decisionAutonomy],
+        });
+        expect(await client.decisions.getPolicy(signal())).toMatchObject({
+            kind: 'ok',
+            data: { mode: 'balanced', sampleSize: 3 },
+        });
+        expect(
+            await client.decisions.setPolicy(
+                { mode: 'autonomous', lowImpact: 3, highImpact: 4, sampleSize: 2 },
+                signal(),
+            ),
+        ).toMatchObject({ kind: 'ok' });
+        expect(await client.decisions.getPolicy(signal())).toMatchObject({ kind: 'ok', data: { mode: 'autonomous' } });
+        expect(
+            await client.decisions.setPolicy(
+                { mode: 'balanced', lowImpact: 4, highImpact: 2, sampleSize: 1 },
+                signal(),
+            ),
+        ).not.toMatchObject({ kind: 'ok' });
+        const older = createInMemoryEngine({ capabilities: DEFAULT_CAPABILITIES }).client;
+        expect(await older.decisions.getPolicy(signal())).toMatchObject({
+            kind: 'problem',
+            problem: { code: 'capability-not-supported' },
+        });
+        const readonly = createInMemoryEngine({
+            capabilities: [...DEFAULT_CAPABILITIES, KNOWN_CAPABILITIES.decisionAutonomy],
+            member: {
+                role: 'member',
+                permissions: OWNER_PERMISSIONS.filter((permission) => permission !== 'settings.manage'),
+            },
+        }).client;
+        expect(await readonly.decisions.getPolicy(signal())).toMatchObject({
+            kind: 'problem',
+            problem: { code: 'forbidden' },
+        });
+    });
+});

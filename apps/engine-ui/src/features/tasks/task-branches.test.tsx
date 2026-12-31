@@ -169,7 +169,7 @@ describe('task screens, the less common cases', { timeout: TIMEOUT_MS }, () => {
         expect(screen.queryByRole('link', { name: 'Run history' })).toBeNull();
         const busy = screen.getByRole('link', { name: 'Busy task' }).closest('tr');
         if (busy === null) throw new Error('no row');
-        expect(within(busy).getByText('System')).toBeTruthy();
+        expect(within(busy).getByText('Operational')).toBeTruthy();
         expect(within(busy).getByText('P3')).toBeTruthy();
     });
 
@@ -191,7 +191,7 @@ describe('task screens, the less common cases', { timeout: TIMEOUT_MS }, () => {
         await user.keyboard('{Escape}');
         await user.click(screen.getByRole('button', { name: 'Filter' }));
         await user.click(within(screen.getByRole('dialog')).getByRole('option', { name: 'Kind' }));
-        await user.click(within(screen.getByRole('dialog')).getByRole('option', { name: 'Built-in tasks' }));
+        await user.click(within(screen.getByRole('dialog')).getByRole('option', { name: 'Engine-owned tasks' }));
         await waitFor(() => {
             expect(router.state.location.search).toMatchObject({ kind: 'engine' });
         });

@@ -46,7 +46,7 @@ import {
     DEFAULT_AGENT_SORT,
     hasAgentFilters,
 } from './agent-list-search';
-import type { AgentListOrigin, AgentListSearch } from './agent-list-search';
+import type { AgentListOrigin, AgentListSearch, AgentOriginFilter } from './agent-list-search';
 import { agentListQueryOptions, folderListQueryOptions } from './agents-queries';
 import { AgentsGridView } from './agents-grid-view';
 import { resolveAgentView, rememberAgentView } from './agent-view';
@@ -87,12 +87,18 @@ function isInvalidCursor(error: unknown): boolean {
     return failure.kind === 'problem' && failure.problem.code === 'invalid-cursor';
 }
 
-export function isBuiltInAgent(agent: Pick<Agent, 'origin'>): boolean {
-    return agent.origin !== 'content';
+/** Translate the v1 origin vocabulary to the product's three agent types. */
+export function agentType(agent: Pick<Agent, 'origin'>): AgentListOrigin {
+    return agent.origin === 'content' ? 'specialist' : agent.origin === 'core' ? 'core' : 'built-in-agent';
 }
 
-function originLabel(origin: AgentListOrigin): string {
-    return origin === 'own' ? m.agents_group_own() : m.agents_group_built_in();
+function originLabel(origin: AgentOriginFilter): string {
+    if (origin === 'built-in') return m.agents_group_core_and_built_in();
+    return origin === 'specialist'
+        ? m.agents_group_specialist()
+        : origin === 'core'
+          ? m.agents_group_core()
+          : m.agents_group_built_in();
 }
 
 /** Avatar and name, the way into the agent; the name morphs into the agent page's title. */
@@ -161,7 +167,7 @@ function useAgentColumns(withVisibility: boolean): DataTableColumnDef<Agent>[] {
                 meta: { icon: <UserRound className="size-3.5" />, priority: 4 },
                 // The engine prepares its own agents; nobody on the team created them.
                 cell: ({ row }) =>
-                    isBuiltInAgent(row.original) ? null : (
+                    agentType(row.original) !== 'specialist' ? null : (
                         <span className="text-text-muted">
                             <AgentCreator memberId={row.original.createdBy} />
                         </span>
@@ -425,7 +431,7 @@ export function AgentsListPage() {
                     }
                     groups={{
                         groups: AGENT_LIST_ORIGINS.map((origin) => ({ id: origin, label: originLabel(origin) })),
-                        getGroupId: (agent): AgentListOrigin => (isBuiltInAgent(agent) ? 'built-in' : 'own'),
+                        getGroupId: agentType,
                     }}
                     toolbar={filters}
                     rowActions={actions.menuEntries}
@@ -469,11 +475,13 @@ function AgentFilters({
                 onChange({ status });
             },
         }),
-        filterField.enum<AgentListOrigin>({
+        filterField.enum<AgentOriginFilter>({
             id: 'origin',
             label: m.agents_filter_origin(),
             icon: <Layers className="size-3.5" />,
-            options: AGENT_LIST_ORIGINS.map((origin) => ({ value: origin, label: originLabel(origin) })),
+            options: [...AGENT_LIST_ORIGINS, ...(search.origin === 'built-in' ? ['built-in' as const] : [])].map(
+                (origin) => ({ value: origin, label: originLabel(origin) }),
+            ),
             value: search.origin,
             onChange: (origin) => {
                 onChange({ origin });

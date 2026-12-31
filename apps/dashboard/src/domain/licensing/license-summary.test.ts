@@ -94,7 +94,7 @@ describe('summarizeLicense', () => {
             summarizeLicense({
                 linked: true,
                 read: current([grant('small', { specialists: 3 })]),
-                usage: { engines: 1, people: 1, specialistsByProject: [count] },
+                usage: { engines: 1, people: 1, billableAgentsByProject: [count] },
                 now,
             });
         expect(summarize(3).notice).toBeNull();
