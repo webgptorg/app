@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { INITIAL_WINDOW_BYTES } from './constants';
 import { MAX_WINDOW_BYTES, createReceiveWindow, createSendWindow } from './window';
@@ -56,9 +56,9 @@ describe.each([
         expect(() => createWindow(initial)).toThrow(RangeError);
     });
 
-    it('stays within 0..2^31-1 under any sequence of operations', () => {
+    it('stays within 0..2^31-1 under any sequence of operations', async () => {
         const operation = fc.tuple(fc.boolean(), fc.integer({ min: 1, max: MAX_WINDOW_BYTES }));
-        fc.assert(
+        await fc.assert(
             fc.property(fc.integer({ min: 0, max: MAX_WINDOW_BYTES }), fc.array(operation), (initial, operations) => {
                 const window = createWindow(initial);
                 let expected = initial;

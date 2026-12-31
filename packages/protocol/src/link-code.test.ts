@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { LINK_CODE_BYTES, LinkCode, generateLinkCode } from './link-code';
 import type { Random } from './random';
@@ -51,8 +51,8 @@ describe('generateLinkCode', () => {
         expect(generateLinkCode(fixedRandom(Uint8Array.from({ length: 16 }, (_, index) => index)))).toBe(CODE);
     });
 
-    it('always parses, for any 128 bits', () => {
-        fc.assert(
+    it('always parses, for any 128 bits', async () => {
+        await fc.assert(
             fc.property(fc.uint8Array({ minLength: 16, maxLength: 16 }), (bytes) => {
                 expect(LinkCode.safeParse(generateLinkCode(fixedRandom(bytes))).success).toBe(true);
             }),

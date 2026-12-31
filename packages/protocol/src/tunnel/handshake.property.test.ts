@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { MAX_PROTOCOL_VERSION } from './constants';
 import { TunnelFeature, negotiateTunnel, parseEngineMessage, parseRelayMessage } from './handshake';
@@ -6,8 +6,8 @@ import { TunnelFeature, negotiateTunnel, parseEngineMessage, parseRelayMessage }
 const KINDS = new Set(['ok', 'invalid']);
 
 describe('handshake parser properties', () => {
-    it('never throws on arbitrary text', () => {
-        fc.assert(
+    it('never throws on arbitrary text', async () => {
+        await fc.assert(
             fc.property(
                 fc.oneof(fc.string({ maxLength: 64 }), fc.string({ unit: 'binary', maxLength: 5_000 })),
                 (text) => {
@@ -19,8 +19,8 @@ describe('handshake parser properties', () => {
         );
     });
 
-    it('never throws on arbitrary JSON values', () => {
-        fc.assert(
+    it('never throws on arbitrary JSON values', async () => {
+        await fc.assert(
             fc.property(fc.jsonValue({ maxDepth: 6 }), (value) => {
                 const text = JSON.stringify(value);
                 expect(KINDS.has(parseRelayMessage(text).kind)).toBe(true);
@@ -41,8 +41,8 @@ describe('negotiateTunnel properties', () => {
         .uniqueArray(fc.stringMatching(/^[a-z0-9-]{1,4}$/), { maxLength: 32 })
         .map((names) => names.map((name) => TunnelFeature.parse(name)));
 
-    it('picks the highest common version and exactly the sorted intersection, symmetrically', () => {
-        fc.assert(
+    it('picks the highest common version and exactly the sorted intersection, symmetrically', async () => {
+        await fc.assert(
             fc.property(versions, features, versions, features, (rv, rf, ev, ef) => {
                 const relay = { versions: rv, features: rf };
                 const engine = { versions: ev, features: ef };

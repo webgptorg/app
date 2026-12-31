@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { decodeBase64Std, encodeBase64Std } from './base64std';
 import { utf8Encode } from './bytes';
@@ -54,16 +54,16 @@ describe('standard base64', () => {
         expect(decodeBase64Std(text)).toEqual({ kind: 'invalid' });
     });
 
-    it('round-trips arbitrary bytes', () => {
-        fc.assert(
+    it('round-trips arbitrary bytes', async () => {
+        await fc.assert(
             fc.property(fc.uint8Array({ maxLength: 64 }), (bytes) => {
                 expect(decoded(encodeBase64Std(bytes))).toEqual([...bytes]);
             }),
         );
     });
 
-    it('accepts exactly one encoding of each byte string', () => {
-        fc.assert(
+    it('accepts exactly one encoding of each byte string', async () => {
+        await fc.assert(
             fc.property(fc.string({ unit: fc.constantFrom(...ALPHABET.split('')), maxLength: 16 }), (text) => {
                 const result = decodeBase64Std(text);
                 if (result.kind === 'ok') expect(encodeBase64Std(result.bytes)).toBe(text);

@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -53,8 +53,8 @@ describe('deriveEngineFingerprint', () => {
         expect(hex(new Uint8Array(await crypto.subtle.digest('SHA-256', input)))).toBe(vector.digestHex);
     });
 
-    it('gives a grouped 20-character Crockford base32 code and a mirrored 5×5 pattern for any input', () => {
-        fc.assert(
+    it('gives a grouped 20-character Crockford base32 code and a mirrored 5×5 pattern for any input', async () => {
+        await fc.assert(
             fc.property(fc.string({ unit: 'binary', maxLength: 64 }), (engineId) => {
                 const { code, formatted, patternBits, cells } = deriveEngineFingerprint(engineId);
                 expect(code).toMatch(CODE);

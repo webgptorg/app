@@ -1,22 +1,22 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { hasDuplicateJsonKeys } from './json-duplicate-keys';
 
 describe('hasDuplicateJsonKeys (property)', () => {
-    it('never reports JSON.stringify output, which has no duplicate keys (property)', () => {
-        fc.assert(
+    it('never reports JSON.stringify output, which has no duplicate keys (property)', async () => {
+        await fc.assert(
             fc.property(fc.jsonValue(), (value) => {
                 expect(hasDuplicateJsonKeys(JSON.stringify(value))).toBe(false);
             }),
         );
     });
 
-    it('finds a duplicate key in an object at any depth (property)', () => {
+    it('finds a duplicate key in an object at any depth (property)', async () => {
         const wrapper = fc.oneof(
             fc.record({ kind: fc.constant('object' as const), key: fc.string(), sibling: fc.jsonValue() }),
             fc.record({ kind: fc.constant('array' as const), key: fc.string(), sibling: fc.jsonValue() }),
         );
-        fc.assert(
+        await fc.assert(
             fc.property(
                 fc.string(),
                 fc.jsonValue(),
@@ -36,13 +36,13 @@ describe('hasDuplicateJsonKeys (property)', () => {
         );
     });
 
-    it('never throws on arbitrary text (property)', () => {
-        fc.assert(
+    it('never throws on arbitrary text (property)', async () => {
+        await fc.assert(
             fc.property(fc.string({ unit: 'binary' }), (text) => {
                 expect(() => hasDuplicateJsonKeys(text)).not.toThrow();
             }),
         );
-        fc.assert(
+        await fc.assert(
             fc.property(fc.jsonValue(), fc.nat(), (value, cut) => {
                 const text = JSON.stringify(value);
                 expect(() => hasDuplicateJsonKeys(text.slice(0, cut % (text.length + 1)))).not.toThrow();

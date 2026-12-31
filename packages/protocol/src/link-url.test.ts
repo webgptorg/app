@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { LinkCode } from './link-code';
@@ -80,8 +80,8 @@ describe('formatLinkUrl', () => {
         },
     );
 
-    it('round-trips through parseLinkUrl for any code', () => {
-        fc.assert(
+    it('round-trips through parseLinkUrl for any code', async () => {
+        await fc.assert(
             fc.property(fc.stringMatching(/^[a-z2-7]{25}[aeimquy4]$/), (text) => {
                 const linkCode = LinkCode.parse(text);
                 expect(parseLinkUrl(formatLinkUrl('https://app.ptbk.test:8444', linkCode))).toEqual({

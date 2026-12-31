@@ -11,7 +11,7 @@ import {
     TUNNEL_CLOSE_CODE,
     encodeFrame,
 } from '@ptbk/protocol';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import type { MemoryBudget } from '../domain/limits/memory-budget';
@@ -498,8 +498,8 @@ const commands = fc.commands(
  * predicts which engine frames the session must accept, drop or close the tunnel for.
  */
 describe('tunnel session and socket pipe against a hostile engine (model-based)', () => {
-    it('never throw, keep buffers within the windows, and close the session on every violation', () => {
-        fc.assert(
+    it('never throw, keep buffers within the windows, and close the session on every violation', async () => {
+        await fc.assert(
             fc.property(commands, (sequence) => {
                 const { model, real } = setup();
                 fc.modelRun(() => ({ model, real }), sequence);

@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { HEARTBEAT_MAX_BODY_BYTES, Heartbeat, buildHeartbeat } from './heartbeat';
 import { EngineId, EngineVersion, Timestamp } from './ids';
@@ -23,8 +23,8 @@ const inputs = fc.record({
 });
 
 describe('buildHeartbeat (property)', () => {
-    it('always parses with Heartbeat, with percentages in multiples of ten, under the size cap', () => {
-        fc.assert(
+    it('always parses with Heartbeat, with percentages in multiples of ten, under the size cap', async () => {
+        await fc.assert(
             fc.property(inputs, (input) => {
                 const body = buildHeartbeat(input);
                 const heartbeat = Heartbeat.parse(JSON.parse(new TextDecoder().decode(body)));

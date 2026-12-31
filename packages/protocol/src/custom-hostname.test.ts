@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { expectedCnameTarget } from './custom-hostname';
 import { defaultHostname } from './engine-id';
@@ -16,8 +16,8 @@ describe('expectedCnameTarget', () => {
         expect(expectedCnameTarget(engineId, domain)).toBe('eh7ddx5bksrgcytl7bkai36se4.engines.example');
     });
 
-    it('equals defaultHostname for the same inputs and always parses as a Hostname', () => {
-        fc.assert(
+    it('equals defaultHostname for the same inputs and always parses as a Hostname', async () => {
+        await fc.assert(
             fc.property(engineIds, engineDomains, (engineId, domain) => {
                 const target = expectedCnameTarget(engineId, domain);
                 expect(target).toBe(defaultHostname(engineId, domain));
