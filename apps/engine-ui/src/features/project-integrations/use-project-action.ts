@@ -13,16 +13,16 @@ export function sourceInput(item: ProjectIntegration): ProjectIntegrationInput {
     return ProjectIntegrationInput.strip().parse(item);
 }
 
+interface ProjectActionVariables {
+    readonly payload: OneTimeValue;
+    readonly op: ManageProjectIntegrationsBody['op'];
+}
+
 /** Keep import files, access keys, OAuth states and return codes out of mutation history and full-page step-up storage. */
 export function useProjectAction() {
     const engine = useEngineApi();
     const mutation = useStepUpAwareMutation({
-        mutationFn: async ({
-            payload,
-        }: {
-            readonly payload: OneTimeValue;
-            readonly op: ManageProjectIntegrationsBody['op'];
-        }) => {
+        mutationFn: async ({ payload }: ProjectActionVariables) => {
             const raw = payload.take();
             const answer = await engine.projectIntegrations.manage(
                 ManageProjectIntegrationsBody.parse(JSON.parse(raw)),

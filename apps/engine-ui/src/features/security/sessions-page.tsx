@@ -117,8 +117,8 @@ export function SessionsPage() {
     };
 
     const revokeOne = useStepUpAwareMutation({
-        mutationFn: async ({ session }: { readonly session: Session; readonly label: string }) =>
-            unwrap(await engineApi.me.revokeSession(session.id, AbortSignal.timeout(MUTATION_TIMEOUT_MS))),
+        mutationFn: async (target: { readonly session: Session; readonly label: string }) =>
+            unwrap(await engineApi.me.revokeSession(target.session.id, AbortSignal.timeout(MUTATION_TIMEOUT_MS))),
         invalidates: [securityKeys.mySessions()],
         successMessage: (_, { label }) => m.sessions_signed_out({ device: label }),
         errorMessage: (_, { label }) => m.sessions_sign_out_failed({ device: label }),
