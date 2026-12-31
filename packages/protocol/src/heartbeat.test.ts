@@ -561,6 +561,11 @@ describe('advisory licence in heartbeat reply (D-42)', () => {
         { manageUrl: 'https://user:password@ptbk.io/license' },
         { manageUrl: 'https://ptbk.io/' + 'a'.repeat(2048) },
         { manageUrl: 'https://ptbk.io/\nlicense' },
+        { manageUrl: 'https://ptbk.\tio/license' },
+        { manageUrl: 'https://ptbk.io/license\r' },
+        { manageUrl: ' https://ptbk.io/license' },
+        { manageUrl: 'https:///ptbk.io/license' },
+        { manageUrl: 'https://[' },
         { manageUrl: 'not a URL' },
     ])('refuses malformed licence metadata: %j', (change) => {
         const value = { ...reply, license: { ...license, ...change } };

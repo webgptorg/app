@@ -156,14 +156,15 @@ const LicenseLabel = z
     .regex(/^[^<>\p{Cc}]+$/u)
     .nullable();
 
+// Check the original string before the URL parser can strip tabs and line breaks.
 const LicenseManageUrl = z
-    .url({ protocol: /^https$/ })
+    .string()
     .max(2048)
-    .regex(/^[^\s\p{Cc}\\]+$/u)
+    .regex(/^https:\/\/[^\s\p{Cc}\\/][^\s\p{Cc}\\]*$/iu)
     .refine((value) => {
         if (!URL.canParse(value)) return false;
         const url = new URL(value);
-        return url.username === '' && url.password === '';
+        return url.protocol === 'https:' && url.username === '' && url.password === '';
     }, 'must be HTTPS without credentials');
 
 const licenseShape = {
