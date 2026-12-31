@@ -523,6 +523,30 @@ describe('agent Book and model settings', { timeout: TIMEOUT_MS }, () => {
         });
     });
 
+    it('can cancel, remove and reset model choices without saving or changing other commitments', async () => {
+        const app = await openEditor();
+        replaceBook('AGENT Ada\nMODEL\nharness=OTHER thinking=unlisted\nmodel=second\nNOTE Keep this');
+        await app.user.click(screen.getByRole('tab', { name: 'Settings' }));
+        const group = await screen.findByRole('region', { name: 'Model' }, WAIT);
+        const first = await within(group).findByText('OTHER · unlisted');
+        const row = first.closest('li');
+        if (!row) throw new Error('Missing model row');
+        await app.user.click(within(row).getByRole('button', { name: 'Edit' }));
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByRole('option', { name: 'OTHER' })).toBeDefined();
+        expect(within(dialog).getByRole('option', { name: 'unlisted' })).toBeDefined();
+        await app.user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+        await app.user.click(within(row).getByRole('button', { name: 'Remove' }));
+        expect(within(group).queryByText('OTHER · unlisted')).toBeNull();
+        expect(within(group).getByText('second')).toBeDefined();
+        await app.user.click(within(group).getByRole('button', { name: 'Allow any model' }));
+        expect(within(group).getByText('Any model')).toBeDefined();
+        await app.user.click(screen.getByRole('tab', { name: 'Book' }));
+        await screen.findByTestId('book-editor', {}, WAIT);
+        expect(bookText()).toBe('AGENT Ada\nMODEL *\nNOTE Keep this');
+        expect(app.spies.updateSource).not.toHaveBeenCalled();
+    });
+
     it('only offers model fields supported by the paired engine', async () => {
         const app = await openEditor({
             bookLanguage: {

@@ -1,10 +1,53 @@
 import { describe, expect, it } from 'vitest';
 
-import { agentBookModel, newAgentBook } from './agent-book';
+import { agentBookModel, agentBookName, newAgentBook } from './agent-book';
 
 describe('agent Book drafts', () => {
     it('keeps an uppercase persona literal in a new draft', () => {
         expect(newAgentBook('Analyst AI', 'API design')).toBe('AGENT Analyst AI\nPERSONA\n\\API design\n');
+    });
+
+    it('keeps literal openings and short uppercase prose outside the declaration', () => {
+        expect(newAgentBook('Ada', '\\path')).toBe('AGENT Ada\nPERSONA\n\\\\path\n');
+        expect(newAgentBook('Ada', '~~~text')).toBe('AGENT Ada\nPERSONA\n\\~~~text\n');
+        expect(newAgentBook('Ada', 'AI helper')).toBe('AGENT Ada\nPERSONA\nAI helper\n');
+        expect(agentBookName('\uFEFF\nAGENT Ada AI\nRULE Test')).toBe('Ada AI');
+        expect(agentBookName(' \r\n')).toBeNull();
+        expect(agentBookName('AGENT')).toBeNull();
+    });
+
+    it('appends a single block without changing the existing line endings or the trailing newline', () => {
+        const next = [{ model: 'one' }, { model: 'two' }, { model: 'one' }];
+        expect(agentBookModel('AGENT Ada')?.replace(next)).toBe('AGENT Ada\nMODEL\nmodel=one\nmodel=two');
+        expect(agentBookModel('AGENT Ada\r\n')?.replace([{}])).toBe('AGENT Ada\r\nMODEL *\r\n');
+        expect(agentBookModel('AGENT Ada\nMODEL model=one')?.replace([{}])).toBe('AGENT Ada\nMODEL *');
+    });
+
+    it('leaves unmodified alternatives intact and refuses a destructive empty replacement', () => {
+        const source = 'AGENT Ada\nMODELS   model=*   harness=custom\nNOTE keep me';
+        const model = agentBookModel(source);
+        expect(model?.rows).toEqual([{ harness: 'custom' }]);
+        expect(model?.replace([{ harness: 'custom' }])).toBe(source);
+        expect(() => model?.replace([])).toThrow('MODEL needs at least one alternative');
+        expect(() => model?.replace([{ model: 'two words' }])).toThrow('Each MODEL field requires one value');
+    });
+
+    it('does not rewrite an unrecognized or incomplete source', () => {
+        for (const source of [
+            '',
+            '   ',
+            'AGENT',
+            'TASK Daily',
+            'CHAT Help',
+            'AGENT Ada\nENTITY task',
+            'AGENT Ada\nMODEL',
+            'AGENT Ada\nMODEL bad',
+            'AGENT Ada\nMODEL other=value',
+            'AGENT Ada\nMODEL model=one\n~~~',
+            'AGENT Ada\n~~~example\nMODEL model=one',
+        ]) {
+            expect(agentBookModel(source)).toBeNull();
+        }
     });
 
     it('retains the original legacy header, line endings and literal MODEL examples', () => {
