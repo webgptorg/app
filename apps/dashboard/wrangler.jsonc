@@ -136,12 +136,13 @@
                 "DASHBOARD_ORIGIN": "https://app.ptbk.io",
                 "ENGINE_DOMAIN": "engines.ptbk.link",
                 "RELAYS": [{ "relayId": "relay-fsn.ptbk.link", "region": "eu-central" }],
-                // Reviewed fallback, 0.119.0-139 checked 2026-11-27. Issuance resolves npm latest and its matching
-                // published Windows digest.
+                // Staging-only DigitalOcean trial fallback. This release has a published Windows digest
+                // and advertises the DigitalOcean cloud-owner capability on npm.
                 // The bootstrap is immutable and verified before sudo. No owner setup secret reaches Dashboard.
                 "ENGINE_INSTALLATION": {
-                    "version": "0.119.0-139",
-                    "windowsSha256": "2cd595726429978a2aef05baf972edeca68651becf620f03d5ce3bef0f520c36",
+                    "version": "0.119.0-170",
+                    "windowsSha256": "ec1ab0e3be5759ba4b88bfd57edac12a48a0385856d2881b586d9897ed0cfa6e",
+                    "digitalOceanOwner": true,
                     "bootstrapRevision": "eda1a109787d164046d1f73732705e8a9afa76ec",
                     "bootstrapSha256": "8635addd31a056c97ffb234f07f9e845f57783923e185f3fb07f783d730288cd",
                 },

@@ -220,9 +220,13 @@ export function bindTeamRoutes(
                 },
             ]),
         );
+        // A team admin can pair an existing project. A paid cloud launch still requires organization permission.
+        const allowVps =
+            deps.authorizer.can(session.actor, 'engine.link', { kind: 'org', orgId: session.actor.orgId }).kind ===
+            'allowed';
         return {
             kind: 'ok',
-            body: await resolveLinkCodeView(deps, outcome, request.signal),
+            body: await resolveLinkCodeView(deps, outcome, request.signal, { allowVps }),
         };
     });
 
