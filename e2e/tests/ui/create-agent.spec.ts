@@ -15,7 +15,7 @@ test('creates an agent through every wizard step', async ({ page, signIn, appUrl
     await page.getByRole('button', { name: 'Next' }).click();
 
     await expect(page.getByRole('heading', { level: 2, name: 'Write its book' })).toBeVisible();
-    await expect(page.getByTestId('book-editor').locator('.tok-heading')).toHaveText(name);
+    await expect(page.getByTestId('book-editor').locator('.tok-heading')).toHaveText(`AGENT ${name}`);
     await page.getByRole('button', { name: 'Create agent' }).click();
     await expect(page.getByText(`${name} created`)).toBeVisible();
 

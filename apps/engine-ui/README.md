@@ -136,6 +136,8 @@ The Sigstore verifier, the ustar codec and the pinned `trusted_root.json` live i
 
 Plan: tasks U-01 to U-07, X-03.
 
+Agent Book and model settings share one in-memory draft and its original revision. The wizard and agent list use the core create, read and delete routes. Engines with `book-editor@1` also support validation, revision history and saving. For the wizard and model controls, the UI carries a small syntax snapshot of the Reborn Book declaration, literal text and MODEL alternatives. The running engine remains the authority for validation and saving.
+
 The Activity page (`/activity`) and Home preview are available with `external-activity@1` and `settings.manage`. They read the same durable external action log as the Console, including engine-calculated impact and grouping. The UI never initiates or retries an external action from this history.
 
 External activity cards (`external-activity-cards@1`) show the immutable intended effect and account/target first, an independent lifecycle status, then execution history and the full audit record. Earlier engines/records retain their read-only fallback.

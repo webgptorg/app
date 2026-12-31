@@ -31,7 +31,8 @@ export function commitmentPattern(keywords: readonly string[]): RegExp {
         .filter((keyword) => keyword !== 'META')
         .toSorted((a, b) => b.length - a.length)
         .map(escapeRegExp);
-    return new RegExp(`^(?:META(?: [A-Z][A-Z0-9_]*)?|${[...phrases, '(?!)'].join('|')})(?![A-Za-z0-9_])`);
+    if (keywords.includes('META')) phrases.push('META(?: [A-Z][A-Z0-9_]*)?');
+    return new RegExp(`^(?:${[...phrases, '(?!)'].join('|')})(?![A-Za-z0-9_])`);
 }
 
 /** The book tokenizer: agent name, commitment keywords, comments, URLs and `{parameters}`. */
