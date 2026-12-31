@@ -266,7 +266,7 @@ export function ManualBrowserPage() {
                     {m.manual_browser_address()}
                     <input
                         className="rounded-small border border-divider bg-surface px-3 py-2"
-                        placeholder="https://github.com"
+                        placeholder="github.com"
                         value={address}
                         aria-invalid={invalid}
                         onChange={(event) => {

@@ -372,6 +372,12 @@ describe('every response of that run', () => {
             'getExternalAction',
             'listDecisions',
             'mutateDecision',
+            'getDecisionPolicy',
+            'setDecisionPolicy',
+            'listManualBrowserTools',
+            'openManualBrowser',
+            'getManualBrowserWallet',
+            'actManualBrowserWallet',
         ]);
         const missing = ENGINE_API_ROUTE_LIST.filter(
             (route) =>

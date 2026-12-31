@@ -155,26 +155,38 @@ export function AgentsGrid({
             onOpen={onOpen}
         />
     );
+    const core = builtIn.filter((agent) => agent.origin === 'core');
+    const embedded = builtIn.filter((agent) => agent.origin === 'system');
     return (
         <div className="flex flex-col gap-6">
             {showOwn ? (
-                <Section title={m.agents_group_own()} count={own.length} divided={false}>
+                <Section title={m.agents_group_specialist()} count={own.length} divided={false}>
                     {own.length === 0 ? (
                         <EmptyState variant="inline" icon={<Bot aria-hidden />} title={m.agents_empty_title()} />
                     ) : (
-                        <CardGrid label={m.agents_group_own()}>{own.map(card)}</CardGrid>
+                        <CardGrid label={m.agents_group_specialist()}>{own.map(card)}</CardGrid>
                     )}
                     {pager}
                 </Section>
             ) : null}
-            {builtIn.length === 0 ? null : (
+            {core.length === 0 ? null : (
                 <Section
-                    title={m.agents_group_built_in()}
-                    count={builtIn.length}
-                    description={m.agents_built_in_hint()}
+                    title={m.agents_group_core()}
+                    count={core.length}
+                    description={m.agents_core_hint()}
                     divided={showOwn}
                 >
-                    <CardGrid label={m.agents_group_built_in()}>{builtIn.map(card)}</CardGrid>
+                    <CardGrid label={m.agents_group_core()}>{core.map(card)}</CardGrid>
+                </Section>
+            )}
+            {embedded.length === 0 ? null : (
+                <Section
+                    title={m.agents_group_built_in()}
+                    count={embedded.length}
+                    description={m.agents_built_in_hint()}
+                    divided={showOwn || core.length > 0}
+                >
+                    <CardGrid label={m.agents_group_built_in()}>{embedded.map(card)}</CardGrid>
                 </Section>
             )}
         </div>
