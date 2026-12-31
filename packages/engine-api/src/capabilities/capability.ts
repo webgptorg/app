@@ -71,6 +71,8 @@ export const KNOWN_CAPABILITIES = {
      * signs in to a site in a fresh tab, and agents ask for help. No real environment advertises it yet.
      */
     browserTab: { id: 'browser-tab', version: 1 },
+    /** Owner-created, private project browsing sessions, independent of agent work. */
+    manualBrowser: { id: 'manual-browser', version: 1 },
     /**
      * Push-to-talk: the engine transcribes a short recorded clip into a draft for the composer. While it is advertised
      * the engine's `Permissions-Policy` allows `microphone=(self)`, and only then.
@@ -104,6 +106,8 @@ export const KNOWN_CAPABILITIES = {
     /** Chatter's project-wide status, shared by the Console and Home. */
     schedulerStatus: { id: 'scheduler-status', version: 1 },
     projectBrief: { id: 'project-brief', version: 1 },
+    decisionAutonomy: { id: 'decision-autonomy', version: 1 },
+    decisions: { id: 'decisions', version: 1 },
     externalActivity: { id: 'external-activity', version: 1 },
     /** Planned cards and separate immutable brief / execution history on the existing routes. */
     externalActivityCards: { id: 'external-activity-cards', version: 1 },

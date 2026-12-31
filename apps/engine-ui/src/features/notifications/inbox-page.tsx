@@ -10,7 +10,7 @@ import { useEngineApi } from '../../app/engine-api-context';
 import { Link } from '../../app/link';
 import { useAllows } from '../../app/registry/use-visible-features';
 import { m } from '../../paraglide/messages';
-import { AI_TOOLS_READ } from '../ai-tools/ai-tools-queries';
+import { HARNESS_TOOLS_READ } from '../ai-tools/ai-tools-queries';
 import { ENTITY_REQUIREMENTS } from '../entities/entity-chip';
 import { Page } from '../shell/page';
 import { inboxQueryOptions } from './notifications-queries';
@@ -38,7 +38,7 @@ function useTargetAccess(): Readonly<Record<NotificationTarget['kind'], boolean>
         chat: useAllows(ENTITY_REQUIREMENTS.chat),
         run: useAllows(ENTITY_REQUIREMENTS.run),
         task: useAllows(ENTITY_REQUIREMENTS.task),
-        'ai-tool': useAllows(AI_TOOLS_READ),
+        'ai-tool': useAllows(HARNESS_TOOLS_READ),
     };
 }
 

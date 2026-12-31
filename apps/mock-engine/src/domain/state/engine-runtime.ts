@@ -85,7 +85,7 @@ export interface EngineRuntimeOptions {
      */
     readonly onboarding?: OnboardingSeed;
     /**
-     * `MOCK_LIVE_BROWSER=enabled`: every core advertises `browser-tab@1` whatever the capability list says, and starts
+     * `MOCK_LIVE_BROWSER=enabled`: every core advertises `browser-tab@1` and `manual-browser@1` whatever the capability list says, and starts
      * with the fake agent tab and sign-in allowlist.
      */
     readonly liveBrowser?: boolean;

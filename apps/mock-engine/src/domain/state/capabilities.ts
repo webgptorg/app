@@ -31,6 +31,8 @@ const MOCK_CAPABILITIES = {
     notifications: KNOWN_CAPABILITIES.notifications,
     'scheduler-status': KNOWN_CAPABILITIES.schedulerStatus,
     'project-brief': KNOWN_CAPABILITIES.projectBrief,
+    decisions: KNOWN_CAPABILITIES.decisions,
+    'decision-autonomy': KNOWN_CAPABILITIES.decisionAutonomy,
     'project-integrations': KNOWN_CAPABILITIES.projectIntegrations,
     'external-activity': KNOWN_CAPABILITIES.externalActivity,
     'external-activity-cards': KNOWN_CAPABILITIES.externalActivityCards,
@@ -43,10 +45,12 @@ export type MockCapabilityName = z.infer<typeof MockCapabilityName>;
 
 export const ALL_CAPABILITY_NAMES: readonly MockCapabilityName[] = MockCapabilityName.options;
 
-/** The `full` profile: everything but malware scanning and the opt-in external action log (the legacy feed stays available for conformance). */
+/** The `full` profile: everything but malware scanning, the opt-in decision board and the opt-in external action log (the legacy feed stays available for conformance). */
 export const FULL_CAPABILITY_NAMES: readonly MockCapabilityName[] = ALL_CAPABILITY_NAMES.filter(
     (name) =>
         name !== 'file-scanning' &&
+        name !== 'decisions' &&
+        name !== 'decision-autonomy' &&
         name !== 'external-activity' &&
         name !== 'external-activity-cards' &&
         name !== 'project-integrations',

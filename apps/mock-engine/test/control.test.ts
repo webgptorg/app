@@ -200,6 +200,7 @@ describe('control listener: simulation (M-07)', () => {
                 'wallet@1',
                 'ai-tools@1',
                 'ai-tool-management@1',
+                'ai-tool-usage@1',
                 'updates@1',
                 'engine-update-priority@1',
                 'engine-update-manual@1',

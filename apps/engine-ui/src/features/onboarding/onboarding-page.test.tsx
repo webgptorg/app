@@ -53,7 +53,7 @@ describe('onboarding', { timeout: TIMEOUT_MS }, () => {
             'Books for my bakery',
         );
         await user.click(continueButton());
-        expect(await screen.findByRole('heading', { level: 1, name: 'AI tools' })).toBeDefined();
+        expect(await screen.findByRole('heading', { level: 1, name: 'Harnesses' })).toBeDefined();
         // The member's own answer took the form away; focus lands on the next step rather than on the page.
         await waitFor(() => {
             expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
@@ -64,7 +64,7 @@ describe('onboarding', { timeout: TIMEOUT_MS }, () => {
         await user.click(continueButton());
 
         expect(await screen.findByRole('heading', { level: 1, name: 'Sign in to Claude Code' })).toBeDefined();
-        expect(screen.getByText(/Sign in to your AI tool/)).toBeDefined();
+        expect(screen.getByText(/Sign in to your harness/)).toBeDefined();
         const link = screen.getByRole('link', { name: /Open the Claude Code sign-in page/ });
         expect(link.getAttribute('href')).toBe('https://claude.ai/oauth/authorize');
         expect(link.getAttribute('rel')).toBe('noopener noreferrer');
@@ -88,7 +88,7 @@ describe('onboarding', { timeout: TIMEOUT_MS }, () => {
         // Each step this visit saw keeps the title it was last asked under; the engine's count stays the engine's.
         expect(timeline().getAllByRole('listitem').map(spoken)).toEqual([
             'About your project(done)',
-            'AI tools(done)',
+            'Harnesses(done)',
             'Sign in to Claude Code(done)',
             'Project name(done)',
             'Project folder(done)',

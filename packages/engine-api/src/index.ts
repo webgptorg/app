@@ -42,6 +42,7 @@ export * from './capabilities/notifications';
 export * from './capabilities/project-brief';
 export * from './capabilities/project-integrations';
 export * from './capabilities/external-activity';
+export * from './capabilities/decisions';
 export * from './capabilities/scheduler-status';
 export { stripUnknownFields, toTolerant } from './tolerant';
 

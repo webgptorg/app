@@ -240,6 +240,9 @@ describe('the live browser without MOCK_LIVE_BROWSER', () => {
         const { harness, cookie, owner } = await start(false);
         const engine = await owner.engine.get(signal());
         expect(engine.kind === 'ok' && engine.data.capabilities).not.toContainEqual(KNOWN_CAPABILITIES.browserTab);
+        expect(engine.kind === 'ok' && engine.data.capabilities).not.toContainEqual(KNOWN_CAPABILITIES.manualBrowser);
+        const tools = await owner.browser.manualTools(signal());
+        expect(tools.kind === 'problem' && tools.problem.code).toBe('capability-not-supported');
         const tabs = await owner.browser.listTabs({}, signal());
         expect(tabs.kind === 'problem' && tabs.problem.code).toBe('capability-not-supported');
         expect(await refused(harness, 'session-1', { cookie })).toEqual({

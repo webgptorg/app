@@ -37,6 +37,8 @@ describe('capabilities through the mock HTTP server (contract)', () => {
         const { harness, owner } = await start({
             capabilities: [
                 ...FULL_CAPABILITY_NAMES,
+                'decisions',
+                'decision-autonomy',
                 'project-integrations',
                 'external-activity',
                 'external-activity-cards',
@@ -144,6 +146,25 @@ describe('capabilities through the mock HTTP server (contract)', () => {
         expect(absentAction.kind === 'problem' && absentAction.problem.code).toBe('not-found');
         answered.add('getExternalAction');
 
+        expect(await okFrom('listDecisions', owner.decisions.list(signal()))).toEqual({ items: [], pending: 0 });
+        // The default fixture has no decisions either; the in-memory engine's own tests cover answering one.
+        const absentDecision = await owner.decisions.mutate(
+            { name: 'missing', revision: '0'.repeat(64), kind: 'defer' },
+            signal(),
+        );
+        expect(absentDecision.kind === 'problem' && absentDecision.problem.code).toBe('not-found');
+        answered.add('mutateDecision');
+
+        expect(await okFrom('getDecisionPolicy', owner.decisions.getPolicy(signal()))).toEqual({
+            mode: 'balanced',
+            lowImpact: 2,
+            highImpact: 3,
+            sampleSize: 3,
+        });
+        const policy = { mode: 'cautious', lowImpact: 1, highImpact: 2, sampleSize: 5 } as const;
+        expect(await okFrom('setDecisionPolicy', owner.decisions.setPolicy(policy, signal()))).toEqual(policy);
+        expect(await owner.decisions.getPolicy(signal())).toEqual({ kind: 'ok', data: policy });
+
         const draftReply = await okFrom(
             'testAgentDraft',
             owner.testChat.stream(
@@ -193,6 +214,28 @@ describe('capabilities through the mock HTTP server (contract)', () => {
         const login = { origin: 'https://contract.example.com', username: 'contract', password: 'contract-password' };
         const { record } = await okFrom('addWalletRecord', owner.wallet.add(login, signal()));
         await okFrom('updateWalletRecord', owner.wallet.update(record.id, { ...login, label: 'Contract' }, signal()));
+        const tools = await okFrom('listManualBrowserTools', owner.browser.manualTools(signal()));
+        expect(tools.items).toContain('default');
+        const manual = await okFrom(
+            'openManualBrowser',
+            owner.browser.openManual({ browser: 'default', origin: login.origin }, signal()),
+        );
+        expect(manual.kind).toBe('manual');
+        const manualWallet = await okFrom('getManualBrowserWallet', owner.browser.manualWallet(manual.id, signal()));
+        expect(manualWallet).toMatchObject({
+            origin: login.origin,
+            accounts: [{ id: record.id, account: login.username }],
+        });
+        expect(manualWallet).not.toHaveProperty('password');
+        await okFrom(
+            'actManualBrowserWallet',
+            owner.browser.actManualWallet(
+                manual.id,
+                { kind: 'fill', origin: login.origin, recordId: record.id },
+                signal(),
+            ),
+        );
+        await owner.browser.end(manual.id, signal());
         await okFrom('deleteWalletRecord', owner.wallet.delete(record.id, signal()));
 
         const signIn = await okFrom(

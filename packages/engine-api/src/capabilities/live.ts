@@ -134,8 +134,58 @@ export const OpenBrowserSignInBody = z.strictObject({
 });
 export type OpenBrowserSignInBody = z.infer<typeof OpenBrowserSignInBody>;
 
+/** Manual navigation accepts named public HTTPS websites only. DNS is checked again by the real engine.
+ * This is a navigation restriction, not a network sandbox. */
+export function isManualBrowserOrigin(value: string): boolean {
+    if (!isCanonicalHttpsOrigin(value)) return false;
+    const host = new URL(value).hostname;
+    return (
+        host.includes('.') &&
+        !host.endsWith('.') &&
+        !host.startsWith('[') &&
+        !/^[0-9.]+$/.test(host) &&
+        !/\.(?:localhost|local|internal|lan|home|test|invalid|example|onion|arpa)$/i.test(host)
+    );
+}
+
+export const ManualBrowserOrigin = z.string().max(300).refine(isManualBrowserOrigin);
+export const OpenManualBrowserBody = z
+    .strictObject({
+        browser: BrowserToolName,
+        origin: ManualBrowserOrigin,
+        url: z
+            .string()
+            .max(4096)
+            .refine((value) => {
+                if (!URL.canParse(value)) return false;
+                const url = new URL(value);
+                return !url.username && !url.password && isManualBrowserOrigin(url.origin);
+            })
+            .optional(),
+    })
+    .refine((body) => body.url === undefined || (URL.canParse(body.url) && new URL(body.url).origin === body.origin));
+const ManualBrowserTools = z.strictObject({ items: z.array(BrowserToolName).max(100) });
+const ManualWalletState = z.strictObject({
+    origin: ManualBrowserOrigin.nullable(),
+    accounts: z.array(z.strictObject({ id: WalletRecordId, account: z.string().max(320) })).max(100),
+    offer: z
+        .strictObject({
+            id: z.string().min(1).max(64),
+            kind: z.enum(['save', 'update']),
+            origin: ManualBrowserOrigin,
+            account: z.string().max(320),
+        })
+        .nullable(),
+});
+export type ManualWalletState = z.infer<typeof ManualWalletState>;
+export const ManualWalletAction = z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('fill'), origin: ManualBrowserOrigin, recordId: WalletRecordId }),
+    z.strictObject({ kind: z.literal('answer'), offerId: z.string().min(1).max(64), answer: z.enum(['yes', 'no']) }),
+]);
+export type ManualWalletAction = z.infer<typeof ManualWalletAction>;
+
 /** `sign-in`: a fresh tab the owner opened at an allowlisted origin. `agent-tab`: the tab an agent works in. */
-export const BROWSER_SESSION_KINDS = ['sign-in', 'agent-tab'] as const;
+export const BROWSER_SESSION_KINDS = ['sign-in', 'agent-tab', 'manual'] as const;
 export const BrowserSessionKind = z.enum(BROWSER_SESSION_KINDS);
 
 export const BROWSER_SESSION_STATUSES = ['open', 'ended'] as const;
@@ -313,6 +363,54 @@ const created = { 201: { kind: 'json', schema: BrowserSession, read: ReadBrowser
 const help = { 200: { kind: 'json', schema: BrowserHelpRequest, read: ReadBrowserHelpRequest } } as const;
 
 export const LIVE_ROUTES = {
+    listManualBrowserTools: defineRoute({
+        id: 'listManualBrowserTools',
+        method: 'GET',
+        path: '/manual-browser/tools',
+        summary: 'Enabled browser tools in this project',
+        permission: 'browser.control',
+        capability: KNOWN_CAPABILITIES.manualBrowser,
+        responses: { 200: { kind: 'json', schema: ManualBrowserTools, read: toTolerant(ManualBrowserTools) } },
+        draft: true,
+    }),
+    openManualBrowser: defineRoute({
+        id: 'openManualBrowser',
+        method: 'POST',
+        path: '/manual-browser/sessions',
+        summary: 'Open a private manual tab in the selected project profile',
+        permission: 'browser.control',
+        capability: KNOWN_CAPABILITIES.manualBrowser,
+        body: { kind: 'json', schema: OpenManualBrowserBody },
+        responses: created,
+        problems: ['browser-origin-refused', 'browser-busy'],
+        stepUp: true,
+        draft: true,
+    }),
+    getManualBrowserWallet: defineRoute({
+        id: 'getManualBrowserWallet',
+        method: 'GET',
+        path: '/manual-browser/sessions/{sessionId}/wallet',
+        summary: 'Matching saved accounts and pending save offer, never credentials',
+        permission: 'wallet.manage',
+        capability: KNOWN_CAPABILITIES.manualBrowser,
+        params: BrowserSessionParams,
+        responses: { 200: { kind: 'json', schema: ManualWalletState, read: toTolerant(ManualWalletState) } },
+        draft: true,
+    }),
+    actManualBrowserWallet: defineRoute({
+        id: 'actManualBrowserWallet',
+        method: 'POST',
+        path: '/manual-browser/sessions/{sessionId}/wallet',
+        summary: 'Fill a matching saved login or answer the current save offer',
+        permission: 'wallet.manage',
+        capability: KNOWN_CAPABILITIES.manualBrowser,
+        params: BrowserSessionParams,
+        body: { kind: 'json', schema: ManualWalletAction },
+        responses: { 200: { kind: 'json', schema: ManualWalletState, read: toTolerant(ManualWalletState) } },
+        problems: ['browser-origin-refused', 'browser-busy', 'browser-session-ended'],
+        stepUp: true,
+        draft: true,
+    }),
     openLiveAudioSession: defineRoute({
         id: 'openLiveAudioSession',
         method: 'POST',

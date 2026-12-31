@@ -39,6 +39,10 @@ function validBody(route: RouteDefinition): unknown {
             return { title: 'Matrix' };
         case 'discussProjectBrief':
             return { at: FUTURE };
+        case 'setDecisionPolicy':
+            return { mode: 'balanced', lowImpact: 2, highImpact: 3, sampleSize: 3 };
+        case 'mutateDecision':
+            return { name: 'Matrix decision', revision: '0'.repeat(64), kind: 'defer' };
         case 'sendChatMessage':
             return { content: 'hello' };
         case 'markChatSeen':
@@ -92,6 +96,10 @@ function validBody(route: RouteDefinition): unknown {
             return { ids: ['matrix-notification'] };
         case 'answerOnboarding':
             return { promptId: 'matrix-prompt', action: 'back' };
+        case 'openManualBrowser':
+            return { browser: 'default', origin: 'https://matrix.example.com' };
+        case 'actManualBrowserWallet':
+            return { kind: 'answer', offerId: 'unknown-id', answer: 'no' };
         case 'openBrowserSignIn':
             return { browser: null, origin: 'https://accounts.example' };
         case 'startWalletDesktop':
@@ -192,6 +200,8 @@ beforeAll(async () => {
         rateLimiter: { consume: () => ({ kind: 'allowed' }) },
         capabilities: [
             ...FULL_CAPABILITY_NAMES,
+            'decisions',
+            'decision-autonomy',
             'project-integrations',
             'external-activity',
             'external-activity-cards',
