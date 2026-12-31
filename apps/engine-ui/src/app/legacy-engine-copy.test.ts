@@ -119,6 +119,24 @@ describe('engine copy in Czech', () => {
         });
     });
 
+    it('preserves canonical Book syntax in translated structural diagnostics', async () => {
+        expect(bookDiagnosticCopy('A Book defines exactly one entity; this second `TASK` declaration is invalid.')).toBe(
+            'Jeden Book může obsahovat jen jednu entitu. Druhá deklarace `TASK` není platná.',
+        );
+        expect(bookDiagnosticCopy("`AGENT` needs the entity's name on the same line, e.g. `AGENT Ada`.")).toBe(
+            'Za `AGENT` na stejném řádku doplňte název, například `AGENT Ada`.',
+        );
+        const wrongHeader = 'A Book must start with `AGENT <name>`, `TASK <name>` or `CHAT <name>`, not `TURN TO`.';
+        expect(bookDiagnosticCopy(wrongHeader)).toBe(
+            'Book musí začínat deklarací AGENT <název>, TASK <název> nebo CHAT <název>, ne `TURN TO`.',
+        );
+        expect(
+            bookDiagnosticCopy('Unknown commitment `TASK PURPOSE OPERATIONAL`; it is preserved but has no effect.'),
+        ).toBe('Neznámá instrukce `TASK PURPOSE OPERATIONAL`. Zůstane v Booku, ale nic neovlivní.');
+        await setLocale('en', { reload: false });
+        expect(bookDiagnosticCopy(wrongHeader)).toBe(wrongHeader);
+    });
+
     it('does not translate a Dashboard member’s actual name or arbitrary chat options', () => {
         expect(memberDisplayName({ role: 'owner', displayName: 'Owner', dashboardUserId: 'dashboard-user' })).toBe(
             'Owner',
