@@ -34,6 +34,9 @@ import { useCurrentLiveSession, useLiveSessions } from './live-sessions';
 import { useControlTab, useHandBack, useTakeControl, useWatchTab } from './use-browser-actions';
 import { useAgentName } from './use-agent-name';
 import { useLiveView } from './use-live-view';
+import { useWalletDesktop } from './use-wallet-desktop';
+import { WalletDesktopControl } from './wallet-desktop-control';
+import { WalletDesktopScreen } from './wallet-desktop-screen';
 
 const route = getRouteApi('/browser/$sessionId');
 
@@ -216,6 +219,7 @@ function Viewer({ session, dedicated }: { readonly session: LiveSession; readonl
     const sessions = useLiveSessions();
     const navigate = useNavigate();
     const toast = useToast();
+    const desktop = useWalletDesktop(view);
     const tab = useBrowserTab(session.tabId);
     const agentName = useAgentName(tab?.agentId ?? null);
     const watchAgain = useWatchTab();
@@ -258,6 +262,39 @@ function Viewer({ session, dedicated }: { readonly session: LiveSession; readonl
         void navigate({ to: '/', replace: true });
     }
 
+    const desktopStatus = desktop.status;
+    if (desktopStatus?.state === 'active') {
+        return (
+            <main className="min-w-0 px-4 pb-4 md:px-8">
+                <Page
+                    title={desktop.mine ? m.wallet_desktop_active() : m.wallet_desktop_already_active()}
+                    description={m.wallet_desktop_active_body()}
+                    actions={
+                        <Button
+                            variant="primary"
+                            className="min-h-11"
+                            loading={desktop.end.isPending}
+                            onClick={() => {
+                                desktop.end.mutate({ leaseId: desktopStatus.leaseId });
+                            }}
+                        >
+                            {m.wallet_desktop_return()}
+                        </Button>
+                    }
+                >
+                    {desktop.mine ? (
+                        <WalletDesktopScreen
+                            key={desktopStatus.leaseId}
+                            sessionId={session.id}
+                            leaseId={desktopStatus.leaseId}
+                            enabled={desktop.available && !desktop.end.isPending}
+                            refresh={desktop.refresh}
+                        />
+                    ) : null}
+                </Page>
+            </main>
+        );
+    }
     return (
         <main className="flex h-dvh min-w-0 flex-col overflow-hidden bg-surface">
             <header className="z-10 shrink-0 border-b border-divider bg-surface">
@@ -353,6 +390,16 @@ function Viewer({ session, dedicated }: { readonly session: LiveSession; readonl
                         </details>
                     )}
                 </div>
+                {desktop.available && desktopStatus !== undefined ? (
+                    <WalletDesktopControl
+                        sessionId={session.id}
+                        status={desktopStatus}
+                        starting={desktop.start.isPending}
+                        onConfirm={() => {
+                            desktop.start.mutate({ sessionId: session.id });
+                        }}
+                    />
+                ) : null}
             </footer>
         </main>
     );

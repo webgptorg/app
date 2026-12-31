@@ -102,6 +102,10 @@ function validBody(route: RouteDefinition): unknown {
             return { kind: 'answer', offerId: 'unknown-id', answer: 'no' };
         case 'openBrowserSignIn':
             return { browser: null, origin: 'https://accounts.example' };
+        case 'startWalletDesktop':
+            return {};
+        case 'sendWalletDesktopInput':
+            return { frameId: 'unknown-frame', input: { op: 'key', keys: ['Tab'] } };
         case 'speakChatMessage':
             return { formats: ['audio/wav'] };
         case 'testAgentDraft':
@@ -203,6 +207,7 @@ beforeAll(async () => {
             'external-activity-cards',
         ],
         liveBrowser: true,
+        walletDesktop: 'available',
         voice: true,
     });
 });

@@ -33,6 +33,7 @@ const WITH_VOICE = MOCK_SKIPS;
  */
 const WITHOUT_VOICE_OR_LIVE_BROWSER = {
     ...MOCK_SKIPS,
+    'engine-api.wallet-desktop.owner-and-attachment': 'skip: capability-not-advertised',
     'engine-api.wallet-sign-in.target': 'skip: capability-not-advertised',
     'engine-api.voice.transcription-caps': 'skip: capability-not-advertised',
     'engine-api.voice.transcription-draft': 'skip: capability-not-advertised',
@@ -65,6 +66,7 @@ async function runAgainstMock(
         // optional file scanning switched on so its checks run too.
         command: mockEngineCommand(
             `MOCK_SCENARIO=small-team MOCK_SEED=1 MOCK_VOICE=${voice} ` +
+                `MOCK_WALLET_DESKTOP=${voice === 'enabled' ? 'available' : 'disabled'} ` +
                 'MOCK_CAPABILITIES=runs,tasks,files,chat-attachments,triggers,integrations,test-chat,access-requests,file-scanning,' +
                 'members,member-profile,api-tokens,audit,book-editor,agent-management,onboarding,wallet,ai-tools,updates,' +
                 'engine-update-priority,engine-update-manual,notifications,project-brief,scheduler-status',

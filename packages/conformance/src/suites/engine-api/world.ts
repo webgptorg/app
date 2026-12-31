@@ -282,6 +282,9 @@ export async function createWorld(ctx: CheckContext, api?: EngineApi): Promise<W
         createWalletLogin,
         apiToken,
         async paramsFor(route) {
+            // These live-session IDs are not gateway-session IDs. The dedicated desktop check opens a synthetic
+            // sign-in without claiming the real host, so generic schema and privacy probes never open a desktop.
+            if (route.capability?.id === KNOWN_CAPABILITIES.walletDesktop.id) return null;
             const params: Record<string, string> = {};
             for (const param of Object.keys(route.params?.shape ?? {})) {
                 const resolve = resolvers[param];

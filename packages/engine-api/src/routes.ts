@@ -21,6 +21,7 @@ import { EXTERNAL_ACTIVITY_ROUTES } from './capabilities/external-activity';
 import { PROJECT_BRIEF_ROUTES } from './capabilities/project-brief';
 import { VOICE_ROUTES } from './capabilities/voice';
 import { WALLET_ROUTES } from './capabilities/wallet';
+import { WALLET_DESKTOP_ROUTES } from './capabilities/wallet-desktop';
 import { CHAT_ROUTES } from './chats';
 import { ENGINE_ROUTES } from './engine';
 import { EVENT_ROUTES } from './events';
@@ -60,6 +61,7 @@ export const ENGINE_API_ROUTES = {
     ...LIVE_ROUTES,
     ...ONBOARDING_ROUTES,
     ...WALLET_ROUTES,
+    ...WALLET_DESKTOP_ROUTES,
     ...VOICE_ROUTES,
     ...AI_TOOL_ROUTES,
     ...UPDATES_ROUTES,
