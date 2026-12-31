@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import { m } from '../../paraglide/messages';
 import { AgentAvatar } from '../agents/agent-avatar';
+import { hasUppercasePrefix } from '../book/language/agent-book';
 import { StepFrame } from './step-frame';
 
 export const MAX_AGENT_NAME_LENGTH = 256;
@@ -16,7 +17,8 @@ export const BriefSchema = z.object({
         .string()
         .trim()
         .min(1, { error: () => m.wizard_name_required() })
-        .max(MAX_AGENT_NAME_LENGTH, { error: () => m.wizard_name_too_long() }),
+        .max(MAX_AGENT_NAME_LENGTH, { error: () => m.wizard_name_too_long() })
+        .refine((value) => !hasUppercasePrefix(value), { error: () => m.wizard_name_uppercase() }),
     description: z
         .string()
         .trim()

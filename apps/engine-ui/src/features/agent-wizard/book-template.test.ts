@@ -16,6 +16,15 @@ describe('bookTemplate', () => {
 });
 
 describe('the brief schema', () => {
+    it('asks for a valid first word without recasing the chosen name', () => {
+        for (const name of ['AI Analyst', 'CEO', 'ČVUT Robot']) {
+            const result = BriefSchema.safeParse({ name, description: '' });
+            expect(result.error?.issues[0]?.message).toContain('Start with a word');
+        }
+        const brief = BriefSchema.parse({ name: 'Analyst AI', description: '' });
+        expect(bookTemplate(brief)).toBe('AGENT Analyst AI\n');
+    });
+
     it('refuses a missing name and over-long values with translated messages', () => {
         const result = BriefSchema.safeParse({ name: 'x'.repeat(257), description: 'y'.repeat(4097) });
         expect(result.error?.issues.map((issue) => issue.message)).toEqual([

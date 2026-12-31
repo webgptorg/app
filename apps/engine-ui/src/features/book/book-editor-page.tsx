@@ -50,6 +50,7 @@ function BookWorkspace({ initial }: { initial: AgentSource }) {
         conflict,
         canWrite,
         hasEditor,
+        readOnlyMessage,
         validation,
         save,
         saveDraft,
@@ -90,9 +91,15 @@ function BookWorkspace({ initial }: { initial: AgentSource }) {
                 {testable ? <BookViewSwitch view={view} onChange={setView} className="xl:hidden" /> : null}
                 <div className="ms-auto flex flex-wrap items-center justify-end gap-3">
                     {/* On a phone the Save button's state says it, and the switch needs the row. */}
-                    <p className="flex items-center gap-1.5 text-xs text-text-muted max-sm:sr-only" role="status">
+                    <p
+                        className={cx(
+                            'flex items-center gap-1.5 text-xs text-text-muted',
+                            canWrite && 'max-sm:sr-only',
+                        )}
+                        role="status"
+                    >
                         {canWrite && dirty ? <StatusDot tone="warning" /> : null}
-                        {canWrite ? (dirty ? m.book_unsaved() : m.book_all_saved()) : m.book_read_only()}
+                        {canWrite ? (dirty ? m.book_unsaved() : m.book_all_saved()) : readOnlyMessage()}
                     </p>
                     {canWrite ? (
                         <Button

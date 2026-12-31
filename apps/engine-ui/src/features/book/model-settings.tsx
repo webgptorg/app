@@ -1,5 +1,5 @@
 import { Button, Dialog, Field, Input, Select } from '@ptbk/ui';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 
 import { m } from '../../paraglide/messages';
 import { agentBookModel, type ModelRow } from './language/agent-book';
@@ -15,16 +15,6 @@ const harnessNames = new Map([
 ]);
 const LEGACY_THINKING_LEVELS: readonly string[] = ['low', 'medium', 'high', 'xhigh', 'max'];
 const LEGACY_HARNESSES = [...harnessNames.keys()];
-
-// Examples for the supported harnesses. The engine validates the entered ID.
-const suggestedModels = new Map([
-    ['OPENAI_CODEX', 'gpt-5-codex'],
-    ['CLAUDE_CODE', 'sonnet'],
-    ['GITHUB_COPILOT', 'claude-sonnet-5.5'],
-    ['OPENCODE', 'anthropic/claude-sonnet-4-5'],
-    ['GEMINI', 'gemini-2.5-pro'],
-    ['QWEN_CODE', 'qwen3-coder-plus'],
-]);
 
 function rowLabel(row: ModelRow): string {
     const parts = [
@@ -55,9 +45,7 @@ function RowDialog({
     const [model, setModel] = useState(row.model ?? '');
     const [thinking, setThinking] = useState(row.thinking ?? '');
     const [invalid, setInvalid] = useState(false);
-    const modelList = useId();
-    const suggestion = suggestedModels.get(harness);
-    const suggestions = harness === '' ? [...suggestedModels.values()] : suggestion === undefined ? [] : [suggestion];
+    const fields = useEngineBookLanguage()?.modelFields;
     return (
         <Dialog
             open
@@ -93,32 +81,33 @@ function RowDialog({
                     }
                 }}
             >
-                <Field label={m.model_harness()}>
-                    {(control) => (
-                        <Select
-                            {...control}
-                            value={harness}
-                            onChange={(event) => {
-                                setHarness(event.target.value);
-                            }}
-                        >
-                            <option value="">{m.model_any_harness()}</option>
-                            {row.harness && !harnesses.includes(row.harness) && (
-                                <option value={row.harness}>{harnessNames.get(row.harness) ?? row.harness}</option>
-                            )}
-                            {harnesses.map((id) => (
-                                <option key={id} value={id}>
-                                    {harnessNames.get(id) ?? id}
-                                </option>
-                            ))}
-                        </Select>
-                    )}
-                </Field>
-                <Field label={m.model_id()} {...(invalid ? { error: m.model_invalid_id() } : {})}>
-                    {(control) => (
-                        <>
+                {fields === undefined || fields.includes('harness') ? (
+                    <Field label={m.model_harness()}>
+                        {(control) => (
+                            <Select
+                                {...control}
+                                value={harness}
+                                onChange={(event) => {
+                                    setHarness(event.target.value);
+                                }}
+                            >
+                                <option value="">{m.model_any_harness()}</option>
+                                {row.harness && !harnesses.includes(row.harness) && (
+                                    <option value={row.harness}>{harnessNames.get(row.harness) ?? row.harness}</option>
+                                )}
+                                {harnesses.map((id) => (
+                                    <option key={id} value={id}>
+                                        {harnessNames.get(id) ?? id}
+                                    </option>
+                                ))}
+                            </Select>
+                        )}
+                    </Field>
+                ) : null}
+                {fields === undefined || fields.includes('model') ? (
+                    <Field label={m.model_id()} {...(invalid ? { error: m.model_invalid_id() } : {})}>
+                        {(control) => (
                             <Input
-                                list={modelList}
                                 {...control}
                                 value={model}
                                 placeholder={m.model_any()}
@@ -128,35 +117,32 @@ function RowDialog({
                                     setInvalid(false);
                                 }}
                             />
-                            <datalist id={modelList}>
-                                {suggestions.map((id) => (
-                                    <option key={id} value={id} />
+                        )}
+                    </Field>
+                ) : null}
+                {fields === undefined || fields.includes('thinking') ? (
+                    <Field label={m.model_thinking()}>
+                        {(control) => (
+                            <Select
+                                {...control}
+                                value={thinking}
+                                onChange={(event) => {
+                                    setThinking(event.target.value);
+                                }}
+                            >
+                                <option value="">{m.model_any_thinking()}</option>
+                                {row.thinking && !thinkingLevels.includes(row.thinking) && (
+                                    <option value={row.thinking}>{row.thinking}</option>
+                                )}
+                                {thinkingLevels.map((level) => (
+                                    <option key={level} value={level}>
+                                        {level}
+                                    </option>
                                 ))}
-                            </datalist>
-                        </>
-                    )}
-                </Field>
-                <Field label={m.model_thinking()}>
-                    {(control) => (
-                        <Select
-                            {...control}
-                            value={thinking}
-                            onChange={(event) => {
-                                setThinking(event.target.value);
-                            }}
-                        >
-                            <option value="">{m.model_any_thinking()}</option>
-                            {row.thinking && !thinkingLevels.includes(row.thinking) && (
-                                <option value={row.thinking}>{row.thinking}</option>
-                            )}
-                            {thinkingLevels.map((level) => (
-                                <option key={level} value={level}>
-                                    {level}
-                                </option>
-                            ))}
-                        </Select>
-                    )}
-                </Field>
+                            </Select>
+                        )}
+                    </Field>
+                ) : null}
             </form>
         </Dialog>
     );

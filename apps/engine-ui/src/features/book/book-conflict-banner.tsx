@@ -1,4 +1,4 @@
-import { Banner, Button, Dialog, Skeleton } from '@ptbk/ui';
+import { Banner, Button, ConfirmDialog, Dialog, Skeleton } from '@ptbk/ui';
 import { lazy, Suspense, useState } from 'react';
 
 import { m } from '../../paraglide/messages';
@@ -14,6 +14,7 @@ interface Props {
 /** Give both editing tabs a way to inspect a concurrent save without giving up their shared draft. */
 export function BookConflictBanner({ draft, saved, onReload }: Props) {
     const [showDiff, setShowDiff] = useState(false);
+    const [confirmReload, setConfirmReload] = useState(false);
     return (
         <>
             <Banner
@@ -34,8 +35,7 @@ export function BookConflictBanner({ draft, saved, onReload }: Props) {
                             size="sm"
                             variant="secondary"
                             onClick={() => {
-                                onReload();
-                                setShowDiff(false);
+                                setConfirmReload(true);
                             }}
                         >
                             {m.book_conflict_reload()}
@@ -45,6 +45,22 @@ export function BookConflictBanner({ draft, saved, onReload }: Props) {
             >
                 {m.book_conflict_body()}
             </Banner>
+            {confirmReload ? (
+                <ConfirmDialog
+                    open
+                    tone="danger"
+                    title={m.book_discard_title()}
+                    description={m.book_discard_body()}
+                    confirmLabel={m.book_discard_confirm()}
+                    onClose={() => {
+                        setConfirmReload(false);
+                    }}
+                    onConfirm={() => {
+                        setConfirmReload(false);
+                        onReload();
+                    }}
+                />
+            ) : null}
             {showDiff ? (
                 <Dialog
                     open

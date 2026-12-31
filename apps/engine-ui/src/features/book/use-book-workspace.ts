@@ -120,6 +120,7 @@ export function useBookWorkspace(initial: AgentSource) {
         conflict,
         canWrite,
         hasEditor,
+        readOnlyMessage: hasEditor || agent.origin === 'system' ? m.book_read_only : m.book_engine_read_only,
         validation,
         save,
         saveDraft,

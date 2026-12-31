@@ -27,15 +27,14 @@ function commitment(line: string): { keyword: string; value: string } | undefine
     return { keyword: words.join(' '), value: line.slice(end).trim() };
 }
 
+/** A leading uppercase word extends the AGENT keyword. Never silently change the chosen display name. */
+export function hasUppercasePrefix(name: string): boolean {
+    return UPPER_WORD.test(name.trim().split(/\s+/, 1)[0] ?? '');
+}
+
 /** Render the one-line declaration and preserve the persona as literal Book text. */
 export function newAgentBook(name: string, description: string): string {
-    const [first = '', ...rest] = name.trim().split(/\s+/);
-    const start = UPPER_WORD.test(first)
-        ? first.length === 1
-            ? first.toLowerCase()
-            : first.charAt(0) + first.slice(1).toLowerCase()
-        : first;
-    const header = `AGENT ${[start, ...rest].join(' ')}\n`;
+    const header = `AGENT ${name.trim().replace(/\s+/g, ' ')}\n`;
     const persona = description.replace(/\s+/g, ' ').trim();
     if (!persona) return header;
     if (commitment(`PERSONA ${persona}`)?.keyword === 'PERSONA' && !FENCE.test(persona) && !persona.startsWith('\\')) {

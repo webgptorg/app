@@ -295,6 +295,11 @@ describe('the book editor page', { timeout: TIMEOUT_MS }, () => {
         await app.user.click(within(dialog).getByRole('button', { name: 'Close' }));
 
         await app.user.click(screen.getByRole('button', { name: 'Reload and discard mine' }));
+        const prompt = await screen.findByRole('dialog', { name: 'Discard changes on both tabs?' });
+        await app.user.click(within(prompt).getByRole('button', { name: 'Cancel' }));
+        expect(bookText()).toBe(`${SOURCE}\nRULE Mine`);
+        await app.user.click(screen.getByRole('button', { name: 'Reload and discard mine' }));
+        await app.user.click(await screen.findByRole('button', { name: 'Discard changes and reload' }));
         expect(bookText()).toBe(`${SOURCE}\nRULE From elsewhere`);
         expect(screen.queryByText('Changed elsewhere')).toBeNull();
         expect(screen.getByText('All changes saved')).toBeDefined();
@@ -483,6 +488,11 @@ describe('agent Book and model settings', { timeout: TIMEOUT_MS }, () => {
         let dialog = await screen.findByRole('dialog');
         const model = within(dialog).getByLabelText('Model ID');
         await app.user.clear(model);
+        await app.user.type(model, 'two words');
+        await app.user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+        expect(await within(dialog).findByText('Use a single model ID without spaces.')).toBeDefined();
+        expect(app.spies.updateSource).not.toHaveBeenCalled();
+        await app.user.clear(model);
         await app.user.type(model, 'custom-v2');
         await app.user.click(within(dialog).getByRole('button', { name: 'Apply' }));
         await app.user.click(within(group).getByRole('button', { name: 'Add combination' }));
@@ -513,6 +523,40 @@ describe('agent Book and model settings', { timeout: TIMEOUT_MS }, () => {
         });
     });
 
+    it('only offers model fields supported by the paired engine', async () => {
+        const app = await openEditor({
+            bookLanguage: {
+                keywords: ['PERSONA', 'MODEL'],
+                modelAliases: [],
+                modelFields: ['model'],
+                harnesses: [],
+                thinkingLevels: [],
+            },
+        });
+        await app.user.click(screen.getByRole('tab', { name: 'Settings' }));
+        const group = await screen.findByRole('region', { name: 'Model' }, WAIT);
+        await app.user.click(await within(group).findByRole('button', { name: 'Edit' }));
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByLabelText('Model ID')).toBeDefined();
+        expect(within(dialog).queryByLabelText('Harness')).toBeNull();
+        expect(within(dialog).queryByLabelText('Thinking level')).toBeNull();
+    });
+
+    it('keeps unsaved Book changes when a Settings save fails', async () => {
+        const app = await openEditor();
+        appendToBook('\nRULE Mine');
+        app.spies.updateSource.mockResolvedValueOnce({ kind: 'problem', problem: createProblem('internal-error') });
+        await app.user.click(screen.getByRole('tab', { name: 'Settings' }));
+        expect(
+            await screen.findByText('Saving here also saves unsaved changes on the Book tab.', {}, WAIT),
+        ).toBeDefined();
+        await app.user.click(screen.getByRole('button', { name: 'Save' }));
+        expect(await screen.findByText(/The book could not be saved/, {}, WAIT)).toBeDefined();
+        await app.user.click(screen.getByRole('tab', { name: 'Book' }));
+        await screen.findByTestId('book-editor', {}, WAIT);
+        expect(bookText()).toBe(`${SOURCE}\nRULE Mine`);
+    });
+
     it('shows a concurrent edit from Settings without discarding the shared draft', async () => {
         const app = await openEditor();
         appendToBook('\nRULE Mine');
@@ -532,11 +576,13 @@ describe('agent Book and model settings', { timeout: TIMEOUT_MS }, () => {
 
     it('reads legacy source on a core-only engine without requesting editing routes', async () => {
         const app = await openEditor({ coreOnly: true });
+        expect(screen.getByText(/This engine does not support editing Books/)).toBeDefined();
         expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
         await app.user.click(screen.getByRole('tab', { name: 'Settings' }));
         const group = await screen.findByRole('region', { name: 'Model' }, WAIT);
         expect(await within(group).findByText('Any model')).toBeDefined();
         expect(within(group).queryByRole('button')).toBeNull();
+        expect(within(group).getByText(/This engine does not support editing Books/)).toBeDefined();
         expect(app.spies.validate).not.toHaveBeenCalled();
         expect(app.spies.listRevisions).not.toHaveBeenCalled();
     });

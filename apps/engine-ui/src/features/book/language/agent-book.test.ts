@@ -4,7 +4,7 @@ import { agentBookModel, newAgentBook } from './agent-book';
 
 describe('agent Book drafts', () => {
     it('keeps an uppercase persona literal in a new draft', () => {
-        expect(newAgentBook('AI Analyst', 'API design')).toBe('AGENT Ai Analyst\nPERSONA\n\\API design\n');
+        expect(newAgentBook('Analyst AI', 'API design')).toBe('AGENT Analyst AI\nPERSONA\n\\API design\n');
     });
 
     it('retains the original legacy header, line endings and literal MODEL examples', () => {

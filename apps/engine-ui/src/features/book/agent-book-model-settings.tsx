@@ -13,7 +13,8 @@ import { useBookWorkspace } from './use-book-workspace';
 const BookConflictBanner = lazy(async () => ({ default: (await import('./book-conflict-banner')).BookConflictBanner }));
 
 function ModelForm({ initial }: { initial: AgentSource }) {
-    const { draft, change, canWrite, dirty, save, saveDraft, conflict, reload } = useBookWorkspace(initial);
+    const { draft, change, canWrite, readOnlyMessage, dirty, save, saveDraft, conflict, reload } =
+        useBookWorkspace(initial);
     return (
         <div className="grid gap-3">
             <ModelSettings source={draft} editable={canWrite} onChange={change} />
@@ -22,6 +23,7 @@ function ModelForm({ initial }: { initial: AgentSource }) {
                     <BookConflictBanner draft={draft} saved={conflict.source} onReload={reload} />
                 </Suspense>
             )}
+            {canWrite && dirty ? <p className="text-sm text-text-muted">{m.book_shared_save()}</p> : null}
             {canWrite ? (
                 <div className="flex items-center gap-3">
                     <Button
@@ -38,7 +40,7 @@ function ModelForm({ initial }: { initial: AgentSource }) {
                     </span>
                 </div>
             ) : (
-                <p className="text-xs text-text-muted">{m.book_read_only()}</p>
+                <p className="text-xs text-text-muted">{readOnlyMessage()}</p>
             )}
         </div>
     );

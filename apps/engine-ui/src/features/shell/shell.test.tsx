@@ -153,7 +153,7 @@ describe('app shell', () => {
 
     it.each([
         ['/agents/new', 'Describe your agent'],
-        ['/agents/agent-001/book', 'You can read this book but not change it.'],
+        ['/agents/agent-001/book', 'This engine does not support editing Books. Update the engine to enable editing.'],
         ['/agents/agent-001/settings', 'Model'],
     ])('opens the core agent route %s on a Reborn engine', async (path, text) => {
         renderWithProviders({
