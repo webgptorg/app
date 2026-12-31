@@ -29,6 +29,8 @@ updates:
         patterns: ['@peculiar/*']
       dev-dependencies:
         dependency-type: development
+        # The Vite plugin needs a separate Workers deployment migration starting with v2.
+        exclude-patterns: ['@cloudflare/vite-plugin']
     ignore:
       # typescript-eslint supports TypeScript < 6.1 only (ADR 0001); lift when it supports 7.
       - dependency-name: typescript
