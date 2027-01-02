@@ -1,8 +1,6 @@
-import type { AgentId } from '@ptbk/engine-api';
 import { KNOWN_CAPABILITIES } from '@ptbk/engine-api';
-import { Skeleton } from '@ptbk/ui';
 import { Activity as ActivityIcon } from 'lucide-react';
-import { lazy, Suspense } from 'react';
+import { lazy } from 'react';
 
 import { AGENT_TABS, defineFeature } from '../../app/registry/feature';
 import type { Attention } from '../../app/registry/feature';
@@ -14,18 +12,10 @@ import { useRunAgentLiveState } from './run-agent-state';
 import { useRunStats } from './runs-queries';
 import { useRunEventSync } from './use-run-event-sync';
 
-const LazyRecentRunsCard = lazy(() =>
+/** The card's code loads with the agent page that shows it, not with the app. */
+const RecentRunsOverviewCard = lazy(() =>
     import('./recent-runs-card').then((module) => ({ default: module.RecentRunsCard })),
 );
-
-/** The card's code loads with the agent page that shows it, not with the app. */
-function RecentRunsOverviewCard({ agentId }: { readonly agentId: AgentId }) {
-    return (
-        <Suspense fallback={<Skeleton shape="block" className="h-56 w-full" />}>
-            <LazyRecentRunsCard agentId={agentId} />
-        </Suspense>
-    );
-}
 
 function useRunningCount(): number {
     return useRunStats().data?.running ?? 0;

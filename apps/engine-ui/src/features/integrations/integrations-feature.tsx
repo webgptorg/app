@@ -1,8 +1,6 @@
-import type { AgentId } from '@ptbk/engine-api';
 import { KNOWN_CAPABILITIES } from '@ptbk/engine-api';
-import { Skeleton } from '@ptbk/ui';
 import { Plug } from 'lucide-react';
-import { lazy, Suspense } from 'react';
+import { lazy } from 'react';
 
 import { AGENT_TABS, defineFeature } from '../../app/registry/feature';
 import type { Attention } from '../../app/registry/feature';
@@ -11,18 +9,10 @@ import { IntegrationActivityItem, integrationActivitySummary } from './integrati
 import { useIntegrationStats } from './integrations-queries';
 import { useIntegrationEventSync } from './use-integration-event-sync';
 
-const LazyIntegrationsCard = lazy(() =>
+/** The card's code loads with the agent page that shows it, not with the app. */
+const IntegrationsOverviewCard = lazy(() =>
     import('./integrations-card').then((module) => ({ default: module.IntegrationsCard })),
 );
-
-/** The card's code loads with the agent page that shows it, not with the app. */
-function IntegrationsOverviewCard({ agentId }: { readonly agentId: AgentId }) {
-    return (
-        <Suspense fallback={<Skeleton shape="block" className="h-40 w-full" />}>
-            <LazyIntegrationsCard agentId={agentId} />
-        </Suspense>
-    );
-}
 
 function useIntegrationAttention(): Attention {
     const stats = useIntegrationStats().data;

@@ -1,8 +1,6 @@
-import type { AgentId } from '@ptbk/engine-api';
 import { KNOWN_CAPABILITIES } from '@ptbk/engine-api';
-import { Skeleton } from '@ptbk/ui';
 import { CalendarClock } from 'lucide-react';
-import { lazy, Suspense } from 'react';
+import { lazy } from 'react';
 
 import { AGENT_TABS, defineFeature } from '../../app/registry/feature';
 import type { Attention } from '../../app/registry/feature';
@@ -11,18 +9,10 @@ import { TriggerActivityItem, triggerActivitySummary } from './trigger-activity'
 import { useTriggerStats } from './triggers-queries';
 import { useTriggerEventSync } from './use-trigger-event-sync';
 
-const LazyTriggerOverviewCard = lazy(() =>
+/** The card's code loads with the agent page that shows it, not with the app. */
+const TriggerOverviewCard = lazy(() =>
     import('./trigger-overview-card').then((module) => ({ default: module.TriggerOverviewCard })),
 );
-
-/** The card's code loads with the agent page that shows it, not with the app. */
-function TriggerOverviewCard({ agentId }: { readonly agentId: AgentId }) {
-    return (
-        <Suspense fallback={<Skeleton shape="block" className="h-40 w-full" />}>
-            <LazyTriggerOverviewCard agentId={agentId} />
-        </Suspense>
-    );
-}
 
 function useFailedTriggersAttention(): Attention {
     const stats = useTriggerStats();

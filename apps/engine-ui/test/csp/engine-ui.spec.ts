@@ -168,6 +168,47 @@ test.describe('the built bundle under the engine CSP', () => {
         expectCleanPage(settings);
     });
 
+    for (const first of ['top', 'bottom'] as const) {
+        test(`/agents/${FAKE_AGENT_ID} keeps its sections in place when the ${first} one is answered first`, async ({
+            page,
+            visit,
+        }) => {
+            await page.setViewportSize({ width: 360, height: 740 });
+            // Each section's code and data, from the top down, arriving one section at a time as on a slow connection.
+            const sections = [
+                { code: 'agent-chats-card', data: `/agents/${FAKE_AGENT_ID}/chats` },
+                { code: 'agent-tasks-card', data: '/tasks' },
+                { code: 'recent-runs-card', data: '/runs' },
+                { code: 'knowledge-card', data: '/files' },
+                { code: 'trigger-overview-card', data: '/triggers/stats' },
+                { code: 'integrations-card', data: '/integrations' },
+            ].map((section) => ({ ...section, held: Promise.withResolvers<undefined>() }));
+            const heldCode = new Set<string>();
+            for (const { code, data, held } of sections) {
+                await page.route(
+                    ({ pathname }) =>
+                        pathname === `${ENGINE_API_PREFIX}${data}` || pathname.startsWith(`/assets/${code}-`),
+                    async (route) => {
+                        if (route.request().url().includes(code)) heldCode.add(code);
+                        await held.promise;
+                        await route.fallback();
+                    },
+                );
+            }
+            const visited = visit(`/agents/${FAKE_AGENT_ID}`);
+            await expect(page.getByRole('tabpanel').locator('[aria-busy="true"]').first()).toBeVisible();
+            for (const { held } of first === 'top' ? sections : sections.toReversed()) {
+                held.resolve(undefined);
+                // Long enough to draw this section before the next answer.
+                await page.waitForTimeout(150);
+            }
+            expectCleanPage(await visited);
+            await expect(page.getByRole('heading', { name: 'Details' })).toBeVisible();
+            // A renamed file would no longer be held, and the test would stop testing its section.
+            expect([...heldCode].toSorted()).toEqual(sections.map(({ code }) => code).toSorted());
+        });
+    }
+
     test(`/agents/${FAKE_AGENT_ID} keeps its actions on the title row at 360 px`, async ({ page, visit }) => {
         await page.setViewportSize({ width: 360, height: 740 });
         for (const path of [`/agents/${FAKE_AGENT_ID}`, `/agents/${FAKE_AGENT_ID}/chat`]) {
@@ -878,6 +919,37 @@ test.describe('the checks themselves', () => {
         const report = await visit('/agents?fixture=wide');
 
         expect(report.overflowPx).toBeGreaterThan(0);
+        expect(report.consoleErrors).toEqual([]);
+    });
+
+    test('fail on a late block that pushes the drawn page down', async ({ page, visit, serveFixturePage }) => {
+        const builtIndexHtml = await readBuiltIndexHtml();
+        await page.route('**/__fixtures/late.css', (route) =>
+            route.fulfill({ contentType: 'text/css', body: '.ptbk-fixture-late { height: 300px; }' }),
+        );
+        await page.route('**/__fixtures/late.js', (route) =>
+            route.fulfill({
+                contentType: 'text/javascript',
+                body: `const timer = setInterval(() => {
+                    if (document.querySelector('h1') === null) return;
+                    clearInterval(timer);
+                    const block = document.createElement('div');
+                    block.className = 'ptbk-fixture-late';
+                    requestAnimationFrame(() => requestAnimationFrame(() => document.body.prepend(block)));
+                }, 20);`,
+            }),
+        );
+        await serveFixturePage(
+            '/agents?fixture=late',
+            builtIndexHtml
+                .replace('</head>', '<link rel="stylesheet" href="/__fixtures/late.css"></head>')
+                .replace('</body>', '<script type="module" src="/__fixtures/late.js"></script></body>'),
+        );
+
+        const report = await visit('/agents?fixture=late');
+
+        expect(report.layoutShift).toBeGreaterThan(0.1);
+        expect(report.layoutShifts.join('\n')).toMatch(/ at \d+ ms: </);
         expect(report.consoleErrors).toEqual([]);
     });
 });

@@ -43,7 +43,8 @@ function LatestModel({ agent }: { readonly agent: Agent }) {
 
 /**
  * What the agent is doing and has done, as the sections the registry allows (chats, tasks, runs, knowledge, triggers,
- * integrations), each failing on its own and leaving the page when it has nothing to show; then its details.
+ * integrations), each failing on its own and leaving the page when it has nothing to show; then its details. All load
+ * at once but appear from the top down, in whatever order the engine answers, so nothing on screen is pushed away.
  */
 export function AgentOverview() {
     const agentId = useAgentIdParam();
@@ -57,8 +58,8 @@ export function AgentOverview() {
         .toSorted((a, b) => a.order - b.order);
 
     return (
-        // The tabs' line already separates the first section from the header.
-        <div className="flex flex-col gap-6 [&>*:first-child]:border-t-0 [&>*:first-child]:pt-1">
+        // The tabs' line already separates the first section from the header. Below a loading section all is hidden.
+        <div className="flex flex-col gap-6 [&>*:first-child]:border-t-0 [&>*:first-child]:pt-1 [&>:is([data-overview-loading],:has([data-overview-loading]))~*]:hidden">
             {cards.map((card) => (
                 <QueryErrorResetBoundary key={`${agent.id}:${card.id}`}>
                     {({ reset }) => (

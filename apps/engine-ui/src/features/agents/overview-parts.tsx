@@ -65,10 +65,13 @@ export function OverviewRow({
     );
 }
 
-/** Shaped like the rows it stands for, so the section gives way without a jump. */
+/**
+ * Shaped like the rows it stands for. How tall the section becomes is known only with its data, and it may leave the
+ * page; so the overview shows nothing below this until then (`data-overview-loading` in `AgentOverview`).
+ */
 export function OverviewLoading({ label, rows = 3 }: { readonly label: string; readonly rows?: number }) {
     return (
-        <div aria-busy="true" aria-label={label} className="flex flex-col gap-2">
+        <div data-overview-loading="" aria-busy="true" aria-label={label} className="flex flex-col gap-2">
             {Array.from({ length: rows }, (_, index) => (
                 <Skeleton key={index} shape="text" className="h-6 w-full" />
             ))}
