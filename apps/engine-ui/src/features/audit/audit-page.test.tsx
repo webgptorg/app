@@ -440,17 +440,31 @@ describe('audit log: rows', { timeout: TIMEOUT_MS }, () => {
         expect(within(table).queryByRole('columnheader', { name: 'Outcome' })).toBeNull();
     });
 
-    it('shows a short time in the row and the full one on hover and in the details', async () => {
-        const app = renderWithProviders({ path: '/audit', engineApi: auditEngine({ count: 1 }).client });
-        await screen.findByText('Target 1');
-        const time = screen.getByRole('table').querySelector('tbody time');
-        expect(time?.getAttribute('dateTime')).toBe('2026-09-01T01:00:00Z');
-        expect(time?.textContent).not.toMatch(/2026/);
-        expect(time?.getAttribute('title')).toMatch(/2026/);
-        await app.user.click(screen.getByRole('button', { name: /^Expand / }));
-        const details = screen.getByText('Sequence number').closest('dl');
-        expect(details?.querySelector('time')?.textContent).toBe(time?.getAttribute('title'));
-    });
+    it.each([
+        ['this year, without the year,', '2026-12-15T12:00:00Z', false],
+        ['an earlier year, with the year,', '2027-01-15T12:00:00Z', true],
+    ])(
+        'shows a short time of %s in the row and the full one on hover and in the details',
+        async (_case, now, showsYear) => {
+            // Only the clock is controlled: the row compares the entry's year with today's, in any time zone.
+            vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(now) });
+            try {
+                const app = renderWithProviders({ path: '/audit', engineApi: auditEngine({ count: 1 }).client });
+                await screen.findByText('Target 1');
+                const time = screen.getByRole('table').querySelector('tbody time');
+                expect(time?.getAttribute('dateTime')).toBe('2026-09-01T01:00:00Z');
+                expect(time?.textContent).toMatch(/\d:00/);
+                expect(time?.textContent.includes('2026')).toBe(showsYear);
+                expect(time?.getAttribute('title')).toMatch(/2026/);
+                expect(time?.getAttribute('title')).not.toBe(time?.textContent);
+                await app.user.click(screen.getByRole('button', { name: /^Expand / }));
+                const details = screen.getByText('Sequence number').closest('dl');
+                expect(details?.querySelector('time')?.textContent).toBe(time?.getAttribute('title'));
+            } finally {
+                vi.useRealTimers();
+            }
+        },
+    );
 
     it('names a target by kind and name and keeps its ID in the details', async () => {
         const app = renderWithProviders({ path: '/audit', engineApi: auditEngine({ count: 1 }).client });
