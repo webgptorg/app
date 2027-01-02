@@ -86,6 +86,7 @@ export const test = base.extend<Fixtures>({
         await page.addInitScript(() => {
             window.__ptbkCspViolations = [];
         });
+        await page.addInitScript(recordLayoutShifts);
         await use(page);
     },
 
@@ -150,48 +151,77 @@ export const test = base.extend<Fixtures>({
     },
 });
 
+interface RecordedLayoutShift {
+    readonly value: number;
+    /** What moved, from where to where. */
+    readonly text: string;
+}
+
+declare global {
+    interface Window {
+        /** Every layout shift of this document so far, recorded by `recordLayoutShifts`. */
+        __ptbkLayoutShifts?: () => readonly RecordedLayoutShift[];
+    }
+}
+
+/**
+ * Runs in the page before its own scripts. Recorded as they happen: an observer started at the end gets the earlier
+ * entries in a task of its own, which may or may not have run when it is asked, so shifts went unnoticed by chance.
+ */
+function recordLayoutShifts(): void {
+    interface LayoutShift extends PerformanceEntry {
+        readonly value: number;
+        readonly hadRecentInput: boolean;
+        readonly sources: readonly {
+            readonly node: Node | null;
+            readonly previousRect: DOMRectReadOnly;
+            readonly currentRect: DOMRectReadOnly;
+        }[];
+    }
+    const rect = ({ x, y, width, height }: DOMRectReadOnly) =>
+        `${x.toFixed(0)},${y.toFixed(0)} ${width.toFixed(0)}×${height.toFixed(0)}`;
+    const describe = (node: Node | null) => {
+        const element = node instanceof Element ? node : (node?.parentElement ?? null);
+        if (element === null) return 'a removed node';
+        const label = element.textContent.trim().slice(0, 40);
+        return `<${element.tagName.toLowerCase()} class="${element.getAttribute('class') ?? ''}"> "${label}"`;
+    };
+    const shifts: RecordedLayoutShift[] = [];
+    const record = (entries: PerformanceEntryList) => {
+        for (const { value, startTime, hadRecentInput, sources } of entries as LayoutShift[]) {
+            if (hadRecentInput) continue;
+            const moved = sources.map(
+                ({ node, previousRect, currentRect }) =>
+                    `${describe(node)} ${rect(previousRect)} → ${rect(currentRect)}`,
+            );
+            shifts.push({ value, text: `${value.toFixed(3)} at ${startTime.toFixed(0)} ms: ${moved.join('; ')}` });
+        }
+    };
+    const observer = new PerformanceObserver((list) => {
+        record(list.getEntries());
+    });
+    observer.observe({ type: 'layout-shift', buffered: true });
+    window.__ptbkLayoutShifts = () => {
+        record(observer.takeRecords());
+        return shifts;
+    };
+}
+
 async function measureLayoutShift(page: Page): Promise<Pick<PageReport, 'layoutShift' | 'layoutShifts'>> {
-    return page.evaluate(
+    const shifts = await page.evaluate(
         () =>
-            new Promise<Pick<PageReport, 'layoutShift' | 'layoutShifts'>>((resolve) => {
-                interface LayoutShift extends PerformanceEntry {
-                    readonly value: number;
-                    readonly hadRecentInput: boolean;
-                    readonly sources: readonly {
-                        readonly node: Node | null;
-                        readonly previousRect: DOMRectReadOnly;
-                        readonly currentRect: DOMRectReadOnly;
-                    }[];
-                }
-                const rect = ({ x, y, width, height }: DOMRectReadOnly) =>
-                    `${x.toFixed(0)},${y.toFixed(0)} ${width.toFixed(0)}×${height.toFixed(0)}`;
-                const describe = (node: Node | null) => {
-                    const element = node instanceof Element ? node : (node?.parentElement ?? null);
-                    if (element === null) return 'a removed node';
-                    const label = element.textContent.trim().slice(0, 40);
-                    return `<${element.tagName.toLowerCase()} class="${element.getAttribute('class') ?? ''}"> "${label}"`;
-                };
-                const observer = new PerformanceObserver(() => undefined);
-                observer.observe({ type: 'layout-shift', buffered: true });
-                // Buffered entries land in the observer's buffer synchronously; one frame lets late shifts in too.
+            new Promise<readonly RecordedLayoutShift[] | undefined>((resolve) => {
+                // One frame lets late shifts in too.
                 requestAnimationFrame(() => {
-                    const entries = (observer.takeRecords() as LayoutShift[]).filter((entry) => !entry.hadRecentInput);
-                    observer.disconnect();
-                    resolve({
-                        layoutShift: entries.reduce((sum, entry) => sum + entry.value, 0),
-                        layoutShifts: entries.map(
-                            (entry) =>
-                                `${entry.value.toFixed(3)} at ${entry.startTime.toFixed(0)} ms: ${entry.sources
-                                    .map(
-                                        (source) =>
-                                            `${describe(source.node)} ${rect(source.previousRect)} → ${rect(source.currentRect)}`,
-                                    )
-                                    .join('; ')}`,
-                        ),
-                    });
+                    resolve(window.__ptbkLayoutShifts?.());
                 });
             }),
     );
+    if (shifts === undefined) throw new Error('layout shifts were not recorded on this page');
+    return {
+        layoutShift: shifts.reduce((sum, { value }) => sum + value, 0),
+        layoutShifts: shifts.map(({ text }) => text),
+    };
 }
 
 async function measureOverflow(page: Page): Promise<number> {

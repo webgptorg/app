@@ -1,5 +1,4 @@
-import type { AgentId } from '@ptbk/engine-api';
-import { lazy, Suspense } from 'react';
+import { lazy } from 'react';
 
 import { defineFeature } from '../../app/registry/feature';
 import type { Attention } from '../../app/registry/feature';
@@ -7,14 +6,6 @@ import { m } from '../../paraglide/messages';
 import { PROJECT_INTEGRATIONS, useProjectIntegrations } from './project-integrations-queries';
 
 const AgentSources = lazy(() => import('./agent-sources').then((module) => ({ default: module.AgentSources })));
-
-function AgentCard({ agentId }: { readonly agentId: AgentId }) {
-    return (
-        <Suspense fallback={null}>
-            <AgentSources agentId={agentId} />
-        </Suspense>
-    );
-}
 
 function useSourcesAttention(): Attention {
     const query = useProjectIntegrations();
@@ -43,5 +34,5 @@ export const projectIntegrationsFeature = defineFeature({
         useAttention: useSourcesAttention,
         label: (count) => m.sources_attention({ count }),
     },
-    agentOverviewCards: [{ id: 'project-integrations.agent', order: 45, component: AgentCard }],
+    agentOverviewCards: [{ id: 'project-integrations.agent', order: 45, component: AgentSources }],
 });

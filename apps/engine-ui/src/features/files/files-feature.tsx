@@ -1,8 +1,6 @@
 import { KNOWN_CAPABILITIES } from '@ptbk/engine-api';
-import type { AgentId } from '@ptbk/engine-api';
-import { Skeleton } from '@ptbk/ui';
 import { Files } from 'lucide-react';
-import { lazy, Suspense } from 'react';
+import { lazy } from 'react';
 
 import { AGENT_TABS, defineFeature } from '../../app/registry/feature';
 import type { Attention } from '../../app/registry/feature';
@@ -13,16 +11,10 @@ import { SCAN_PROBLEMS } from './files-search';
 import { useFileEventSync } from './use-file-event-sync';
 import { useFileScanning } from './use-file-scanning';
 
-const LazyKnowledgeCard = lazy(() => import('./knowledge-card').then((module) => ({ default: module.KnowledgeCard })));
-
 /** The card's code loads with the agent page that shows it, not with the app. */
-function KnowledgeOverviewCard({ agentId }: { readonly agentId: AgentId }) {
-    return (
-        <Suspense fallback={<Skeleton shape="block" className="h-48 w-full" />}>
-            <LazyKnowledgeCard agentId={agentId} />
-        </Suspense>
-    );
-}
+const KnowledgeOverviewCard = lazy(() =>
+    import('./knowledge-card').then((module) => ({ default: module.KnowledgeCard })),
+);
 
 /** Infected and failed scans; an engine without a scanner never has any. */
 function useScanProblemsAttention(): Attention {
