@@ -8,6 +8,8 @@ import { launchPreferringRelay } from '../../src/relay-order.ts';
 import { CAPTURE_MOUNT, HTTPS_PORT, RELAYS, RELAY_A_CAPTURE_FILE } from '../../src/stack.ts';
 
 const SNIFFER = 'relay-a-sniffer';
+/** Its healthcheck opens a connection to the engine through each relay every second (compose.yaml). */
+const PROBE = 'engine-probe';
 const CAPTURE = join(CAPTURE_MOUNT, RELAY_A_CAPTURE_FILE);
 const SSE_EVENTS = 5;
 
@@ -17,11 +19,16 @@ async function captureStarts(compose: ComposeControl): Promise<number> {
     return (await compose.logs(SNIFFER)).match(LISTENING)?.length ?? 0;
 }
 
+test.afterEach(async ({ compose }) => {
+    await compose.start(PROBE);
+});
+
 /*
  * Everything the browser does here crosses relay-a in the capture: the page (with its per-run canary), an SSE stream
  * and a WebSocket exchange carrying the canary. The relay pipes those bytes without decrypting them, so the capture
- * must hold only TLS records for the engine hostname and none of that plaintext. On failure the capture is attached:
- * it holds only this test's traffic on port 443, and no TLS key log exists anywhere in the stack.
+ * must hold only TLS records for the engine hostname and none of that plaintext. The browser is the engine's only client
+ * meanwhile, so the capture ends after its last connection, never in the middle of somebody else's handshake. On failure
+ * the capture is attached: it holds no secrets, and no TLS key log exists anywhere in the stack.
  */
 test('relay-a carries only TLS records for the engine, never its plaintext', async ({
     playwright,
@@ -34,6 +41,7 @@ test('relay-a carries only TLS records for the engine, never its plaintext', asy
     if (relayA === undefined) throw new Error('the stack has no relay');
 
     await compose.stop(SNIFFER);
+    await compose.stop(PROBE);
     const earlierStarts = await captureStarts(compose);
     await compose.start(SNIFFER);
     // tcpdump says so once its capture is live; anything before that would be missed.
@@ -116,6 +124,10 @@ test('relay-a carries only TLS records for the engine, never its plaintext', asy
                 `${String(analysis.engineConnections)} to the engine hostname`,
         );
         expect(analysis.engineConnections, 'browser connections to the engine in the capture').toBeGreaterThan(0);
+        const clients = new Set(
+            analysis.connections.filter(({ kind }) => kind === 'engine').map(({ client }) => client.address),
+        );
+        expect([...clients], "the engine's clients in the capture").toHaveLength(1);
         expect(analysis.problems).toEqual([]);
         expect(analysis.plaintextHits).toEqual([]);
     } catch (error) {
